@@ -23,7 +23,7 @@
 - Missing WhatsApp secrets → log `whatsapp_not_configured`, finish job (no throw).
 - Transient errors (network, timeout, HTTP 5xx, 429) throw (retry). Meta 4xx (other than 429) → `online_order_log_event` kind `whatsapp_shop_failed` with `{code, message}` + error log, then finish (no throw).
 - `email_shop` stays.
-- Graph API version pinned in one constant `GRAPH_VERSION = "v23.0"`.
+- Graph API version pinned in one constant `GRAPH_VERSION = "v25.0"`.
 - No prod DB writes, deploys or secrets without the owner (Task 7 is main-loop only).
 
 ## Review Focus
@@ -86,7 +86,7 @@
   - `WhatsAppClient.sendTemplate(p: { to: string; name: string; lang: string; header?: { type: "image" | "document"; mediaId: string; filename?: string }; bodyParams: string[] }): Promise<string>` (message id)
   - `whatsappFromEnv(get: (n: string) => string | undefined, fetchFn?: typeof fetch): WhatsAppClient | null` (null unless `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` set)
 
-- [ ] **Step 1: Failing tests**: upload posts multipart to `https://graph.facebook.com/v23.0/<phoneId>/media` with `messaging_product=whatsapp`, bearer token, returns `id`; sendTemplate posts JSON `{messaging_product:"whatsapp", to, type:"template", template:{name, language:{code}, components:[{type:"header", parameters:[{type:"image", image:{id}}]}, {type:"body", parameters:[{type:"text", text}...]}]}}` and returns `messages[0].id`; document header shape `{type:"document", document:{id, filename}}`; Meta 400 `{error:{code:132001,message:"..."}}` → `WhatsAppError` permanent, code 132001, message included; 429 and 500 → not permanent; whatsappFromEnv null when either var missing; token never appears in thrown error messages.
+- [ ] **Step 1: Failing tests**: upload posts multipart to `https://graph.facebook.com/v25.0/<phoneId>/media` with `messaging_product=whatsapp`, bearer token, returns `id`; sendTemplate posts JSON `{messaging_product:"whatsapp", to, type:"template", template:{name, language:{code}, components:[{type:"header", parameters:[{type:"image", image:{id}}]}, {type:"body", parameters:[{type:"text", text}...]}]}}` and returns `messages[0].id`; document header shape `{type:"document", document:{id, filename}}`; Meta 400 `{error:{code:132001,message:"..."}}` → `WhatsAppError` permanent, code 132001, message included; 429 and 500 → not permanent; whatsappFromEnv null when either var missing; token never appears in thrown error messages.
 - [ ] **Step 2: Run** `cd supabase/functions && deno test _shared/whatsapp_test.ts` → FAIL.
 - [ ] **Step 3: Implement** per interfaces; each call uses `AbortSignal.timeout(15000)`.
 - [ ] **Step 4: Run** → PASS.

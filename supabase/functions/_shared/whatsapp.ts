@@ -9,7 +9,7 @@
 
 import type { FetchFn } from "./timeout.ts";
 
-export const GRAPH_VERSION = "v23.0";
+export const GRAPH_VERSION = "v25.0";
 export const GRAPH_BASE_URL = `https://graph.facebook.com/${GRAPH_VERSION}`;
 export const CALL_TIMEOUT_MS = 15_000;
 

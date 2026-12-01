@@ -19,7 +19,7 @@ Deno.test("uploadMedia posts multipart to the media endpoint and returns the id"
   const id = await createWhatsApp(cfg, fetchFn).uploadMedia(new Uint8Array([1, 2, 3]), "image/jpeg", "a.jpg");
   assertEquals(id, "media-1");
   assertEquals(seen!.url, `https://graph.facebook.com/${GRAPH_VERSION}/${PHONE_ID}/media`);
-  assertEquals(GRAPH_VERSION, "v23.0");
+  assertEquals(GRAPH_VERSION, "v25.0");
   assertEquals(seen!.auth, `Bearer ${TOKEN}`);
   assertEquals(seen!.form.get("messaging_product"), "whatsapp");
   assertEquals(seen!.form.get("type"), "image/jpeg");
@@ -40,7 +40,7 @@ Deno.test("sendTemplate posts image-header template JSON and returns the message
   });
   assertEquals(id, "wamid.1");
   const c = f.calls[0];
-  assertEquals(c.url, `https://graph.facebook.com/v23.0/${PHONE_ID}/messages`);
+  assertEquals(c.url, `https://graph.facebook.com/v25.0/${PHONE_ID}/messages`);
   assertEquals(c.method, "POST");
   assertEquals(c.headers.get("authorization"), `Bearer ${TOKEN}`);
   assertEquals(c.headers.get("content-type"), "application/json");
