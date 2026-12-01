@@ -62,6 +62,17 @@ function setup(
 
 const PROCESS = { action: "process", orderId: ORDER_ID, opKey: "op-1" };
 const STEPS = ["assignAwb", "pickup", "manifest", "label"] as const;
+/**
+ * The process action now only claims a Shiprocket order at 'processed' with a saved shipper
+ * (Choose); these tests run it on a Process claimed from 'paid' before Confirm stock existed,
+ * which the same op key resumes (quoted / cheapest courier, category package).
+ */
+const LEGACY = {
+  status: "processing",
+  op_key: "op-1",
+  op_action: "process",
+  op_lease_until: null,
+};
 
 Deno.test("non-admin JWT → 403, no DB call", async () => {
   const { db, call } = setup();
@@ -107,7 +118,7 @@ Deno.test("set_availability refused by the DB → 409 bad_state; bad qty → 400
 });
 
 Deno.test("process happy path: steps in order, checkpoints after each, marks packed", async () => {
-  const { db, sr, call } = setup();
+  const { db, sr, call } = setup(LEGACY);
   const r = await call(PROCESS);
   assertEquals(r.status, 200);
   assertEquals(r.body.billId, 9001);
@@ -145,7 +156,7 @@ Deno.test("process with partial availability updates the Shiprocket order first"
     all_unavailable: false,
     refund_id: "refund-unavail",
   };
-  const { db, sr, call } = setup({}, plan);
+  const { db, sr, call } = setup(LEGACY, plan);
   const r = await call(PROCESS);
   assertEquals(r.status, 200);
   assertEquals(r.body.refundId, "refund-unavail");
@@ -162,7 +173,11 @@ Deno.test("process with partial availability updates the Shiprocket order first"
 });
 
 Deno.test("process when the create job never succeeded runs it inline first", async () => {
-  const { sr, call } = setup({ sr_order_id: null, sr_shipment_id: null });
+  const { sr, call } = setup({
+    ...LEGACY,
+    sr_order_id: null,
+    sr_shipment_id: null,
+  });
   const r = await call(PROCESS);
   assertEquals(r.status, 200);
   assertEquals(sr.methods(), ["createOrder", "assignAwb", "pickup", "manifest", "label"]);
@@ -170,7 +185,7 @@ Deno.test("process when the create job never succeeded runs it inline first", as
 
 for (const failing of STEPS) {
   Deno.test(`process: ${failing} fails → 502 courier_error; retry resumes without repeating earlier calls`, async () => {
-    const { db, sr, call } = setup();
+    const { db, sr, call } = setup(LEGACY);
     sr.failOnce.add(failing);
     // A timeout: assignAwb must not fall back to another courier after one.
     sr.failStatus = 0;
@@ -194,7 +209,7 @@ for (const failing of STEPS) {
 }
 
 Deno.test("concurrent process with another op key → 409 busy, first still completes", async () => {
-  const { sr, call } = setup();
+  const { sr, call } = setup(LEGACY);
   let release!: () => void;
   sr.gates.set("assignAwb", new Promise<void>((r) => (release = r)));
   const first = call(PROCESS);
@@ -226,7 +241,11 @@ Deno.test("process on a non-paid order → 409 bad_state", async () => {
 });
 
 Deno.test("all units unavailable → Shiprocket order cancelled, refund returned, no AWB", async () => {
-  const { db, sr, call } = setup({}, { shippable_items: [], all_unavailable: true, refund_id: "refund-all" });
+  const { db, sr, call } = setup(LEGACY, {
+    shippable_items: [],
+    all_unavailable: true,
+    refund_id: "refund-all",
+  });
   const r = await call(PROCESS);
   assertEquals(r.status, 200);
   assertEquals(r.body.refundId, "refund-all");
@@ -709,8 +728,13 @@ Deno.test("return_photo_view: object missing in Storage → 404 not_found", asyn
 
 for (
   const [name, order, body] of [
-    ["process", {}, PROCESS],
-    ["cancel", {}, { action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked" }],
+    ["process", LEGACY, PROCESS],
+    ["cancel", {}, {
+      action: "cancel",
+      orderId: ORDER_ID,
+      opKey: "c-1",
+      reason: "customer asked",
+    }],
     ["send_back", { ...STUCK, awb: "AWB1" }, SEND_BACK],
   ] as const
 ) {

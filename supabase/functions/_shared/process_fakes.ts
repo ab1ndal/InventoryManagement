@@ -2,7 +2,8 @@
  * Test doubles for process.ts callers: an in-memory OrdersDb that mimics the
  * online_order_* state rules the edge code relies on (claim lease, op-key fence on
  * Process checkpoints and mark_packed, checkpoint skips, status guards, send back / rebook claims,
- * sr_cancelled, manual cancel confirmation and the two finalize functions), and a recording
+ * sr_cancelled, manual cancel confirmation and the two finalize functions; Confirm stock,
+ * the saved choice, fail-back to processed and Porter/own Choose), and a recording
  * Shiprocket client with failure injection.
  * The real SQL behaviour is covered by schema/test_online_orders*.sql.
  */
@@ -11,6 +12,7 @@ import { DbError, isManualCourier, type OrderItemRow, type OrderRow, type Orders
 import {
   type AwbResult,
   type PickupResult,
+  type PostcodeDetails,
   type RateQuote,
   type CourierOption,
   type PackageInput,
@@ -48,6 +50,13 @@ export function fakeOrder(over: Partial<OrderRow> = {}): OrderRow {
     paid_at: "2026-10-23T05:01:00Z",
     shipping: 0,
     quoted_courier_id: 10,
+    package_weight_kg: null,
+    package_length_cm: null,
+    package_breadth_cm: null,
+    package_height_cm: null,
+    chosen_courier_id: null,
+    chosen_rate: null,
+    porter_fare: null,
     sr_order_id: "111",
     sr_shipment_id: "222",
     sr_updated_at: null,
@@ -139,6 +148,8 @@ export class FakeDb implements OrdersDb {
   rpcRaises = new Map<string, string>();
   /** rpc name → Postgres SQLSTATE: the next call to it fails with that code. */
   rpcErrorCodes = new Map<string, string>();
+  /** Other orders hasEarlierRto looks through. */
+  otherOrders: Partial<OrderRow>[] = [];
 
   constructor(order: Partial<OrderRow> = {}, plan: ProcessPlan = FULL_PLAN, items = fakeItems()) {
     this.order = fakeOrder(order);
@@ -174,6 +185,19 @@ export class FakeDb implements OrdersDb {
 
   getItems(orderId: string): Promise<OrderItemRow[]> {
     return Promise.resolve(orderId === this.order.id ? structuredClone(this.items) : []);
+  }
+
+  hasEarlierRto(orderId: string): Promise<boolean> {
+    const email = String(this.order.contact_email ?? "").trim().toLowerCase();
+    return Promise.resolve(
+      this.otherOrders.some((x) =>
+        x.id !== orderId &&
+        ["rto", "rto_received"].includes(String(x.status)) &&
+        (x.contact_phone === this.order.contact_phone ||
+          (email !== "" &&
+            String(x.contact_email ?? "").trim().toLowerCase() === email))
+      ),
+    );
   }
 
   private leaseLive(): boolean {
@@ -243,9 +267,19 @@ export class FakeDb implements OrdersDb {
           Object.assign(o, { op_key: key, op_lease_until: lease() });
           return { claimed: true, resumed: true, status: o.status } as T;
         }
-        const manualBeforePickup = isManualCourier(o.courier) && (o.status === "processed" || o.status === "packed");
-        if (!(o.status === "paid" || (action === "cancel" && (o.status === "ready_for_pickup" || manualBeforePickup)))) {
-          return { claimed: false, resumed: false, reason: "status", status: o.status } as T;
+        // Process (Choose) only from 'processed' with a saved choice; cancel before any courier booking.
+        const fresh = action === "process"
+          ? o.status === "processed" && o.courier === null &&
+            o.chosen_courier_id !== null
+          : ["paid", "processed", "ready_for_pickup"].includes(o.status) ||
+            (o.status === "packed" && isManualCourier(o.courier));
+        if (!fresh) {
+          return {
+            claimed: false,
+            resumed: false,
+            reason: "status",
+            status: o.status,
+          } as T;
         }
         Object.assign(o, {
           status: target,
@@ -348,7 +382,9 @@ export class FakeDb implements OrdersDb {
         ) throw raised(fn, `${action}: courier booking not cancelled yet`);
         // Fake rule: a lost parcel with nothing left on the shelf cancels and refunds.
         const lostAll = action === "rebook" && args.p_parcel_lost === true;
-        const status = lostAll ? "cancelled" : "paid";
+        // Send back of a Choose keeps the Confirm stock plan; one claimed from 'paid' has none.
+        const keepPlan = action === "send_back" && o.process_plan !== null;
+        const status = lostAll ? "cancelled" : keepPlan ? "processed" : "paid";
         const result: Record<string, unknown> = {
           status,
           old_sr_order_id: o.sr_order_id,
@@ -365,7 +401,9 @@ export class FakeDb implements OrdersDb {
           pickup_requested_at: null,
           manifest_url: null,
           label_url: null,
-          process_plan: null,
+          process_plan: keepPlan ? o.process_plan : null,
+          chosen_courier_id: null,
+          chosen_rate: null,
           process_error: null,
           problem: null,
           sr_attempt: o.sr_attempt + 1,
@@ -454,6 +492,129 @@ export class FakeDb implements OrdersDb {
           all_unavailable: all,
           changed: true,
           sr_order_id: o.sr_order_id,
+        } as T;
+      }
+      case "online_order_confirm_stock": {
+        // Repeat after a lost response: stored result.
+        const plan = o.process_plan as ProcessPlan | null;
+        if (o.status === "processed" && plan && o.courier === null) {
+          return {
+            status: o.status,
+            refund_id: plan.refund_id,
+            all_unavailable: false,
+            changed: false,
+            sr_order_id: null,
+          } as T;
+        }
+        if (
+          o.status === "cancelled" && plan?.all_unavailable &&
+          o.courier === null
+        ) {
+          return {
+            status: o.status,
+            refund_id: plan.refund_id,
+            all_unavailable: true,
+            changed: false,
+            sr_order_id: o.sr_order_id,
+          } as T;
+        }
+        if (o.fulfilment !== "ship") {
+          throw raised(
+            fn,
+            `confirm_stock: order ${o.order_ref} is not a ship order`,
+          );
+        }
+        if (o.status !== "paid" || o.op_action !== null || o.courier !== null) {
+          throw raised(
+            fn,
+            `confirm_stock: order must be paid with no action in progress and no courier chosen`,
+          );
+        }
+        const all = this.plan.all_unavailable;
+        Object.assign(o, {
+          status: all ? "cancelled" : "processed",
+          process_plan: structuredClone(this.plan),
+          ...(all ? {} : { process_error: null }),
+        });
+        return {
+          status: o.status,
+          refund_id: this.plan.refund_id,
+          all_unavailable: all,
+          changed: true,
+          sr_order_id: o.sr_order_id,
+        } as T;
+      }
+      case "online_order_set_choice": {
+        const p = args.p_package as Record<string, number>;
+        if (
+          o.status !== "processed" || o.courier !== null || o.op_action !== null
+        ) {
+          throw raised(
+            fn,
+            `set_choice: order must be processed for Shiprocket with no action in progress (status ${o.status})`,
+          );
+        }
+        Object.assign(o, {
+          package_weight_kg: p.weightKg,
+          package_length_cm: p.lengthCm,
+          package_breadth_cm: p.breadthCm,
+          package_height_cm: p.heightCm,
+          chosen_courier_id: args.p_courier_id,
+          chosen_rate: args.p_rate,
+          process_error: null,
+        });
+        return null as T;
+      }
+      case "online_order_return_to_processed": {
+        if (!args.p_op_key || args.p_op_key !== o.op_key) {
+          throw raised(fn, "return_to_processed: stale operation");
+        }
+        if (o.status !== "processing" || o.op_action !== "process") {
+          throw raised(
+            fn,
+            `return_to_processed: order has no Choose in progress (status ${o.status})`,
+          );
+        }
+        if (o.awb !== null) {
+          throw raised(
+            fn,
+            `return_to_processed: AWB ${o.awb} already assigned — Retry instead`,
+          );
+        }
+        Object.assign(o, {
+          status: "processed",
+          process_error: args.p_error,
+          sr_updated_at: null,
+        });
+        this.clearOp();
+        return null as T;
+      }
+      case "online_order_choose_manual": {
+        const courier = args.p_courier as string;
+        if (o.status === "packed" && o.courier === courier) {
+          return { status: o.status, sr_order_id: null, changed: false } as T;
+        }
+        if (
+          o.status !== "processed" || o.courier !== null || o.op_action !== null
+        ) {
+          throw raised(
+            fn,
+            `choose_manual: order must be processed for Shiprocket with no action in progress`,
+          );
+        }
+        Object.assign(o, {
+          status: "packed",
+          courier,
+          courier_name: courier === "porter" ? "Porter" : "Bindal's Creation",
+          porter_fare: courier === "porter" ? args.p_fare : null,
+          chosen_courier_id: null,
+          chosen_rate: null,
+          process_error: null,
+        });
+        return {
+          status: o.status,
+          sr_order_id: o.sr_order_id,
+          changed: true,
         } as T;
       }
       case "online_order_manual_advance": {
@@ -547,7 +708,7 @@ export class FakeShiprocket implements ShiprocketClient {
     await this.hit("token", []);
     return "t";
   }
-  async postcodeDetails(pincode: string) {
+  async postcodeDetails(pincode: string): Promise<PostcodeDetails | null> {
     await this.hit("postcodeDetails", [pincode]);
     return { state: "Uttar Pradesh", city: "Ghaziabad" };
   }

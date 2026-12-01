@@ -1,26 +1,42 @@
 /**
- * Shiprocket side of an online order: create on payment, Process (R3), Cancel, Retry,
- * Send back (stalled Process → paid) and Rebook (packed/shipped → paid or cancelled).
- * Plan: Tasks 7–8, R3 (claim + checkpoints), R14, R15, R17, R19.
+ * Shiprocket side of an online order: create on payment, Confirm stock (paid → processed),
+ * courier options, Choose shipper (processed → packed: the booking run below, called Process),
+ * Cancel, Retry, Send back (stalled Choose → processed) and Rebook (packed/shipped → paid or cancelled).
+ * Plan: Tasks 7–8, R3 (claim + checkpoints), R14, R15, R17, R19; ship decision
+ * (docs/superpowers/specs/2026-12-01-ship-decision-design.md).
  *
  * Postgres owns every state change; this module only sequences external calls and
  * records each success with online_order_checkpoint right after it happens, so a
  * failed Process resumes from the first step whose checkpoint is missing and never
  * repeats a Shiprocket call that already succeeded.
  *
- * Process order (Shiprocket notes §6): [create] → [update if the shippable set
- * shrank] → assign AWB → pickup → manifest → label → online_order_mark_packed.
+ * Process order (Shiprocket notes §6): [create] → [update with the measured package] →
+ * re-check the chosen courier's price → assign AWB → pickup → manifest → label →
+ * online_order_mark_packed. A failure before the AWB returns the order to 'processed' so the
+ * owner chooses again; after the AWB it stays 'processing' for Retry (never a second AWB).
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dbTokenStore } from "./context.ts";
 import {
   type AwbResult,
+  type CourierOption,
   createShiprocket,
+  type PackageInput,
   type ShiprocketClient,
+  ShiprocketError,
   type SrOrderInput,
 } from "./shiprocket.ts";
 import { chargeableWeightKg, parcelPackage, parcelWeightKg } from "./shipping.ts";
+import {
+  chargeableKg,
+  phoneLooksValid,
+  porterEligible,
+  priceDrifted,
+  recommendOption,
+  type RiskFlag,
+  validatePackage,
+} from "./courierOptions.ts";
 
 const DEFAULT_STATE = "Uttar Pradesh";
 /** Error text stored on the order (sr_last_error, process_error) is capped. */
@@ -87,6 +103,15 @@ export type OrderRow = {
   /** Shipping the shopper paid; refunded only when the whole order is. */
   shipping: number | string;
   quoted_courier_id: number | null;
+  /** Measured package saved by Choose shipper (null until then). */
+  package_weight_kg: number | string | null;
+  package_length_cm: number | null;
+  package_breadth_cm: number | null;
+  package_height_cm: number | null;
+  /** Shiprocket courier_company_id and the price the owner chose; cleared by Send back and Rebook. */
+  chosen_courier_id: number | null;
+  chosen_rate: number | string | null;
+  porter_fare: number | string | null;
   sr_order_id: string | null;
   sr_shipment_id: string | null;
   sr_updated_at: string | null;
@@ -164,7 +189,16 @@ export type OrdersDb = {
   getReturnPhotoPath(photoId: string): Promise<string | null>;
   getReturnOrderId(returnId: string): Promise<string | null>;
   getItems(orderId: string): Promise<OrderItemRow[]>;
+  /** Another order by the same phone or email (case-insensitive) is at rto / rto_received. */
+  hasEarlierRto(orderId: string): Promise<boolean>;
 };
+
+const RTO_STATUSES = ["rto", "rto_received"];
+
+/** ilike pattern matching `s` literally (email local parts may hold `_`). */
+function likeLiteral(s: string): string {
+  return s.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
 
 export function supabaseOrdersDb(client: SupabaseClient): OrdersDb {
   return {
@@ -205,6 +239,33 @@ export function supabaseOrdersDb(client: SupabaseClient): OrdersDb {
       if (error) throw new DbError("order_items", error.code ?? null, error.message);
       return (data ?? []) as OrderItemRow[];
     },
+    async hasEarlierRto(orderId) {
+      const { data: o, error } = await client.from("orders").select(
+        "contact_phone, contact_email",
+      )
+        .eq("id", orderId).maybeSingle();
+      if (error) throw new DbError("orders", error.code ?? null, error.message);
+      if (!o) throw new Error(`order ${orderId} not found`);
+      // Two plain filters rather than one or() string, so customer text never enters filter syntax.
+      const earlier = () =>
+        client.from("orders").select("id").in("status", RTO_STATUSES).neq(
+          "id",
+          orderId,
+        );
+      const found = async (q: ReturnType<typeof earlier>) => {
+        const { data, error } = await q.limit(1);
+        if (error) {
+          throw new DbError("orders", error.code ?? null, error.message);
+        }
+        return (data ?? []).length > 0;
+      };
+      if (await found(earlier().eq("contact_phone", o.contact_phone))) {
+        return true;
+      }
+      const email = String(o.contact_email ?? "").trim();
+      return email !== "" &&
+        await found(earlier().ilike("contact_email", likeLiteral(email)));
+    },
   };
 }
 
@@ -222,8 +283,8 @@ export function shiprocketFromEnv(client: SupabaseClient): ShiprocketClient {
 
 /** A Shiprocket call failed; `step` is the checkpoint it would have written. */
 export class CourierError extends Error {
-  constructor(readonly step: string, message: string) {
-    super(`${step}: ${message}`);
+  constructor(readonly step: string, message: string, options?: ErrorOptions) {
+    super(`${step}: ${message}`, options);
     this.name = "CourierError";
   }
 }
@@ -232,16 +293,18 @@ async function ext<T>(step: string, call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (err) {
-    throw new CourierError(step, errorText(err));
+    throw new CourierError(step, errorText(err), { cause: err });
   }
 }
 
 /**
- * Owner rule (2026-10-30): never let Shiprocket pick its default courier. The quoted
- * courier only; if it refuses, Process stops so staff decide (dearer courier, Porter,
- * cancel). No quote (weight-slab fallback or free shipping): the cheapest courier now,
- * and only within the shipping the shopper paid, so freight is never undercharged.
- * Free shipping has no cap: the ₹5,000 threshold is meant to cover it.
+ * Never let Shiprocket pick its default courier. The owner's choice (Choose shipper,
+ * owner 2026-12-01: any price, a warning only) and no other; a refusal stops so the
+ * owner chooses again.
+ * Legacy in-flight orders (claimed before Choose shipper existed, no choice saved) keep
+ * the owner rule of 2026-10-30: the quoted courier only; no quote (weight-slab fallback
+ * or free shipping): the cheapest courier now, and only within the shipping the shopper
+ * paid. Free shipping has no cap: the ₹5,000 threshold is meant to cover it.
  */
 async function assignAwb(
   sr: ShiprocketClient,
@@ -249,6 +312,16 @@ async function assignAwb(
   o: OrderRow,
   lines: SrLine[],
 ): Promise<AwbResult> {
+  if (o.chosen_courier_id !== null) {
+    try {
+      return await sr.assignAwb(shipmentId, o.chosen_courier_id);
+    } catch (err) {
+      throw new AwbError(
+        `chosen courier ${o.chosen_courier_id} not booked (${errorText(err)}); no other courier is tried`,
+        err,
+      );
+    }
+  }
   if (o.quoted_courier_id !== null) {
     try {
       return await sr.assignAwb(shipmentId, o.quoted_courier_id);
@@ -256,13 +329,17 @@ async function assignAwb(
       throw new Error(`quoted courier ${o.quoted_courier_id} not booked (${errorText(err)}); no other courier is tried`);
     }
   }
-  const deliveryPincode = String((o.address ?? {}).pincode ?? "").trim();
+  const pincode = deliveryPincode(o);
   const quote = await sr.rate({
-    deliveryPincode,
+    deliveryPincode: pincode,
     weightKg: chargeableWeightKg(lineCategories(lines)),
-    declaredValue: round2(lines.reduce((s, l) => s + l.value, 0)),
+    declaredValue: declaredValue(lines),
   });
-  if (!quote) throw new Error(`no courier rate for pincode ${deliveryPincode}; not booking a courier`);
+  if (!quote) {
+    throw new Error(
+      `no courier rate for pincode ${pincode}; not booking a courier`,
+    );
+  }
   const paid = Number(o.shipping);
   if (paid > 0 && quote.rate > paid) {
     throw new Error(
@@ -276,6 +353,14 @@ async function assignAwb(
     shipping_paid: paid,
   });
   return await sr.assignAwb(shipmentId, quote.courierId);
+}
+
+/** assignAwb failed; keeps the Shiprocket error so a timeout (an AWB may exist) is told apart. */
+class AwbError extends Error {
+  constructor(message: string, readonly original: unknown) {
+    super(message);
+    this.name = "AwbError";
+  }
 }
 
 type SrLine = { item: OrderItemRow; units: number; value: number };
@@ -326,6 +411,35 @@ function lineCategories(lines: SrLine[]): (string | null)[] {
   return lines.flatMap(({ item, units }) => Array.from({ length: units }, () => item.category_name ?? item.category_id));
 }
 
+/** Today's category guess (parcelWeightKg / parcelPackage): the Choose dialog's prefill. */
+export function defaultPackage(lines: SrLine[]): PackageInput {
+  const categories = lineCategories(lines);
+  return { weightKg: parcelWeightKg(categories), ...parcelPackage(categories) };
+}
+
+/** The package saved by Choose shipper, or null before one is saved. */
+function storedPackage(o: OrderRow): PackageInput | null {
+  if (
+    o.package_weight_kg == null || o.package_length_cm == null ||
+    o.package_breadth_cm == null ||
+    o.package_height_cm == null
+  ) return null;
+  return {
+    weightKg: Number(o.package_weight_kg),
+    lengthCm: Number(o.package_length_cm),
+    breadthCm: Number(o.package_breadth_cm),
+    heightCm: Number(o.package_height_cm),
+  };
+}
+
+function declaredValue(lines: SrLine[]): number {
+  return round2(lines.reduce((s, l) => s + l.value, 0));
+}
+
+function deliveryPincode(o: OrderRow): string {
+  return String((o.address ?? {}).pincode ?? "").trim();
+}
+
 export function buildSrInput(o: OrderRow, lines: SrLine[]): SrOrderInput {
   const a = (o.address ?? {}) as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : v == null ? "" : String(v));
@@ -340,7 +454,7 @@ export function buildSrInput(o: OrderRow, lines: SrLine[]): SrOrderInput {
   const subTotal = round2(items.reduce((s, i) => s + i.sellingPrice * i.units, 0));
   const totalDiscount = round2(subTotal - lines.reduce((s, l) => s + l.value, 0));
   const shipping = Number(o.shipping);
-  const categories = lineCategories(lines);
+  const pkg = storedPackage(o) ?? defaultPackage(lines);
   // Shiprocket adhoc has no landmark field; it rides on address_2 so the courier sees it.
   const landmark = str(a.landmark);
   const address2 = [str(a.line2), landmark ? `Landmark: ${landmark}` : ""].filter(Boolean).join(", ");
@@ -362,8 +476,10 @@ export function buildSrInput(o: OrderRow, lines: SrLine[]): SrOrderInput {
     subTotal,
     ...(totalDiscount > 0 ? { totalDiscount } : {}),
     ...(shipping > 0 ? { shippingCharges: shipping } : {}),
-    ...parcelPackage(categories),
-    weightKg: parcelWeightKg(categories),
+    lengthCm: pkg.lengthCm,
+    breadthCm: pkg.breadthCm,
+    heightCm: pkg.heightCm,
+    weightKg: pkg.weightKg,
   };
 }
 
@@ -509,12 +625,58 @@ export type ProcessOutcome =
   | { kind: "courier_error"; step: string; message: string }
   | Refused;
 
-export async function runProcess(
+/** The chosen courier's price moved (or it dropped out) before the AWB: the owner chooses again. */
+export type PriceChanged = { kind: "price_changed"; options: CourierOption[] };
+
+/** A shipment with no response (timeout, network, 5xx) may still have got its AWB. */
+function awbMayExist(err: unknown): boolean {
+  if (!(err instanceof CourierError) || err.step !== "awb") return false;
+  const cause = err.cause instanceof AwbError ? err.cause.original : err.cause;
+  return !(cause instanceof ShiprocketError) || cause.status === 0 ||
+    cause.status >= 500;
+}
+
+/**
+ * Best effort, as recordError: a Choose that failed before its AWB goes back to 'processed'
+ * (plan, refunds and package kept). Returns true when the fence refused it (another op owns it).
+ */
+async function returnToProcessed(
+  db: OrdersDb,
+  orderId: string,
+  actor: string,
+  opKey: string,
+  error: string,
+): Promise<boolean> {
+  try {
+    await db.rpc("online_order_return_to_processed", {
+      p_order_id: orderId,
+      p_actor: actor,
+      p_op_key: opKey,
+      p_error: error,
+    });
+    return false;
+  } catch (err) {
+    if (isStaleOp(err)) return true;
+    logEvent("error", "return_to_processed_failed", {
+      order_id: orderId,
+      error: errorText(err),
+      cause: error,
+    });
+    return false;
+  }
+}
+
+/**
+ * Claims 'process' and books the courier, resuming from the first missing checkpoint.
+ * The order's saved package and chosen courier drive the booking; a legacy in-flight order
+ * without them keeps the category guess and the quoted / cheapest courier.
+ */
+async function processOrder(
   deps: ShipDeps,
   orderId: string,
   actor: string,
   opKey: string,
-): Promise<ProcessOutcome> {
+): Promise<ProcessOutcome | PriceChanged> {
   const { db, shiprocket: sr } = deps;
   const claim = await db.rpc<ClaimResult>("online_order_claim", {
     p_order_id: orderId,
@@ -542,9 +704,14 @@ export async function runProcess(
     return ext(step, call);
   };
 
+  // What the failure path needs to know: was a courier chosen, and is an AWB recorded.
+  let chosen = false;
+  let awbAssigned = false;
   try {
     const plan = await db.rpc<ProcessPlan>("online_order_prepare_process", { p_order_id: orderId, p_actor: actor });
     let o = await mustGetOrder(db, orderId);
+    chosen = o.chosen_courier_id !== null;
+    awbAssigned = o.awb !== null;
 
     if (plan.all_unavailable) {
       // The DB already cancelled the order and refunded everything incl. shipping.
@@ -568,11 +735,15 @@ export async function runProcess(
     }
     const { srOrderId, shipmentId } = srIds(o);
     const items = await db.getItems(orderId);
+    const lines = shippableLines(items, plan);
+    const pkg = storedPackage(o);
 
-    if (!o.sr_updated_at && shippableDiffers(items, plan)) {
+    // A saved package always goes to Shiprocket (it replaces the category guess sent at
+    // payment); without one, only a shrunk shippable set needs the update.
+    if (!o.sr_updated_at && (pkg !== null || shippableDiffers(items, plan))) {
       const ids = await courier(
         "sr_update",
-        () => sr.updateOrder(buildSrInput(o, shippableLines(items, plan)), deps.shopEmail),
+        () => sr.updateOrder(buildSrInput(o, lines), deps.shopEmail),
       );
       if (ids.shipmentId !== shipmentId) {
         // UNVERIFIED: update/adhoc is documented to keep the shipment; flag if it doesn't.
@@ -585,13 +756,62 @@ export async function runProcess(
       await checkpoint("sr_update", {});
     }
 
-    let { awb, courier_id: courierId, courier_name: courierName, manifest_url: manifestUrl, label_url: labelUrl } = o;
+    let {
+      awb,
+      courier_id: courierId,
+      courier_name: courierName,
+      manifest_url: manifestUrl,
+      label_url: labelUrl,
+    } = o;
+    if (!awb && o.chosen_courier_id !== null) {
+      // The price the owner saw must still hold for the package Shiprocket now has.
+      const options = await courier("rate_check", () =>
+        sr.courierOptions({
+          deliveryPincode: deliveryPincode(o),
+          pkg: pkg ?? defaultPackage(lines),
+          declaredValue: declaredValue(lines),
+        }));
+      const shown = Number(o.chosen_rate);
+      const now = options.find((c) => c.courierId === o.chosen_courier_id);
+      if (!now || priceDrifted(shown, now.rate)) {
+        const error = now
+          ? `courier ${o.chosen_courier_id} price changed from ₹${shown} to ₹${now.rate}; choose again`
+          : `courier ${o.chosen_courier_id} (₹${shown}) is no longer offered for this package; choose again`;
+        logEvent("warn", "choose_price_drift", {
+          order_ref: o.order_ref,
+          courier_id: o.chosen_courier_id,
+          rate_shown: shown,
+          rate_now: now?.rate ?? null,
+        });
+        await db.rpc("online_order_return_to_processed", {
+          p_order_id: orderId,
+          p_actor: actor,
+          p_op_key: opKey,
+          p_error: error,
+        });
+        return { kind: "price_changed", options };
+      }
+    }
     if (!awb) {
-      const r = await courier("awb", () => assignAwb(sr, shipmentId, o, shippableLines(items, plan)));
+      const r = await courier("awb", () => assignAwb(sr, shipmentId, o, lines));
       courierId = Number.isFinite(r.courierId) ? r.courierId : null;
       courierName = r.courierName || null;
       awb = r.awb;
-      await checkpoint("awb", { awb, courier_id: courierId, courier_name: courierName });
+      await checkpoint("awb", {
+        awb,
+        courier_id: courierId,
+        courier_name: courierName,
+      });
+      awbAssigned = true;
+      if (o.chosen_courier_id !== null) {
+        logEvent("info", "choose_booked", {
+          order_ref: o.order_ref,
+          courier_id: o.chosen_courier_id,
+          rate: Number(o.chosen_rate),
+          shipping_paid: Number(o.shipping),
+          awb,
+        });
+      }
     }
     if (!o.pickup_requested_at) {
       const p = await courier("pickup", () => sr.pickup(shipmentId));
@@ -621,16 +841,291 @@ export async function runProcess(
     logEvent("info", "order_packed", { order_ref: o.order_ref, awb, bill_id: billId });
     return { kind: "packed", billId, refundId: plan.refund_id };
   } catch (err) {
-    // The order belongs to another op now: the fenced error checkpoint is refused too,
-    // so the new op's lease and process_error stay untouched.
-    if (isStaleOp(err) || await recordError(db, orderId, err, opKey)) {
-      logEvent("warn", "process_superseded", { order_id: orderId, op_key: opKey, error: errorText(err) });
+    // Before an AWB nothing is booked: a Choose goes back to 'processed' for a new choice.
+    // After one (or when an AWB call got no answer) it stays 'processing' for Retry.
+    const failBack = chosen && !awbAssigned && !isStaleOp(err) &&
+      !awbMayExist(err);
+    // The order belongs to another op now: the fenced write is refused too, so the new
+    // op's lease and process_error stay untouched.
+    if (
+      isStaleOp(err) ||
+      await (failBack
+        ? returnToProcessed(db, orderId, actor, opKey, errorText(err))
+        : recordError(db, orderId, err, opKey))
+    ) {
+      logEvent("warn", "process_superseded", {
+        order_id: orderId,
+        op_key: opKey,
+        error: errorText(err),
+      });
       return { kind: "busy" };
     }
-    logEvent("warn", "process_failed", { order_id: orderId, error: errorText(err) });
-    if (err instanceof CourierError) return { kind: "courier_error", step: err.step, message: err.message };
+    logEvent("warn", "process_failed", {
+      order_id: orderId,
+      error: errorText(err),
+      returned_to_processed: failBack,
+    });
+    if (err instanceof CourierError) {
+      return { kind: "courier_error", step: err.step, message: err.message };
+    }
     throw err;
   }
+}
+
+/**
+ * Process / Retry: a price change can't show a new list here, so it reads as a courier
+ * error; the order is already back at 'processed' for a new Choose.
+ */
+export async function runProcess(
+  deps: ShipDeps,
+  orderId: string,
+  actor: string,
+  opKey: string,
+): Promise<ProcessOutcome> {
+  const r = await processOrder(deps, orderId, actor, opKey);
+  if (r.kind !== "price_changed") return r;
+  return {
+    kind: "courier_error",
+    step: "rate_check",
+    message: "rate_check: courier price changed; choose the shipper again",
+  };
+}
+
+// ---------- confirm stock / choose shipper ----------
+
+type ConfirmStockResult = {
+  status: string;
+  refund_id: string | null;
+  all_unavailable: boolean;
+  changed: boolean;
+  sr_order_id: string | null;
+};
+
+/**
+ * Best effort cancel of the Shiprocket order made at payment, when nothing will be booked on it
+ * (Porter / own delivery, or nothing left to ship). A failure is left on orders.problem for a
+ * dashboard cancel; it never blocks the DB change already made.
+ */
+async function cancelPaymentSrOrder(
+  db: OrdersDb,
+  sr: ShiprocketClient,
+  orderId: string,
+  srOrderIdText: string,
+) {
+  try {
+    const srOrderId = Number(srOrderIdText);
+    if (!Number.isFinite(srOrderId)) {
+      throw new Error(`invalid Shiprocket order id ${srOrderIdText}`);
+    }
+    await sr.cancel([srOrderId]);
+    logEvent("info", "sr_cancelled_unbooked", {
+      order_id: orderId,
+      sr_order_id: srOrderIdText,
+    });
+    return null;
+  } catch (err) {
+    const problem = `Shiprocket order ${srOrderIdText} not cancelled (${errorText(err)}) — ` +
+      "cancel it in Shiprocket dashboard";
+    await setProblem(db, (await mustGetOrder(db, orderId)).order_ref, problem);
+    return problem;
+  }
+}
+
+/** Shelf check done: paid → processed (refunds for missing units), or cancelled when nothing is left. */
+export async function runConfirmStock(
+  deps: ShipDeps,
+  orderId: string,
+  actor: string,
+): Promise<
+  {
+    kind: "processed" | "cancelled";
+    refundId: string | null;
+    problem: string | null;
+  }
+> {
+  const r = await deps.db.rpc<ConfirmStockResult>(
+    "online_order_confirm_stock",
+    { p_order_id: orderId, p_actor: actor },
+  );
+  const cancelled = r.status === "cancelled";
+  const problem = cancelled && r.sr_order_id
+    ? await cancelPaymentSrOrder(
+      deps.db,
+      deps.shiprocket,
+      orderId,
+      r.sr_order_id,
+    )
+    : null;
+  logEvent("info", "order_stock_confirmed", {
+    order_id: orderId,
+    status: r.status,
+    changed: r.changed,
+  });
+  return {
+    kind: cancelled ? "cancelled" : "processed",
+    refundId: r.refund_id,
+    problem,
+  };
+}
+
+export type CourierOptionsResult = {
+  package: PackageInput;
+  chargeableKg: number;
+  options: CourierOption[];
+  recommendedId: number | null;
+  /** The courier list failed; Porter / own delivery stay usable (RF4). */
+  optionsError: string | null;
+  porter: boolean;
+  walletBalance: number | null;
+  shippingPaid: number;
+  flags: RiskFlag[];
+};
+
+const norm = (v: unknown) => String(v ?? "").trim().toLowerCase();
+
+/** Pincode's state (and city when Shiprocket knows it) vs the typed address; unknown → no flag. */
+async function addressMismatch(
+  sr: ShiprocketClient,
+  o: OrderRow,
+): Promise<boolean> {
+  let details;
+  try {
+    details = await sr.postcodeDetails(deliveryPincode(o));
+  } catch (err) {
+    logEvent("warn", "postcode_details_failed", {
+      order_ref: o.order_ref,
+      error: errorText(err),
+    });
+    return false;
+  }
+  if (!details) return false;
+  const a = (o.address ?? {}) as Record<string, unknown>;
+  if (norm(details.state) !== norm(a.state)) return true;
+  return details.city !== null && norm(a.city) !== "" &&
+    norm(details.city) !== norm(a.city);
+}
+
+/**
+ * The Choose shipper list: every usable courier for the package (the saved one, else the
+ * category guess, unless the dialog sends one), the recommended row, Porter eligibility,
+ * wallet balance and order risk flags. Nothing is written.
+ */
+export async function runCourierOptions(
+  deps: ShipDeps,
+  orderId: string,
+  pkg: PackageInput | null,
+): Promise<CourierOptionsResult> {
+  const { db, shiprocket: sr } = deps;
+  const o = await mustGetOrder(db, orderId);
+  const items = await db.getItems(orderId);
+  const plan = o.process_plan as ProcessPlan | null;
+  const lines = plan ? shippableLines(items, plan) : createLines(items);
+  const pack = pkg ?? storedPackage(o) ?? defaultPackage(lines);
+  const pincode = deliveryPincode(o);
+
+  const listing = sr.courierOptions({
+    deliveryPincode: pincode,
+    pkg: pack,
+    declaredValue: declaredValue(lines),
+  })
+    .then((options) => ({ options, error: null }))
+    .catch((err) => ({
+      options: [] as CourierOption[],
+      error: errorText(err),
+    }));
+  const [list, walletBalance, mismatch, earlierRto] = await Promise.all([
+    listing,
+    sr.walletBalance(),
+    addressMismatch(sr, o),
+    db.hasEarlierRto(orderId),
+  ]);
+  if (list.error) {
+    logEvent("warn", "courier_options_failed", {
+      order_ref: o.order_ref,
+      error: list.error,
+    });
+  }
+
+  const flags: RiskFlag[] = [];
+  if (mismatch) flags.push("address_mismatch");
+  if (!phoneLooksValid(o.contact_phone)) flags.push("bad_phone");
+  if (earlierRto) flags.push("earlier_rto");
+  return {
+    package: pack,
+    chargeableKg: chargeableKg(pack),
+    options: list.options,
+    recommendedId: recommendOption(list.options),
+    optionsError: list.error,
+    porter: porterEligible(pincode),
+    walletBalance,
+    shippingPaid: Number(o.shipping),
+    flags,
+  };
+}
+
+/**
+ * Shiprocket Choose: save the package and courier, then book (processOrder). The same op key
+ * after a lost response resumes the booking without saving the choice again.
+ */
+export async function runChooseShipper(
+  deps: ShipDeps,
+  orderId: string,
+  actor: string,
+  opKey: string,
+  choice: { pkg: PackageInput; courierId: number; rate: number },
+): Promise<ProcessOutcome | PriceChanged> {
+  const pkg = validatePackage(choice.pkg);
+  const o = await mustGetOrder(deps.db, orderId);
+  const resuming = o.status === "processing" && o.op_action === "process" &&
+    o.op_key === opKey;
+  if (!resuming) {
+    await deps.db.rpc("online_order_set_choice", {
+      p_order_id: orderId,
+      p_actor: actor,
+      p_package: pkg,
+      p_courier_id: choice.courierId,
+      p_rate: choice.rate,
+    });
+    logEvent("info", "choose_shipper", {
+      order_ref: o.order_ref,
+      courier_id: choice.courierId,
+      rate: choice.rate,
+      shipping_paid: Number(o.shipping),
+      package: pkg,
+    });
+  }
+  return await processOrder(deps, orderId, actor, opKey);
+}
+
+/** Porter or own delivery chosen at 'processed': packed in one step, payment-time Shiprocket order cancelled. */
+export async function runChooseManual(
+  deps: ShipDeps,
+  orderId: string,
+  actor: string,
+  courier: ManualCourier,
+  fare: number | null,
+): Promise<{ changed: boolean; problem: string | null }> {
+  const r = await deps.db.rpc<
+    { status: string; sr_order_id: string | null; changed: boolean }
+  >(
+    "online_order_choose_manual",
+    { p_order_id: orderId, p_actor: actor, p_courier: courier, p_fare: fare },
+  );
+  const problem = r.changed && r.sr_order_id
+    ? await cancelPaymentSrOrder(
+      deps.db,
+      deps.shiprocket,
+      orderId,
+      r.sr_order_id,
+    )
+    : null;
+  logEvent("info", "order_chose_manual", {
+    order_id: orderId,
+    courier,
+    fare,
+    changed: r.changed,
+  });
+  return { changed: r.changed, problem };
 }
 
 // ---------- cancel ----------
@@ -719,20 +1214,15 @@ export async function runManualProcess(
     p_actor: actor,
     p_courier: courier,
   });
-  let problem: string | null = null;
-  if (r.changed && r.sr_order_id) {
-    try {
-      const srOrderId = Number(r.sr_order_id);
-      if (!Number.isFinite(srOrderId)) throw new Error(`invalid Shiprocket order id ${r.sr_order_id}`);
-      await deps.shiprocket.cancel([srOrderId]);
-      logEvent("info", "sr_cancelled_for_manual_process", { order_id: orderId, sr_order_id: r.sr_order_id });
-    } catch (err) {
-      problem = `Shiprocket order ${r.sr_order_id} not cancelled (${errorText(err)}) — ` +
-        "cancel it in Shiprocket dashboard";
-      await setProblem(db, (await mustGetOrder(db, orderId)).order_ref, problem);
-    }
-  }
-  logEvent("info", "order_processed_manual", { order_id: orderId, courier, status: r.status, changed: r.changed });
+  const problem = r.changed && r.sr_order_id
+    ? await cancelPaymentSrOrder(db, deps.shiprocket, orderId, r.sr_order_id)
+    : null;
+  logEvent("info", "order_processed_manual", {
+    order_id: orderId,
+    courier,
+    status: r.status,
+    changed: r.changed,
+  });
   return { status: r.status, refundId: r.refund_id, problem };
 }
 
