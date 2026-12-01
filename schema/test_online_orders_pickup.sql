@@ -7,7 +7,9 @@
 --     schema/migration_online_orders_any_state.sql \
 --     schema/migration_online_orders_refunds.sql schema/migration_online_orders_ship.sql \
 --     schema/migration_online_orders_rebook.sql schema/migration_online_returns.sql \
---     schema/migration_online_orders_pickup.sql schema/test_online_orders_pickup.sql
+--     schema/migration_online_orders_pickup.sql schema/migration_online_orders_porter.sql \
+--     schema/migration_online_orders_holds.sql schema/migration_online_orders_whatsapp.sql \
+--     schema/test_online_orders_pickup.sql
 \set ON_ERROR_STOP 1
 set client_min_messages = warning;
 
@@ -187,7 +189,7 @@ declare
   r record;
 begin
   assert (select status from public.orders where id = p) = 'paid', 'pickup paid';
-  assert pg_temp.jobs(p) = array['email_confirmed', 'email_shop'], 'pickup jobs: ' || pg_temp.jobs(p)::text;
+  assert pg_temp.jobs(p) = array['email_confirmed', 'email_shop', 'whatsapp_shop'], 'pickup jobs: ' || pg_temp.jobs(p)::text;
   select * into r from pg_temp.mk_order(jsonb_build_array(jsonb_build_object('v', v, 'qty', 1)));
   perform pg_temp.pay(r.order_ref);
   assert 'shiprocket_create' = any (pg_temp.jobs(r.order_id)), 'ship order still books Shiprocket';
