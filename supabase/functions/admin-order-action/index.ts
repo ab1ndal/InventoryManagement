@@ -70,6 +70,7 @@ import {
   runProcess,
   runRebook,
   runRetry,
+  resumesChoice,
   runSendBack,
   type ShipDeps,
   shiprocketFromEnv,
@@ -302,8 +303,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         if (!order) throw new NotFound("order not found");
         // The runner does not check status. The same op key already holding the order is a resume
         // after a lost response: the runner skips saving the choice and books again.
-        const resuming = order.status === "processing" && order.op_action === "process" && order.op_key === opKey;
-        if (!resuming && !awaitingShipper(order)) {
+        if (!resumesChoice(order, opKey) && !awaitingShipper(order)) {
           return fail(409, "bad_state", `order is ${order.status}; choosing a shipper needs a processed order with no courier chosen`);
         }
         const r = await runChooseShipper(ship, orderId, user.id, opKey, { pkg, courierId, rate });
