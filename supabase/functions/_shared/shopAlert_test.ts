@@ -68,8 +68,14 @@ Deno.test("tileLabels: line1 and line2", () => {
 
 Deno.test("tileLabels: caps lengths, no double spaces for empty fields", () => {
   const l = tileLabels(12, item({ color: "Very Long Colour Name Here", size: "XXL|46", qty: 10 }), "Off White");
-  assert([...l.line1].length <= 34);
-  assert(l.line1.endsWith("…"));
+  assert(l.line1.includes("x10"));
+  assert(l.line1.includes("BC26191"));
+  assert(l.line1.includes("XXL (46)"));
+  assert(l.line1.includes("…"));
+  const m = tileLabels(12, item({ color: "Mustard Yellow", size: "XXL|46" }), null).line1;
+  assert(m.endsWith("x1"));
+  assert([...m].length <= 34);
+  assert(m.includes("XXL (46)"));
   assert([...l.line2].length <= 120);
   assertEquals(tileLabels(2, item({ color: null, size: null }), null).line1, "2) BC26191  x1");
   const long = tileLabels(1, item({ productName: "Averyveryverylongwordwithoutanyspaces ".repeat(3) }), null);
@@ -103,7 +109,7 @@ Deno.test("templateParams: 13 items, +N more", () => {
 });
 
 Deno.test("templateParams: long item line cut to 900 with …", () => {
-  const items = Array.from({ length: 12 }, (_, i) => item({ productId: `BC${i}`, color: "C".repeat(100) }));
+  const items = Array.from({ length: 12 }, (_, i) => item({ color: "C", size: "L|40", productId: "B".repeat(80) + i }));
   const p = templateParams({ orderRef: "W", gatewayAmount: 1, remitText: "r", items });
   assert([...p[4]].length <= 900);
   assert(p[4].endsWith("…"));
@@ -117,4 +123,26 @@ Deno.test("templateParams: empty colour/size no double spaces", () => {
 Deno.test("cleanParam", () => {
   assertEquals(cleanParam("a\nb\t c     d"), "a b c d");
   assertEquals(cleanParam("  x  "), "x");
+});
+
+Deno.test("templateParams: suffix survives the 900 cut; colour capped at 20", () => {
+  const items = Array.from({ length: 13 }, (_, i) => item({ productId: `BC${i}`, color: "C".repeat(100) }));
+  const p = templateParams({ orderRef: "W", gatewayAmount: 1, remitText: "r", items });
+  assert([...p[4]].length <= 900);
+  assert(p[4].endsWith("; +1 more items, see Admin"));
+  assert(!p[4].includes("C".repeat(21)));
+});
+
+Deno.test("templateParams: paise shown only when present", () => {
+  const f = (n: number) => templateParams({ orderRef: "W", gatewayAmount: n, remitText: "r", items: [item()] })[1];
+  assertEquals(f(1499.5), "1,499.50");
+  assertEquals(f(5195), "5,195");
+});
+
+Deno.test("pickPhoto: colour match collapses inner whitespace; null displayorder last", () => {
+  const r = pickPhoto(item({ color: "Off  White" }), [img("BC26191", "off white", null, "a_n.webp"), img("BC26191", "Off White", 3, "a_3.webp")]);
+  assert(r.url!.endsWith("a_3_600.webp"));
+  assertEquals(r.otherColour, null);
+  const n = pickPhoto(item(), [img("BC26191", "X", null, "n.webp"), img("BC26191", "Y", null, "m.webp")]);
+  assert(n.url !== null);
 });

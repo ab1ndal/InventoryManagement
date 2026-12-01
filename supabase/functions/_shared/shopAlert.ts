@@ -10,12 +10,13 @@ const LINE1_MAX = 34;
 const SHORT_NAME_MAX = 45;
 const LINE2_MAX = 100; // the image endpoint rejects > 120
 const ITEMS_PARAM_MAX = 900;
+const ITEM_COLOUR_MAX = 20;
 
 // Same rule as src/storefront/lib/imageVariant.js: only .webp files in the public mockups bucket have _600.
 const MOCKUP_FILE = /^https:\/\/[^/]+\.supabase\.co\/storage\/v1\/object\/public\/mockups\/(.+)$/;
 const WEBP = /\.webp$/i;
 
-const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
+const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 
 function tileUrl(url: string): string {
   const file = MOCKUP_FILE.exec(url)?.[1];
@@ -38,7 +39,7 @@ function truncate(s: string, max: number, atWord: boolean): string {
 export function pickPhoto(item: AlertItem, images: ProductImage[]): { url: string | null; otherColour: string | null } {
   const own = images
     .filter((i) => i.productid === item.productId)
-    .sort((a, b) => (a.displayorder ?? Infinity) - (b.displayorder ?? Infinity));
+    .sort((a, b) => (a.displayorder ?? 1e9) - (b.displayorder ?? 1e9));
   if (own.length === 0) return { url: null, otherColour: null };
   const exact = own.find((i) => norm(i.productcolor) === norm(item.color));
   if (exact) return { url: tileUrl(exact.imageurl), otherColour: null };
@@ -58,13 +59,26 @@ function shortName(title: string): string {
 }
 
 export function tileLabels(n: number, item: AlertItem, otherColour: string | null): { line1: string; line2: string } {
-  const parts = [`${n})`, item.productId];
-  const line1 = [parts.join(" "), item.color?.trim(), formatSize(item.size), `x${item.qty}`]
-    .filter(Boolean)
-    .join("  ");
+  const head = `${n}) ${item.productId}`;
+  const tail = `x${item.qty}`;
+  const join = (colour: string, size: string) => [head, colour, size, tail].filter(Boolean).join("  ");
+  let colour = item.color?.trim() ?? "";
+  let size = formatSize(item.size);
+  let line1 = join(colour, size);
+  const len = (s: string) => [...s].length;
+  if (len(line1) > LINE1_MAX && colour) {
+    // Product id and quantity matter most to staff, so the colour is what gets cut.
+    const room = LINE1_MAX - len(join("", size)) - 2;
+    colour = room >= 2 ? truncate(colour, room, false) : "";
+    line1 = join(colour, size);
+  }
+  if (len(line1) > LINE1_MAX && size) {
+    size = "";
+    line1 = join(colour, size);
+  }
   let line2 = shortName(item.productName);
   if (otherColour) line2 += ` - photo is ${otherColour}, same design`;
-  return { line1: truncate(line1, LINE1_MAX, false), line2: truncate(line2, LINE2_MAX, false) };
+  return { line1, line2: truncate(line2, LINE2_MAX, false) };
 }
 
 /** Meta rejects newlines, tabs and 5+ consecutive spaces in body params. */
@@ -72,20 +86,24 @@ export function cleanParam(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
-const amountFormat = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
+const amountFormat = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+const amountFormat2 = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const formatAmount = (n: number) => (Number.isInteger(n) ? amountFormat : amountFormat2).format(n);
 
 export function templateParams(p: { orderRef: string; gatewayAmount: number; remitText: string; items: AlertItem[] }): string[] {
   const listed = p.items
     .slice(0, MAX_TILES)
-    .map((i) => [i.productId, i.color?.trim(), formatSize(i.size), `x${i.qty}`].filter(Boolean).join(" "))
+    .map((i) => [i.productId, truncate(i.color?.trim() ?? "", ITEM_COLOUR_MAX, false), formatSize(i.size), `x${i.qty}`].filter(Boolean).join(" "))
     .join("; ");
   const more = p.items.length - MAX_TILES;
-  const line = more > 0 ? `${listed}; +${more} more items, see Admin` : listed;
+  const suffix = more > 0 ? `; +${more} more items, see Admin` : "";
+  const line = truncate(cleanParam(listed), ITEMS_PARAM_MAX - suffix.length, false) + suffix;
   return [
     cleanParam(p.orderRef),
-    amountFormat.format(p.gatewayAmount),
+    formatAmount(p.gatewayAmount),
     cleanParam(p.remitText),
     String(p.items.length),
-    truncate(cleanParam(line), ITEMS_PARAM_MAX, false),
+    cleanParam(line),
   ];
 }
