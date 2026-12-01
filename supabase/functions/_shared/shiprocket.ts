@@ -440,6 +440,8 @@ export function createShiprocket(config: ShiprocketConfig): ShiprocketClient {
       const d = data as Json | null;
       // HTTP 200 with body status 404 = "No courier service available" (verified 2026-10-26): not an error.
       if (d && num(d.status) === 404) return [];
+      // Any other non-200 body status (401/422 inside HTTP 200) is a refusal, not "no courier".
+      if (!d || num(d.status) !== 200) fail("/courier/serviceability/", status, data);
       return parseCourierOptions(data);
     },
 

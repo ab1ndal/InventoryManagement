@@ -666,3 +666,17 @@ Deno.test("walletBalance returns null on 403 and on a bad body", async () => {
   assertEquals(await setup(() => jsonResponse(403, { message: "no" })).sr.walletBalance(), null);
   assertEquals(await setup(() => jsonResponse(200, { data: {} })).sr.walletBalance(), null);
 });
+
+Deno.test("courierOptions throws on HTTP 200 with body status 422", async () => {
+  const t = setup(() => jsonResponse(200, { status: 422, message: "Invalid weight" }));
+  const e = await assertRejects(
+    () =>
+      t.sr.courierOptions({
+        deliveryPincode: "122017",
+        pkg: { weightKg: 1, lengthCm: 10, breadthCm: 10, heightCm: 10 },
+        declaredValue: 100,
+      }),
+    ShiprocketError,
+  );
+  assert(e.message.includes("Invalid weight"));
+});
