@@ -12,6 +12,8 @@ import {
   type AwbResult,
   type PickupResult,
   type RateQuote,
+  type CourierOption,
+  type PackageInput,
   type ShiprocketClient,
   ShiprocketError,
   type SrOrderIds,
@@ -514,6 +516,10 @@ export class FakeShiprocket implements ShiprocketClient {
   failStatus = 200;
   /** Methods that wait on this promise before answering. */
   gates = new Map<Method, Promise<void>>();
+  /** Answer for courierOptions(). */
+  options: CourierOption[] = [];
+  /** Answer for walletBalance(). */
+  balance: number | null = 1000;
   trackResult: TrackResult = {
     hasData: true,
     shipmentStatusId: 7,
@@ -548,6 +554,16 @@ export class FakeShiprocket implements ShiprocketClient {
   async rate(input: { deliveryPincode: string; weightKg: number; declaredValue: number }): Promise<RateQuote | null> {
     await this.hit("rate", [input]);
     return null;
+  }
+  async courierOptions(
+    input: { deliveryPincode: string; pkg: PackageInput; declaredValue: number },
+  ): Promise<CourierOption[]> {
+    await this.hit("courierOptions", [input]);
+    return structuredClone(this.options);
+  }
+  async walletBalance(): Promise<number | null> {
+    await this.hit("walletBalance", []);
+    return this.balance;
   }
   async createOrder(input: SrOrderInput, fallbackEmail: string): Promise<SrOrderIds> {
     await this.hit("createOrder", [input, fallbackEmail]);

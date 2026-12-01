@@ -87,10 +87,34 @@ export type TrackResult = {
   etd: string | null;
 };
 
+export type CourierOption = {
+  courierId: number;
+  courierName: string;
+  rate: number;
+  air: boolean;
+  etd: string | null;
+  etdHours: number | null;
+  etdDays: number | null;
+  pickupToday: boolean;
+  nextPickup: string | null;
+  cutoff: string | null;
+  rating: number | null;
+  rtoPerformance: number | null;
+  deliveryPerformance: number | null;
+  pickupPerformance: number | null;
+  rtoCharge: number | null;
+};
+
+export type PackageInput = { weightKg: number; lengthCm: number; breadthCm: number; heightCm: number };
+
 export type ShiprocketClient = {
   token(): Promise<string>;
   postcodeDetails(pincode: string): Promise<PostcodeDetails | null>;
   rate(input: { deliveryPincode: string; weightKg: number; declaredValue: number }): Promise<RateQuote | null>;
+  /** Every usable courier for a measured package. Throws ShiprocketError on HTTP/body failure; [] when no courier serves the pincode. */
+  courierOptions(input: { deliveryPincode: string; pkg: PackageInput; declaredValue: number }): Promise<CourierOption[]>;
+  /** Wallet balance in rupees; null on any failure. */
+  walletBalance(): Promise<number | null>;
   createOrder(input: SrOrderInput, fallbackEmail: string): Promise<SrOrderIds>;
   updateOrder(input: SrOrderInput, fallbackEmail: string): Promise<SrOrderIds>;
   assignAwb(shipmentId: number, courierId?: number): Promise<AwbResult>;
@@ -125,6 +149,63 @@ export function srOrderDate(d: Date): string {
   return ist.toISOString().slice(0, 16).replace("T", " ");
 }
 
+/** Couriers worth offering: not blocked (flag or blocked list), finite rate > 0. Shared by selectCourier and parseCourierOptions. */
+function usableCouriers(data: Json): Json[] {
+  const list = Array.isArray(data.available_courier_companies) ? data.available_courier_companies as Json[] : [];
+  const blockedIds = new Set(
+    (Array.isArray(data.blocked_courier_companies) ? data.blocked_courier_companies as Json[] : [])
+      .map((c) => num(c.courier_company_id)),
+  );
+  return list.filter((c) => {
+    const id = num(c.courier_company_id);
+    const rate = num(c.rate);
+    return Number.isFinite(id) && Number.isFinite(rate) && rate > 0 && num(c.blocked) !== 1 && !blockedIds.has(id);
+  });
+}
+
+function numOrNull(v: unknown): number | null {
+  const n = num(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function strOrNull(v: unknown): string | null {
+  return typeof v === "string" && v.trim() !== "" ? v : null;
+}
+
+/** All usable couriers from a serviceability body, one per courier_company_id (first wins). [] for any failure body. */
+export function parseCourierOptions(body: unknown): CourierOption[] {
+  const b = body as Json | null;
+  if (!b || num(b.status) !== 200 || typeof b.data !== "object" || b.data === null) return [];
+  const seen = new Set<number>();
+  const out: CourierOption[] = [];
+  for (const c of usableCouriers(b.data as Json)) {
+    const courierId = num(c.courier_company_id);
+    if (seen.has(courierId)) continue;
+    seen.add(courierId);
+    const secondsLeft = num(c.seconds_left_for_pickup);
+    const pickupToday = Number.isFinite(secondsLeft) && secondsLeft > 0;
+    const mode = num(c.mode);
+    out.push({
+      courierId,
+      courierName: String(c.courier_name ?? ""),
+      rate: num(c.rate),
+      air: Number.isFinite(mode) ? mode === 1 : c.is_surface === false,
+      etd: strOrNull(c.etd),
+      etdHours: numOrNull(c.etd_hours),
+      etdDays: numOrNull(c.estimated_delivery_days),
+      pickupToday,
+      nextPickup: pickupToday ? null : strOrNull(c.suppress_date),
+      cutoff: strOrNull(c.cutoff_time),
+      rating: numOrNull(c.rating),
+      rtoPerformance: numOrNull(c.rto_performance),
+      deliveryPerformance: numOrNull(c.delivery_performance),
+      pickupPerformance: numOrNull(c.pickup_performance),
+      rtoCharge: numOrNull(c.rto_charges),
+    });
+  }
+  return out;
+}
+
 /**
  * R18 (owner decision 2026-10-26): the cheapest usable courier, ties broken
  * by the lower etd_hours (missing sorts last). Shiprocket's recommended
@@ -135,25 +216,13 @@ export function selectCourier(body: unknown): RateQuote | null {
   const b = body as Json | null;
   // HTTP 200 with body status 404 is a documented failure.
   if (!b || num(b.status) !== 200 || typeof b.data !== "object" || b.data === null) return null;
-  const data = b.data as Json;
-  const list = Array.isArray(data.available_courier_companies) ? data.available_courier_companies as Json[] : [];
-  const blockedIds = new Set(
-    (Array.isArray(data.blocked_courier_companies) ? data.blocked_courier_companies as Json[] : [])
-      .map((c) => num(c.courier_company_id)),
-  );
-  const usable = list
-    .map((c) => ({
-      courierId: num(c.courier_company_id),
-      courierName: String(c.courier_name ?? ""),
-      rate: num(c.rate),
-      etdHours: num(c.etd_hours),
-      etdDays: num(c.estimated_delivery_days),
-      blocked: num(c.blocked) === 1,
-    }))
-    .filter((c) =>
-      Number.isFinite(c.courierId) && Number.isFinite(c.rate) && c.rate > 0 && !c.blocked &&
-      !blockedIds.has(c.courierId)
-    );
+  const usable = usableCouriers(b.data as Json).map((c) => ({
+    courierId: num(c.courier_company_id),
+    courierName: String(c.courier_name ?? ""),
+    rate: num(c.rate),
+    etdHours: num(c.etd_hours),
+    etdDays: num(c.estimated_delivery_days),
+  }));
   if (usable.length === 0) return null;
 
   const etd = (h: number) => (Number.isFinite(h) ? h : Infinity);
@@ -354,6 +423,37 @@ export function createShiprocket(config: ShiprocketConfig): ShiprocketClient {
       }
     },
 
+    async courierOptions({ deliveryPincode, pkg, declaredValue }) {
+      const q = new URLSearchParams({
+        pickup_postcode: PICKUP_PINCODE,
+        delivery_postcode: deliveryPincode,
+        cod: "0",
+        weight: String(pkg.weightKg),
+        length: String(pkg.lengthCm),
+        breadth: String(pkg.breadthCm),
+        height: String(pkg.heightCm),
+        declared_value: String(declaredValue),
+      });
+      const path = `/courier/serviceability/?${q}`;
+      const { status, data } = await api("GET", path, undefined, CALL_TIMEOUT_MS);
+      if (status < 200 || status >= 300) fail("/courier/serviceability/", status, data);
+      const d = data as Json | null;
+      // HTTP 200 with body status 404 = "No courier service available" (verified 2026-10-26): not an error.
+      if (d && num(d.status) === 404) return [];
+      return parseCourierOptions(data);
+    },
+
+    async walletBalance() {
+      try {
+        const { status, data } = await api("GET", "/account/details/wallet-balance", undefined, LOOKUP_TIMEOUT_MS);
+        if (status !== 200) return null;
+        return numOrNull(((data as Json | null)?.data as Json | undefined)?.balance_amount);
+      } catch {
+        // Wallet is advisory; the caller shows "unknown".
+        return null;
+      }
+    },
+
     async createOrder(input, fallbackEmail) {
       const path = "/orders/create/adhoc";
       // UNVERIFIED: duplicate order_id response; callers check stored sr_order_id first.
@@ -362,7 +462,7 @@ export function createShiprocket(config: ShiprocketConfig): ShiprocketClient {
 
     async updateOrder(input, fallbackEmail) {
       const path = "/orders/update/adhoc";
-      // UNVERIFIED: whether sub_total/dimensions/weight update (absent from not_updated_fields).
+      // Dimensions and weight update verified 2026-12-01.
       return orderIds(path, await ok("POST", path, orderBody(input, fallbackEmail)));
     },
 

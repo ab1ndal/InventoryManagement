@@ -255,6 +255,8 @@ export function fakeShiprocket(
         opts.rate === undefined ? { rate: 73, courierId: 12, courierName: "Delhivery", etdDays: 3 } : opts.rate,
       );
     },
+    courierOptions: notUsed,
+    walletBalance: notUsed,
     createOrder: notUsed,
     updateOrder: notUsed,
     assignAwb: notUsed,
