@@ -1,8 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { type Deps, handler } from "./index.ts";
-import { FakeDb, FakeShiprocket, FULL_PLAN, ITEM_A, ITEM_B, ORDER_ID } from "../_shared/process_fakes.ts";
+import { fakeCourierOption, FakeDb, FakeShiprocket, FULL_PLAN, ITEM_A, ITEM_B, ORDER_ID } from "../_shared/process_fakes.ts";
 import type { ProcessPlan } from "../_shared/process.ts";
-import type { CourierOption, SrOrderInput } from "../_shared/shiprocket.ts";
+import type { SrOrderInput } from "../_shared/shiprocket.ts";
 
 const ADMIN = "11111111-1111-4111-8111-111111111111";
 const SUPER = "22222222-2222-4222-8222-222222222222";
@@ -1148,23 +1148,7 @@ const CONFIRM = { action: "confirm_stock", orderId: ORDER_ID };
 const PKG = { weightKg: 2.5, lengthCm: 40, breadthCm: 30, heightCm: 10 };
 const PROCESSED_ORDER = { status: "processed", process_plan: FULL_PLAN };
 const CHOOSE = { action: "choose_shipper", orderId: ORDER_ID, opKey: "op-9", package: PKG, courierId: 42, rate: 140 };
-const opt = (courierId: number, rate: number): CourierOption => ({
-  courierId,
-  courierName: `Courier ${courierId}`,
-  rate,
-  air: false,
-  etd: "Dec 05, 2026",
-  etdHours: 72,
-  etdDays: 3,
-  pickupToday: true,
-  nextPickup: null,
-  cutoff: "14:00",
-  rating: 4.5,
-  rtoPerformance: 4.5,
-  deliveryPerformance: 4.5,
-  pickupPerformance: 4.5,
-  rtoCharge: rate,
-});
+const opt = fakeCourierOption;
 
 function withOptions(sr: FakeShiprocket) {
   sr.options = [opt(41, 120), opt(42, 140)];
