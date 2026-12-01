@@ -8,6 +8,9 @@ const SUPABASE_HOST = /^[a-z0-9-]+\.supabase\.co$/;
 const MOCKUPS_PATH = "/storage/v1/object/public/mockups/";
 const DOT_SEGMENT = /(^|[/\\])(\.|%2e){2}([/\\]|$)/i;
 
+// Code points, like shopAlert.ts counts them; `.length` would count an emoji as two.
+const charCount = (s) => [...s].length;
+
 const fail = (status, error) => ({ status, contentType: "application/json", body: { error } });
 
 function secretMatches(given, expected) {
@@ -46,7 +49,7 @@ function validateTiles(tiles) {
   }
   for (const t of tiles) {
     if (!t || typeof t.line1 !== "string" || typeof t.line2 !== "string") return "each tile needs line1 and line2 text";
-    if (t.line1.length > MAX_LINE_CHARS || t.line2.length > MAX_LINE_CHARS) {
+    if (charCount(t.line1) > MAX_LINE_CHARS || charCount(t.line2) > MAX_LINE_CHARS) {
       return `line1 and line2 must be at most ${MAX_LINE_CHARS} characters`;
     }
     if (t.imageUrl != null && !mockupUrl(t.imageUrl)) {

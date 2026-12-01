@@ -71,6 +71,12 @@ describe('orderPhotoResponse', () => {
     expect((await call({ body: { tiles: [tile({ line1: 'a'.repeat(121) })] } })).status).toBe(400);
     expect((await call({ body: { tiles: [tile({ line2: 'a'.repeat(121) })] } })).status).toBe(400);
   });
+  it('counts label length in characters, not UTF-16 units (same rule as shopAlert.ts)', async () => {
+    const emoji = '👗'.repeat(110);
+    expect(emoji.length).toBeGreaterThan(120);
+    expect((await call({ body: { tiles: [tile({ line1: emoji, line2: emoji })] } })).status).toBe(200);
+    expect((await call({ body: { tiles: [tile({ line2: '👗'.repeat(121) })] } })).status).toBe(400);
+  });
   it('returns a JPEG for a valid request, fetching the photo', async () => {
     const fetchImage = jest.fn().mockResolvedValue(await png());
     const res = await call({ body: { tiles: [tile({ imageUrl: GOOD_URL })] }, fetchImage });

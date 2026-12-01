@@ -9,11 +9,10 @@ export const MAX_TILES = 12;
 const COLUMNS = 2;
 const JPEG_QUALITY = 85;
 const WHITE = { r: 255, g: 255, b: 255 };
-const LINE1_PX = 46;
-const LINE2_PX = 30;
 const LINE1_COLOUR = "#000000";
 const LINE2_COLOUR = "#666666";
 const LABEL_PAD = 8;
+export const LABEL_WIDTH = TILE_PHOTO - 2 * LABEL_PAD;
 const LINE2_TOP = 78; // below line 1 plus its descenders, inside the band
 
 // Fonts ship with the repo and are passed by path so rendering never depends on system fonts
@@ -23,30 +22,47 @@ const FONT_DIR = join(process.cwd(), "src/orderPhoto/fonts");
 const FONT_BOLD = { file: join(FONT_DIR, "Lato-Bold.ttf"), family: "Lato Bold" };
 const FONT_REGULAR = { file: join(FONT_DIR, "Lato-Regular.ttf"), family: "Lato" };
 
+// A wide line is shrunk to fit, never below `minPx`: staff must be able to read the product id,
+// colour, size and quantity on a phone. Below the floor the line is clipped at the tile edge.
+const LINES = {
+  line1: { font: FONT_BOLD, px: 46, minPx: 26, colour: LINE1_COLOUR },
+  line2: { font: FONT_REGULAR, px: 30, minPx: 20, colour: LINE2_COLOUR },
+};
+
 // Control characters can break pango markup or render as boxes; item names come from user-entered data.
 const stripControl = (s) => s.replace(/[\u0000-\u001f\u007f]/g, "");
 const escapeMarkup = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-// One line of text, never wider than the tile: long text is clipped, not wrapped.
-async function textLine(text, font, px, colour) {
-  const clean = stripControl(String(text ?? ""));
-  if (clean === "") return null; // sharp cannot render empty text
+async function renderText(markup, font, px) {
   const png = await sharp({
-    text: {
-      text: `<span foreground="${colour}">${escapeMarkup(clean)}</span>`,
-      font: `${font.family} ${px}`,
-      fontfile: font.file,
-      rgba: true,
-      wrap: "none",
-    },
+    text: { text: markup, font: `${font.family} ${px}`, fontfile: font.file, rgba: true, wrap: "none" },
   })
     .png()
     .toBuffer();
   const { width, height } = await sharp(png).metadata();
-  return sharp(png)
-    .extract({ left: 0, top: 0, width: Math.min(width, TILE_PHOTO - 2 * LABEL_PAD), height })
+  return { png, width, height };
+}
+
+// One line of label text, never wider than LABEL_WIDTH: shrunk to fit, clipped only below the floor size.
+// Returns null for empty text (sharp cannot render it).
+export async function renderLabelLine(text, line) {
+  const { font, px: fullPx, minPx, colour } = LINES[line];
+  const clean = stripControl(String(text ?? ""));
+  if (clean === "") return null;
+  const markup = `<span foreground="${colour}">${escapeMarkup(clean)}</span>`;
+  let px = fullPx;
+  let r = await renderText(markup, font, px);
+  // Glyph widths do not scale exactly with size (hinting), so step down until it fits.
+  while (r.width > LABEL_WIDTH && px > minPx) {
+    px = Math.max(minPx, Math.min(px - 1, Math.floor((px * LABEL_WIDTH) / r.width)));
+    r = await renderText(markup, font, px);
+  }
+  if (r.width <= LABEL_WIDTH) return { input: r.png, width: r.width, px, clipped: false };
+  const input = await sharp(r.png)
+    .extract({ left: 0, top: 0, width: LABEL_WIDTH, height: r.height })
     .png()
     .toBuffer();
+  return { input, width: LABEL_WIDTH, px, clipped: true };
 }
 
 async function photoSquare(image) {
@@ -68,14 +84,14 @@ async function photoSquare(image) {
 async function tileLayers({ image, line1, line2 }, left, top) {
   const [photo, l1, l2] = await Promise.all([
     photoSquare(image),
-    textLine(line1, FONT_BOLD, LINE1_PX, LINE1_COLOUR),
-    textLine(line2, FONT_REGULAR, LINE2_PX, LINE2_COLOUR),
+    renderLabelLine(line1, "line1"),
+    renderLabelLine(line2, "line2"),
   ]);
   const labelTop = top + TILE_PHOTO;
   return [
     { input: photo, left, top },
-    l1 && { input: l1, left: left + LABEL_PAD, top: labelTop + LABEL_PAD },
-    l2 && { input: l2, left: left + LABEL_PAD, top: labelTop + LINE2_TOP },
+    l1 && { input: l1.input, left: left + LABEL_PAD, top: labelTop + LABEL_PAD },
+    l2 && { input: l2.input, left: left + LABEL_PAD, top: labelTop + LINE2_TOP },
   ].filter(Boolean);
 }
 
