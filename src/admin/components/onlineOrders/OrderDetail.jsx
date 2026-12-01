@@ -566,7 +566,7 @@ export default function OrderDetail({ orderId, onChanged }) {
               <th className="py-1">Item</th>
               <th className="py-1 pl-4 text-right">Qty</th>
               <th className="py-1 pl-4 text-right">Paid</th>
-              <th className="py-1 pl-4 text-center">Available</th>
+              {!isPaid && <th className="py-1 pl-4 text-center">Available</th>}
             </tr>
           </thead>
           <tbody>
@@ -583,12 +583,11 @@ export default function OrderDetail({ orderId, onChanged }) {
                       {it.productid} {variantText(it) && `· ${variantText(it)}`}
                       {raced > 0 && ` · ${raced} sold out at payment (refunded)`}
                     </div>
-                  </td>
-                  <td className="py-2 pl-4 text-right">{it.qty}</td>
-                  <td className="whitespace-nowrap py-2 pl-4 text-right">{formatRupees(it.paid_value)}</td>
-                  <td className="py-2 pl-4">
-                    {isPaid && it.stock_taken > 0 ? (
-                      <div className="flex items-center justify-center gap-2">
+                    {/* Shelf check sits on its own line so the controls never squeeze the name
+                        in the half-screen layout. */}
+                    {isPaid && it.stock_taken > 0 && (
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-muted-foreground">On the shelf:</span>
                         <Button
                           size="icon"
                           variant="outline"
@@ -600,7 +599,7 @@ export default function OrderDetail({ orderId, onChanged }) {
                           <Minus />
                         </Button>
                         <span className="w-14 text-center" aria-label={`Available for ${it.product_name}`}>
-                          {value} / {it.stock_taken}
+                          {value} of {it.stock_taken}
                         </span>
                         <Button
                           size="icon"
@@ -627,15 +626,18 @@ export default function OrderDetail({ orderId, onChanged }) {
                           </Button>
                         )}
                       </div>
-                    ) : (
-                      <div className="text-center">
-                        <div>{it.available_qty ?? "—"}</div>
-                        {ITEM_STATUS_NOTE[it.status] ? (
-                          <div className="text-xs text-muted-foreground">{ITEM_STATUS_NOTE[it.status]}</div>
-                        ) : null}
-                      </div>
                     )}
                   </td>
+                  <td className="py-2 pl-4 text-right align-top">{it.qty}</td>
+                  <td className="whitespace-nowrap py-2 pl-4 text-right align-top">{formatRupees(it.paid_value)}</td>
+                  {!isPaid && (
+                    <td className="py-2 pl-4 text-center align-top">
+                      <div>{it.available_qty ?? "—"}</div>
+                      {ITEM_STATUS_NOTE[it.status] ? (
+                        <div className="text-xs text-muted-foreground">{ITEM_STATUS_NOTE[it.status]}</div>
+                      ) : null}
+                    </td>
+                  )}
                 </tr>
               );
             })}
