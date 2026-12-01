@@ -973,7 +973,11 @@ export type CourierOptionsResult = {
 
 const norm = (v: unknown) => String(v ?? "").trim().toLowerCase();
 
-/** Pincode's state (and city when Shiprocket knows it) vs the typed address; unknown → no flag. */
+/**
+ * Pincode's state vs the typed address; unknown → no flag. City is not compared: pincode data
+ * often holds the old name or the district (122017 → "Gurgaon" for a "Gurugram" address,
+ * WEB-000013), so a city check warned on correct addresses.
+ */
 async function addressMismatch(
   sr: ShiprocketClient,
   o: OrderRow,
@@ -990,9 +994,7 @@ async function addressMismatch(
   }
   if (!details) return false;
   const a = (o.address ?? {}) as Record<string, unknown>;
-  if (norm(details.state) !== norm(a.state)) return true;
-  return details.city !== null && norm(a.city) !== "" &&
-    norm(details.city) !== norm(a.city);
+  return norm(details.state) !== norm(a.state);
 }
 
 /**

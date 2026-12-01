@@ -220,7 +220,7 @@ test("order risk flags read as plain sentences", async () => {
   const dialog = await renderDialog();
   const flags = within(dialog).getByTestId("risk-flags");
   expect(within(flags).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-    "Pincode city or state does not match the address",
+    "Pincode is in a different state from the address",
     "Phone number looks wrong",
     "This customer had a parcel returned before",
   ]);
