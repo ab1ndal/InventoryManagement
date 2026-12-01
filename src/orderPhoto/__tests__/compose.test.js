@@ -50,11 +50,23 @@ describe('composeOrderPhoto', () => {
     expect(meta.height).toBe(3 * (TILE_PHOTO + LABEL_BAND) + 4 * GUTTER);
   });
 
-  it('caps at MAX_TILES', async () => {
+  it('throws for no tiles or more than MAX_TILES', async () => {
+    await expect(composeOrderPhoto([])).rejects.toThrow('tiles must contain 1-12 items');
+    await expect(composeOrderPhoto(Array.from({ length: MAX_TILES + 1 }, () => tile(null)))).rejects.toThrow(
+      'tiles must contain 1-12 items'
+    );
+  });
+
+  it('renders with empty line2', async () => {
+    const meta = await sharp(await composeOrderPhoto([{ image: null, line1: 'Kurta', line2: '' }])).metadata();
+    expect(meta.width).toBe(TILE_PHOTO + 2 * GUTTER);
+  });
+
+  it('renders text containing control characters', async () => {
     const meta = await sharp(
-      await composeOrderPhoto(Array.from({ length: MAX_TILES + 3 }, () => tile(null)))
+      await composeOrderPhoto([{ image: null, line1: 'a\u0007b\nc', line2: 'x\u007fy\u0000' }])
     ).metadata();
-    expect(meta.height).toBe(6 * (TILE_PHOTO + LABEL_BAND) + 7 * GUTTER);
+    expect(meta.width).toBe(TILE_PHOTO + 2 * GUTTER);
   });
 
   it('12 noisy tiles stay under 5 MB', async () => {

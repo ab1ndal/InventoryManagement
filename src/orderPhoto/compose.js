@@ -23,13 +23,17 @@ const FONT_DIR = join(process.cwd(), "src/orderPhoto/fonts");
 const FONT_BOLD = { file: join(FONT_DIR, "Lato-Bold.ttf"), family: "Lato Bold" };
 const FONT_REGULAR = { file: join(FONT_DIR, "Lato-Regular.ttf"), family: "Lato" };
 
+// Control characters can break pango markup or render as boxes; item names come from user-entered data.
+const stripControl = (s) => s.replace(/[\u0000-\u001f\u007f]/g, "");
 const escapeMarkup = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // One line of text, never wider than the tile: long text is clipped, not wrapped.
 async function textLine(text, font, px, colour) {
+  const clean = stripControl(String(text ?? ""));
+  if (clean === "") return null; // sharp cannot render empty text
   const png = await sharp({
     text: {
-      text: `<span foreground="${colour}">${escapeMarkup(String(text ?? ""))}</span>`,
+      text: `<span foreground="${colour}">${escapeMarkup(clean)}</span>`,
       font: `${font.family} ${px}`,
       fontfile: font.file,
       rgba: true,
@@ -50,6 +54,7 @@ async function photoSquare(image) {
   if (!image) return sharp(blank).png().toBuffer();
   try {
     return await sharp(image)
+      .rotate()
       .resize(TILE_PHOTO, TILE_PHOTO, { fit: "contain", background: WHITE })
       .flatten({ background: WHITE })
       .png()
@@ -69,14 +74,17 @@ async function tileLayers({ image, line1, line2 }, left, top) {
   const labelTop = top + TILE_PHOTO;
   return [
     { input: photo, left, top },
-    { input: l1, left: left + LABEL_PAD, top: labelTop + LABEL_PAD },
-    { input: l2, left: left + LABEL_PAD, top: labelTop + LINE2_TOP },
-  ];
+    l1 && { input: l1, left: left + LABEL_PAD, top: labelTop + LABEL_PAD },
+    l2 && { input: l2, left: left + LABEL_PAD, top: labelTop + LINE2_TOP },
+  ].filter(Boolean);
 }
 
 // Labelled grid of the ordered items as one JPEG, so staff get a single image per order.
 export async function composeOrderPhoto(tiles) {
-  const used = tiles.slice(0, MAX_TILES);
+  if (!Array.isArray(tiles) || tiles.length < 1 || tiles.length > MAX_TILES) {
+    throw new Error(`composeOrderPhoto: tiles must contain 1-${MAX_TILES} items`);
+  }
+  const used = tiles;
   const columns = used.length === 1 ? 1 : COLUMNS;
   const rows = Math.ceil(used.length / columns);
   const cellHeight = TILE_PHOTO + LABEL_BAND;
