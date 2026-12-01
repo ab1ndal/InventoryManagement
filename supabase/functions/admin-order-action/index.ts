@@ -58,6 +58,8 @@ import {
   type ManualCourier,
   type ManualStage,
   type OrdersDb,
+  type OrderRow,
+  type ProcessOutcome,
   runCancel,
   runChooseManual,
   runChooseShipper,
@@ -146,6 +148,11 @@ function packageField(raw: unknown) {
   }
 }
 
+/** Stock confirmed on a Shiprocket order, no shipper chosen yet (a manual order has its courier). */
+function awaitingShipper(order: OrderRow): boolean {
+  return order.status === "processed" && order.courier === null;
+}
+
 const MANUAL_COURIERS: readonly ManualCourier[] = ["porter", "self"];
 const MANUAL_STAGES: readonly ManualStage[] = ["packed", "shipped", "out_for_delivery"];
 
@@ -208,6 +215,14 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     const action = body.action;
     const orderBody = async (orderId: string, extra: Record<string, unknown> = {}) =>
       json(200, { ok: true, order: await deps.db.getOrderWithReturns(orderId), ...extra }, cors);
+    // The end of a booking run, the same whether Process, Choose shipper or Retry started it.
+    const processResponse = async (orderId: string, r: ProcessOutcome) => {
+      if (r.kind === "busy") return fail(409, "busy", "another staff action holds this order");
+      if (r.kind === "bad_state") return fail(409, "bad_state", `order is ${r.status}`);
+      if (r.kind === "courier_error") return fail(502, "courier_error", r.message);
+      if (r.kind === "cancelled") return await orderBody(orderId, { refundId: r.refundId });
+      return await orderBody(orderId, { billId: r.billId, ...(r.refundId ? { refundId: r.refundId } : {}) });
+    };
     // Empty clears: the carrier back to the default name, the number to none.
     const setTracking = (orderId: string, t: ManualTracking) =>
       deps.db.rpc("online_order_set_manual_tracking", {
@@ -246,12 +261,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         if ((await deps.db.getOrder(orderId))?.fulfilment === "pickup") {
           return fail(409, "bad_state", "store pickup orders are not shipped: use Ready for pickup");
         }
-        const r = await runProcess(ship, orderId, user.id, textField(body, "opKey"));
-        if (r.kind === "busy") return fail(409, "busy", "another staff action holds this order");
-        if (r.kind === "bad_state") return fail(409, "bad_state", `order is ${r.status}`);
-        if (r.kind === "courier_error") return fail(502, "courier_error", r.message);
-        if (r.kind === "cancelled") return await orderBody(orderId, { refundId: r.refundId });
-        return await orderBody(orderId, { billId: r.billId, ...(r.refundId ? { refundId: r.refundId } : {}) });
+        return await processResponse(orderId, await runProcess(ship, orderId, user.id, textField(body, "opKey")));
       }
 
       case "confirm_stock": {
@@ -270,7 +280,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         const pkg = body.package === undefined || body.package === null ? null : packageField(body.package);
         const order = await deps.db.getOrder(orderId);
         if (!order) throw new NotFound("order not found");
-        if (order.status !== "processed" || order.courier !== null) {
+        if (!awaitingShipper(order)) {
           return fail(409, "bad_state", `order is ${order.status}; courier options need a processed order with no courier chosen`);
         }
         return json(200, { ok: true, ...(await runCourierOptions(ship, orderId, pkg)) }, cors);
@@ -293,18 +303,14 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         // The runner does not check status. The same op key already holding the order is a resume
         // after a lost response: the runner skips saving the choice and books again.
         const resuming = order.status === "processing" && order.op_action === "process" && order.op_key === opKey;
-        if (!resuming && (order.status !== "processed" || order.courier !== null)) {
+        if (!resuming && !awaitingShipper(order)) {
           return fail(409, "bad_state", `order is ${order.status}; choosing a shipper needs a processed order with no courier chosen`);
         }
         const r = await runChooseShipper(ship, orderId, user.id, opKey, { pkg, courierId, rate });
         if (r.kind === "price_changed") {
           return json(409, { error: "the courier price changed; choose again", code: "price_changed", options: r.options }, cors);
         }
-        if (r.kind === "busy") return fail(409, "busy", "another staff action holds this order");
-        if (r.kind === "bad_state") return fail(409, "bad_state", `order is ${r.status}`);
-        if (r.kind === "courier_error") return fail(502, "courier_error", r.message);
-        if (r.kind === "cancelled") return await orderBody(orderId, { refundId: r.refundId });
-        return await orderBody(orderId, { billId: r.billId, ...(r.refundId ? { refundId: r.refundId } : {}) });
+        return await processResponse(orderId, r);
       }
 
       case "choose_manual": {
@@ -416,14 +422,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         const orderId = uuidField(body, "orderId");
         const r = await runRetry(ship, orderId, user.id, deps.now ?? (() => new Date()));
         if (r.kind === "not_found") return fail(404, "not_found", "order not found");
-        if (r.kind === "busy") return fail(409, "busy", "another staff action holds this order");
-        if (r.kind === "bad_state") return fail(409, "bad_state", `order is ${r.status}`);
-        if (r.kind === "courier_error") return fail(502, "courier_error", r.message);
-        if (r.kind === "packed") {
-          return await orderBody(orderId, { billId: r.billId, ...(r.refundId ? { refundId: r.refundId } : {}) });
-        }
-        if (r.kind === "cancelled") return await orderBody(orderId, { refundId: r.refundId });
-        return await orderBody(orderId);
+        if (r.kind === "ok") return await orderBody(orderId);
+        return await processResponse(orderId, r);
       }
 
       case "rto_received": {
