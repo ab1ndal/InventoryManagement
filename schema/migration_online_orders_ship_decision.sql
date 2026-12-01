@@ -414,9 +414,11 @@ end $$;
 --   order, package and choice kept. Event 'choose_failed' processing → processed {error, op_key}.
 -- _online_resend_reset(p_order_id uuid, p_status text): as before, and also clears
 --   chosen_courier_id and chosen_rate (a rebook books again from a fresh choice). Package kept.
--- _online_resend_reset_processed(p_order_id uuid): send back of a Choose. Same clears as
---   _online_resend_reset except it keeps process_plan, available_qty, stock_taken and the package;
---   clears chosen_courier_id and chosen_rate; shipped_qty 0; status 'processed'.
+--   p_status 'processed' keeps process_plan and available_qty (the one body serves both resets).
+-- _online_resend_reset_processed(p_order_id uuid): send back of a Choose =
+--   _online_resend_reset(p_order_id, 'processed'): same clears, but keeps process_plan,
+--   available_qty, stock_taken and the package; clears chosen_courier_id and chosen_rate;
+--   shipped_qty 0; status 'processed'.
 -- online_order_send_back: unchanged except the order returns to 'processed' (plan kept) via
 --   _online_resend_reset_processed, event 'sent_back' processing → processed. An order claimed
 --   before Confirm stock existed (no plan) still goes back to 'paid' as before, since its shelf
@@ -512,7 +514,10 @@ end;
 $$;
 
 -- ---------- resend resets ----------
--- As migration_online_orders_rebook.sql, plus the saved choice: a rebook chooses again.
+-- As migration_online_orders_rebook.sql, plus the saved choice (a rebook chooses again), and one
+-- body for both targets so a booking column is cleared the same way on every resend:
+-- p_status 'processed' (send back of a Choose) keeps the shelf check, i.e. process_plan and
+-- available_qty; any other status clears them for a new shelf check.
 create or replace function public._online_resend_reset(p_order_id uuid, p_status text)
 returns void
 language plpgsql
@@ -523,40 +528,31 @@ begin
   update public.orders set
     sr_order_id = null, sr_shipment_id = null, sr_updated_at = null, sr_sync_status = null, sr_last_error = null,
     awb = null, courier_id = null, courier_name = null, pickup_requested_at = null,
-    manifest_url = null, label_url = null, process_plan = null, process_error = null, problem = null,
+    manifest_url = null, label_url = null,
+    process_plan = case when p_status = 'processed' then process_plan end,
+    process_error = null, problem = null,
     tracking_status_id = null, tracking_label = null, tracking_updated_at = null,
     sr_attempt = sr_attempt + 1, sr_cancelled_op_key = null, manual_cancel_confirmed_by = null,
     op_key = null, op_action = null, op_actor = null, op_lease_until = null,
     chosen_courier_id = null, chosen_rate = null,
     status = p_status, updated_at = now()
    where id = p_order_id;
-  update public.order_items set available_qty = null, shipped_qty = 0 where order_id = p_order_id;
+  update public.order_items set available_qty = case when p_status = 'processed' then available_qty end,
+                                shipped_qty = 0
+   where order_id = p_order_id;
   update public.order_items i set status = public._item_status(i) where i.order_id = p_order_id;
 end;
 $$;
 
--- Send back of a Choose: the shelf check stands, so the plan and per-item availability stay and the
--- order goes back to Choose shipper. Callers hold the row lock and checked the op-key fence.
+-- Send back of a Choose: the shelf check stands and the order goes back to Choose shipper.
+-- Callers hold the row lock and checked the op-key fence.
 create or replace function public._online_resend_reset_processed(p_order_id uuid)
 returns void
-language plpgsql
+language sql
 security definer
 set search_path = public
 as $$
-begin
-  update public.orders set
-    sr_order_id = null, sr_shipment_id = null, sr_updated_at = null, sr_sync_status = null, sr_last_error = null,
-    awb = null, courier_id = null, courier_name = null, pickup_requested_at = null,
-    manifest_url = null, label_url = null, process_error = null, problem = null,
-    tracking_status_id = null, tracking_label = null, tracking_updated_at = null,
-    sr_attempt = sr_attempt + 1, sr_cancelled_op_key = null, manual_cancel_confirmed_by = null,
-    op_key = null, op_action = null, op_actor = null, op_lease_until = null,
-    chosen_courier_id = null, chosen_rate = null,
-    status = 'processed', updated_at = now()
-   where id = p_order_id;
-  update public.order_items set shipped_qty = 0 where order_id = p_order_id;
-  update public.order_items i set status = public._item_status(i) where i.order_id = p_order_id;
-end;
+  select public._online_resend_reset(p_order_id, 'processed')
 $$;
 
 -- ---------- send back: to processed ----------
