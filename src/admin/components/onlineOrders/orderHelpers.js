@@ -55,10 +55,10 @@ export function formatPrice(n) {
 
 // Same limits as the server (supabase/functions/_shared/courierOptions.ts validatePackage):
 // weight numeric(5,1), sides whole cm.
-export const PACKAGE_WEIGHT_MIN_KG = 0.1;
-export const PACKAGE_WEIGHT_MAX_KG = 30;
-export const PACKAGE_SIDE_MIN_CM = 1;
-export const PACKAGE_SIDE_MAX_CM = 150;
+const PACKAGE_WEIGHT_MIN_KG = 0.1;
+const PACKAGE_WEIGHT_MAX_KG = 30;
+const PACKAGE_SIDE_MIN_CM = 1;
+const PACKAGE_SIDE_MAX_CM = 150;
 const VOLUMETRIC_DIVISOR = 5000;
 const WEIGHT_ERROR = `Weight must be ${PACKAGE_WEIGHT_MIN_KG} to ${PACKAGE_WEIGHT_MAX_KG} kg, with at most 1 decimal`;
 const SIDE_ERROR = `Length, breadth and height must be whole cm from ${PACKAGE_SIDE_MIN_CM} to ${PACKAGE_SIDE_MAX_CM}`;
