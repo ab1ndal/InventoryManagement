@@ -3,15 +3,19 @@
  * docs/superpowers/plans/2026-10-23-online-orders-http-contracts.md § admin-order-action.
  *
  *   set_availability {orderId, itemId, availableQty}
- *   process          {orderId, opKey}            claim → prepare → Shiprocket steps → packed (ship orders only)
- *   manual_process   {orderId, courier, carrier?, trackingNumber?}  Porter or self: paid ship order (shelf checked) → processed | cancelled
+ *   process          {orderId, opKey}            Retry / legacy: resumes a Process already claimed → packed (ship orders only)
+ *   confirm_stock    {orderId}                   shelf checked: paid ship order → processed | cancelled (nothing left); {refundId?, problem?}
+ *   courier_options  {orderId, package?}         processed, no courier: the Shiprocket courier list, Porter eligibility, wallet, flags (nothing written)
+ *   choose_shipper   {orderId, opKey, package, courierId, rate}  processed → save the choice and book → packed; 409 price_changed {options}
+ *   choose_manual    {orderId, courier, fare?, carrier?, trackingNumber?}  processed → packed by Porter / self; {problem?}
+ *   manual_process   {orderId, courier, carrier?, trackingNumber?}  legacy (UI no longer sends it): paid ship order (shelf checked) → processed | cancelled
  *   manual_advance   {orderId, target, carrier?, trackingNumber?}   manual order, forward only: packed | shipped (bill, email) | out_for_delivery
  *   manual_tracking  {orderId, carrier?, trackingNumber?}  manual order: carrier name and its tracking number (empty clears)
  *   mark_ready       {orderId}                   store pickup: paid (shelf checked) → ready_for_pickup | cancelled
  *   mark_collected   {orderId}                   store pickup: ready_for_pickup → delivered
- *   cancel           {orderId, opKey, reason}    paid, ready_for_pickup (store pickup), or processed / packed (manual)
+ *   cancel           {orderId, opKey, reason}    paid, processed (stock confirmed, no shipper booked), ready_for_pickup (store pickup), or packed (manual)
  *   retry            {orderId}                   re-run failed jobs / resume Process
- *   send_back        {orderId, opKey, manualCancelConfirmed?}                  stalled Process → paid
+ *   send_back        {orderId, opKey, manualCancelConfirmed?}                  stalled Choose / Process → processed (paid only when it has no plan)
  *   rebook           {orderId, opKey, parcelLost, note, manualCancelConfirmed?} packed/shipped → paid | cancelled
  *   release_op       {orderId, opKey}            abandon a send_back / rebook whose booking was not cancelled
  *   rto_received     {orderId}
@@ -29,7 +33,7 @@
  *   return_cancel    {returnId, note}
  *   set_live         {live}                      superadmin only
  *
- * 200 {ok: true, order, refundId?, billId?}; errors {error, code}: 409 busy | bad_state,
+ * 200 {ok: true, order, refundId?, billId?}; errors {error, code}: 409 busy | bad_state | price_changed,
  * 502 courier_error (order left in processing with process_error; Retry resumes; for
  * send_back / rebook: courier booking not cancelled, order stays claimed, same opKey resumes),
  * 403 when manualCancelConfirmed comes from a non-superadmin.
@@ -55,6 +59,10 @@ import {
   type ManualStage,
   type OrdersDb,
   runCancel,
+  runChooseManual,
+  runChooseShipper,
+  runConfirmStock,
+  runCourierOptions,
   runManualAdvance,
   runManualProcess,
   runProcess,
@@ -65,6 +73,7 @@ import {
   shiprocketFromEnv,
   supabaseOrdersDb,
 } from "../_shared/process.ts";
+import { validatePackage } from "../_shared/courierOptions.ts";
 import {
   isoTimestamp,
   mapOpenReturn,
@@ -114,6 +123,27 @@ function boolField(body: Record<string, unknown>, key: string, optional = false)
   if (optional && v === undefined) return false;
   if (typeof v !== "boolean") throw new BadRequest(`${key} must be true or false`);
   return v;
+}
+
+const FARE_MAX = 100000;
+
+/** null or absent = none; otherwise a rupee amount from 0 to FARE_MAX. */
+function fareField(body: Record<string, unknown>): number | null {
+  const v = body.fare;
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > FARE_MAX) {
+    throw new BadRequest(`fare must be from 0 to ${FARE_MAX}`);
+  }
+  return v;
+}
+
+function packageField(raw: unknown) {
+  try {
+    return validatePackage(raw);
+  } catch (err) {
+    if (err instanceof RangeError) throw new BadRequest(err.message);
+    throw err;
+  }
 }
 
 const MANUAL_COURIERS: readonly ManualCourier[] = ["porter", "self"];
@@ -222,6 +252,69 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         if (r.kind === "courier_error") return fail(502, "courier_error", r.message);
         if (r.kind === "cancelled") return await orderBody(orderId, { refundId: r.refundId });
         return await orderBody(orderId, { billId: r.billId, ...(r.refundId ? { refundId: r.refundId } : {}) });
+      }
+
+      case "confirm_stock": {
+        // One transaction in Postgres, so no op key: a repeat returns the stored result. A wrong
+        // status (or a pickup order) is a business-rule raise → 409 bad_state.
+        const orderId = uuidField(body, "orderId");
+        const r = await runConfirmStock(ship, orderId, user.id);
+        return await orderBody(orderId, {
+          ...(r.refundId ? { refundId: r.refundId } : {}),
+          ...(r.problem ? { problem: r.problem } : {}),
+        });
+      }
+
+      case "courier_options": {
+        const orderId = uuidField(body, "orderId");
+        const pkg = body.package === undefined || body.package === null ? null : packageField(body.package);
+        const order = await deps.db.getOrder(orderId);
+        if (!order) throw new NotFound("order not found");
+        if (order.status !== "processed" || order.courier !== null) {
+          return fail(409, "bad_state", `order is ${order.status}; courier options need a processed order with no courier chosen`);
+        }
+        return json(200, { ok: true, ...(await runCourierOptions(ship, orderId, pkg)) }, cors);
+      }
+
+      case "choose_shipper": {
+        const orderId = uuidField(body, "orderId");
+        const opKey = textField(body, "opKey");
+        const pkg = packageField(body.package);
+        const courierId = body.courierId;
+        if (typeof courierId !== "number" || !Number.isInteger(courierId) || courierId <= 0) {
+          throw new BadRequest("courierId must be a positive integer");
+        }
+        const rate = body.rate;
+        if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) {
+          throw new BadRequest("rate must be a number above 0");
+        }
+        const order = await deps.db.getOrder(orderId);
+        if (!order) throw new NotFound("order not found");
+        // The runner does not check status. The same op key already holding the order is a resume
+        // after a lost response: the runner skips saving the choice and books again.
+        const resuming = order.status === "processing" && order.op_action === "process" && order.op_key === opKey;
+        if (!resuming && (order.status !== "processed" || order.courier !== null)) {
+          return fail(409, "bad_state", `order is ${order.status}; choosing a shipper needs a processed order with no courier chosen`);
+        }
+        const r = await runChooseShipper(ship, orderId, user.id, opKey, { pkg, courierId, rate });
+        if (r.kind === "price_changed") {
+          return json(409, { error: "the courier price changed; choose again", code: "price_changed", options: r.options }, cors);
+        }
+        if (r.kind === "busy") return fail(409, "busy", "another staff action holds this order");
+        if (r.kind === "bad_state") return fail(409, "bad_state", `order is ${r.status}`);
+        if (r.kind === "courier_error") return fail(502, "courier_error", r.message);
+        if (r.kind === "cancelled") return await orderBody(orderId, { refundId: r.refundId });
+        return await orderBody(orderId, { billId: r.billId, ...(r.refundId ? { refundId: r.refundId } : {}) });
+      }
+
+      case "choose_manual": {
+        const orderId = uuidField(body, "orderId");
+        const courier = enumField(body, "courier", MANUAL_COURIERS);
+        const fare = fareField(body);
+        const tracking = manualTracking(body);
+        const r = await runChooseManual(ship, orderId, user.id, courier, fare);
+        if (tracking && (tracking.carrier || tracking.trackingNumber)) await setTracking(orderId, tracking);
+        return await orderBody(orderId, r.problem ? { problem: r.problem } : {});
       }
 
       case "manual_process": {

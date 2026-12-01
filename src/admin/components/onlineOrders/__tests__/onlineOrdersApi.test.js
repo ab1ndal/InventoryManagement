@@ -49,7 +49,7 @@ const opsOf = (table) => mockCalls.find((c) => c.table === table).ops;
 const NOW = new Date("2026-11-02T12:00:00.000Z");
 const STALE_CLAUSE =
   'and(courier.in.(porter,self),status.in.(processed,packed,shipped,out_for_delivery),updated_at.lt."2026-10-31T12:00:00.000Z")';
-const BASE_CLAUSES = `status.eq.paid,problem.not.is.null,process_error.not.is.null,status.eq.rto,${STALE_CLAUSE}`;
+const BASE_CLAUSES = `status.eq.paid,and(status.eq.processed,courier.is.null),problem.not.is.null,process_error.not.is.null,status.eq.rto,${STALE_CLAUSE}`;
 
 const orOf = (table = "orders") => opsOf(table).find((o) => o[0] === "or")[1];
 
@@ -62,7 +62,7 @@ test("unknown queue is refused", async () => {
   await expect(listOrders("to_check")).rejects.toThrow("Unknown order queue: to_check");
 });
 
-test("needs action ORs paid, problems, rto and manual orders untouched for two days", async () => {
+test("needs action ORs paid, Shiprocket orders waiting for a shipper, problems, rto and manual orders untouched for two days", async () => {
   await listOrders("needs_action", NOW);
   expect(orOf()).toBe(BASE_CLAUSES);
   expect(opsOf("order_jobs")).toContainEqual(["eq", "status", "failed"]);
@@ -231,6 +231,33 @@ test("action turns a non-2xx response into OrderActionError with status and code
     message: "order busy",
   });
   expect(OrderActionError).toBeDefined();
+});
+
+test("a 409 price_changed carries the fresh courier options on the error", async () => {
+  const options = [{ courierId: 1, courierName: "Delhivery Surface", rate: 140 }];
+  mockInvoke = async () => ({
+    data: null,
+    error: {
+      message: "Edge Function returned a non-2xx status code",
+      context: {
+        status: 409,
+        json: async () => ({ error: "the courier price changed; choose again", code: "price_changed", options }),
+      },
+    },
+  });
+  await expect(action({ action: "choose_shipper", orderId: "o1" })).rejects.toMatchObject({
+    status: 409,
+    code: "price_changed",
+    options,
+  });
+});
+
+test("an error body without options leaves options null", async () => {
+  mockInvoke = async () => ({
+    data: null,
+    error: { message: "x", context: { status: 409, json: async () => ({ error: "busy", code: "busy" }) } },
+  });
+  await expect(action({ action: "process" })).rejects.toMatchObject({ options: null });
 });
 
 test("getOrder exposes the order's returns (items, photo ids only) on order.returns", async () => {

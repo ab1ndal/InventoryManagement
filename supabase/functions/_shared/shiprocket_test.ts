@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import {
   createShiprocket,
+  parseCourierOptions,
   selectCourier,
   ShiprocketError,
   type SrOrderInput,
@@ -515,4 +516,167 @@ Deno.test("track: no scans yet → hasData false, status null", async () => {
 Deno.test("UNVERIFIED pin: track also accepts payload nested under the AWB key", async () => {
   const t = setup(() => jsonResponse(200, { AWB1: { tracking_data: { track_status: 1, shipment_status: 7 } } }));
   assertEquals((await t.sr.track("AWB1")).shipmentStatusId, 7);
+});
+
+// ---------- courier options + wallet ----------
+
+const dtdcAir = {
+  courier_company_id: 33,
+  courier_name: "DTDC Air 500gm",
+  rate: 113.22,
+  cutoff_time: "11:00",
+  delivery_performance: 5,
+  estimated_delivery_days: "2",
+  etd: "Dec 03, 2026",
+  etd_hours: 38,
+  is_surface: false,
+  mode: 1,
+  pickup_performance: 4.2,
+  rating: 4.8,
+  rto_charges: 84.5,
+  rto_performance: 5,
+  seconds_left_for_pickup: 3600,
+  suppress_date: "Dec 02, 2026",
+  blocked: 0,
+};
+
+Deno.test("parseCourierOptions maps every field", () => {
+  const [o] = parseCourierOptions(serviceability({ available_courier_companies: [dtdcAir] }));
+  assertEquals(o, {
+    courierId: 33,
+    courierName: "DTDC Air 500gm",
+    rate: 113.22,
+    air: true,
+    etd: "Dec 03, 2026",
+    etdHours: 38,
+    etdDays: 2,
+    pickupToday: true,
+    nextPickup: null,
+    cutoff: "11:00",
+    rating: 4.8,
+    rtoPerformance: 5,
+    deliveryPerformance: 5,
+    pickupPerformance: 4.2,
+    rtoCharge: 84.5,
+  });
+});
+
+Deno.test("parseCourierOptions: air falls back to is_surface === false when mode is absent", () => {
+  const { mode: _m, ...noMode } = dtdcAir;
+  const [a] = parseCourierOptions(serviceability({ available_courier_companies: [noMode] }));
+  assertEquals(a.air, true);
+  const [b] = parseCourierOptions(serviceability({ available_courier_companies: [{ ...noMode, is_surface: true }] }));
+  assertEquals(b.air, false);
+});
+
+Deno.test("parseCourierOptions: pickupToday false and nextPickup = suppress_date when seconds_left_for_pickup <= 0", () => {
+  const [o] = parseCourierOptions(
+    serviceability({ available_courier_companies: [{ ...dtdcAir, seconds_left_for_pickup: -37977 }] }),
+  );
+  assertEquals(o.pickupToday, false);
+  assertEquals(o.nextPickup, "Dec 02, 2026");
+});
+
+Deno.test("parseCourierOptions: drops blocked and zero-rate couriers", () => {
+  const list = parseCourierOptions(serviceability({
+    blocked_courier_companies: [{ courier_company_id: 2 }],
+    available_courier_companies: [
+      { ...dtdcAir, courier_company_id: 1, blocked: 1 },
+      { ...dtdcAir, courier_company_id: 2 },
+      { ...dtdcAir, courier_company_id: 3, rate: 0 },
+      { ...dtdcAir, courier_company_id: 4 },
+    ],
+  }));
+  assertEquals(list.map((o) => o.courierId), [4]);
+});
+
+Deno.test("parseCourierOptions: keeps two Delhivery rows with different ids, one row per id", () => {
+  const list = parseCourierOptions(serviceability({
+    available_courier_companies: [
+      { ...dtdcAir, courier_company_id: 10, courier_name: "Delhivery Surface" },
+      { ...dtdcAir, courier_company_id: 11, courier_name: "Delhivery Surface 5kg" },
+      { ...dtdcAir, courier_company_id: 10, courier_name: "Delhivery Surface" },
+    ],
+  }));
+  assertEquals(list.map((o) => o.courierId), [10, 11]);
+});
+
+Deno.test("parseCourierOptions: non-200 body or junk → []", () => {
+  assertEquals(parseCourierOptions({ status: 404, message: "No courier service" }), []);
+  assertEquals(parseCourierOptions(null), []);
+});
+
+Deno.test("courierOptions sends length, breadth, height and weight", async () => {
+  const t = setup(() => jsonResponse(200, serviceability({ available_courier_companies: [dtdcAir] })));
+  const r = await t.sr.courierOptions({
+    deliveryPincode: "122017",
+    pkg: { weightKg: 0.5, lengthCm: 45, breadthCm: 35, heightCm: 12 },
+    declaredValue: 2499,
+  });
+  assertEquals(r.length, 1);
+  const u = new URL(t.apiCalls()[0].url);
+  assertEquals(u.pathname, "/v1/external/courier/serviceability/");
+  assertEquals(Object.fromEntries(u.searchParams), {
+    pickup_postcode: "201001",
+    delivery_postcode: "122017",
+    cod: "0",
+    weight: "0.5",
+    length: "45",
+    breadth: "35",
+    height: "12",
+    declared_value: "2499",
+  });
+});
+
+Deno.test("courierOptions throws on HTTP 500", async () => {
+  const t = setup(() => jsonResponse(500, { message: "boom" }));
+  const e = await assertRejects(
+    () =>
+      t.sr.courierOptions({
+        deliveryPincode: "122017",
+        pkg: { weightKg: 1, lengthCm: 10, breadthCm: 10, heightCm: 10 },
+        declaredValue: 100,
+      }),
+    ShiprocketError,
+  );
+  assertEquals(e.status, 500);
+});
+
+Deno.test("courierOptions returns [] on body status 404 No courier service", async () => {
+  const t = setup(() =>
+    jsonResponse(200, { status: 404, message: "No courier service available between 201001 and 999999" })
+  );
+  assertEquals(
+    await t.sr.courierOptions({
+      deliveryPincode: "999999",
+      pkg: { weightKg: 1, lengthCm: 10, breadthCm: 10, heightCm: 10 },
+      declaredValue: 100,
+    }),
+    [],
+  );
+});
+
+Deno.test('walletBalance parses "540.25"', async () => {
+  const t = setup(() => jsonResponse(200, { data: { balance_amount: "540.25" } }));
+  assertEquals(await t.sr.walletBalance(), 540.25);
+  assertEquals(new URL(t.apiCalls()[0].url).pathname, "/v1/external/account/details/wallet-balance");
+});
+
+Deno.test("walletBalance returns null on 403 and on a bad body", async () => {
+  assertEquals(await setup(() => jsonResponse(403, { message: "no" })).sr.walletBalance(), null);
+  assertEquals(await setup(() => jsonResponse(200, { data: {} })).sr.walletBalance(), null);
+});
+
+Deno.test("courierOptions throws on HTTP 200 with body status 422", async () => {
+  const t = setup(() => jsonResponse(200, { status: 422, message: "Invalid weight" }));
+  const e = await assertRejects(
+    () =>
+      t.sr.courierOptions({
+        deliveryPincode: "122017",
+        pkg: { weightKg: 1, lengthCm: 10, breadthCm: 10, heightCm: 10 },
+        declaredValue: 100,
+      }),
+    ShiprocketError,
+  );
+  assert(e.message.includes("Invalid weight"));
 });

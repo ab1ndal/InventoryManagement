@@ -100,6 +100,11 @@ Failure (my call, builder check 2026-12-01):
 - **After an AWB is assigned** (pickup, manifest or label fails): the order stays
   in `processing` and today's Retry resumes from the checkpoint, so a second paid
   AWB is never booked.
+- **AWB asked for, none came back** (refused, e.g. low wallet, or no answer): stays
+  in `processing`. Retry re-checks the chosen rate first; on a change it stops with
+  the error (still `processing`, never back to `processed`) and the owner uses
+  Send back, then chooses again. Retry is not offered once the order is back at
+  `processed`: Choose shipper is the next step there.
 - **Send back** of a stuck Choose returns the order to `processed` (keeps the
   Confirm stock plan and refunds), not `paid`.
 

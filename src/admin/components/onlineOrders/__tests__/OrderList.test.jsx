@@ -149,7 +149,7 @@ test("opens on Needs action with ref, name, total, item count and next step", as
   expect(r).toHaveTextContent("Asha");
   expect(r).toHaveTextContent("₹2,099.00"); // online + credit
   expect(r).toHaveTextContent("3 items");
-  expect(r).toHaveTextContent("Check shelf and process");
+  expect(r).toHaveTextContent("Confirm stock");
   expect(r).toHaveAccessibleName(expect.stringContaining("+919999999999"));
   expect(r).not.toHaveTextContent("To check");
 });

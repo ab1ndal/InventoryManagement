@@ -122,9 +122,11 @@ describe("stepTimes", () => {
     );
   });
 
-  it("uses the later of processing and processed for Processed", () => {
-    expect(stepTimes({ processing: T("02"), processed: T("03") })[1]).toBe(T("03"));
-    expect(stepTimes({ processing: T("05"), processed: T("03") })[1]).toBe(T("05"));
+  it("processed time wins over a later processing time", () => {
+    expect(stepTimes({ processed: T("01"), processing: T("02") })[1]).toBe(T("01"));
+  });
+
+  it("legacy order uses processing time", () => {
     expect(stepTimes({ processing: T("02") })[1]).toBe(T("02"));
   });
 

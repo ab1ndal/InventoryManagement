@@ -122,6 +122,7 @@ $$;
 -- Moves an order through claim/prepare/checkpoints/packed. Returns bill id.
 create function pg_temp.pack(p_order uuid) returns int language plpgsql as $$
 begin
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = p_order;  -- Confirm stock, shipper chosen
   perform public.online_order_claim(p_order, 'process', null, 'op-pack');
   perform public.online_order_prepare_process(p_order, null);
   perform public.online_order_checkpoint(p_order, 'awb', jsonb_build_object('awb', 'AWB' || left(p_order::text, 8), 'courier_id', 7, 'courier_name', 'Test Courier'), 'op-pack');
@@ -218,6 +219,7 @@ begin
   select * into r from pg_temp.mk_order(jsonb_build_array(jsonb_build_object('v', pg_temp.mk_variant(1000, 5), 'qty', 1)));
   perform pg_temp.pay(r.order_ref);
   perform public.online_order_set_availability(r.order_id, i.id, i.qty, null) from public.order_items i where i.order_id = r.order_id;
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = r.order_id;  -- Confirm stock, shipper chosen
   perform public.online_order_claim(r.order_id, 'process', null, p_key);
   perform public.online_order_prepare_process(r.order_id, null);
   return r.order_id;
@@ -447,6 +449,7 @@ begin
   select * into r from pg_temp.mk_order(jsonb_build_array(jsonb_build_object('v', v, 'qty', 1)));
   perform pg_temp.pay(r.order_ref);
   perform public.online_order_set_availability(r.order_id, i.id, i.qty, null) from public.order_items i where i.order_id = r.order_id;
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = r.order_id;  -- Confirm stock, shipper chosen
   perform public.online_order_claim(r.order_id, 'process', null, 'op1');
   perform public.online_order_prepare_process(r.order_id, null);
   perform public.online_order_checkpoint(r.order_id, 'awb', '{"awb":"AWBN"}', 'op1');
@@ -486,6 +489,7 @@ begin
   select * into r from pg_temp.mk_order(jsonb_build_array(jsonb_build_object('v', v, 'qty', 2)));
   perform pg_temp.pay(r.order_ref);
   perform public.online_order_set_availability(r.order_id, i.id, 1, null) from public.order_items i where i.order_id = r.order_id;
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = r.order_id;  -- Confirm stock, shipper chosen
   perform public.online_order_claim(r.order_id, 'process', null, 'op-old');
   perform public.online_order_prepare_process(r.order_id, null);
   if p_ids then
@@ -538,7 +542,7 @@ begin
 end $$;
 rollback;
 
--- finalize clears shipment, keeps refund, sr_attempt 2
+-- finalize clears shipment, keeps refund and the shelf check, sr_attempt 2 (back to Choose: processed)
 begin;
 do $$
 declare
@@ -550,30 +554,30 @@ declare
 begin
   perform public.online_order_checkpoint(o, 'sr_cancelled', '{}', 'op-sb');
   r := public.online_order_send_back(o, null, 'op-sb');
-  assert r ->> 'status' = 'paid' and r ->> 'old_sr_order_id' = '111' and r ->> 'old_awb' = 'AWBOLD', r::text;
+  assert r ->> 'status' = 'processed' and r ->> 'old_sr_order_id' = '111' and r ->> 'old_awb' = 'AWBOLD', r::text;
   select * into oo from public.orders where id = o;
-  assert oo.status = 'paid' and oo.sr_attempt = 2, 'paid, attempt 2';
+  assert oo.status = 'processed' and oo.sr_attempt = 2, 'processed, attempt 2';
   assert oo.sr_order_id is null and oo.sr_shipment_id is null and oo.sr_updated_at is null and oo.sr_sync_status is null
      and oo.sr_last_error is null and oo.awb is null and oo.courier_id is null and oo.courier_name is null
      and oo.pickup_requested_at is null and oo.manifest_url is null and oo.label_url is null
-     and oo.process_plan is null and oo.process_error is null and oo.problem is null, 'shipment cleared';
+     and oo.process_plan is not null and oo.process_error is null and oo.problem is null, 'shipment cleared, plan kept';
   assert oo.tracking_status_id is null and oo.tracking_label is null and oo.tracking_updated_at is null,
     'old AWB tracking cleared';
   assert oo.op_key is null and oo.op_action is null and oo.op_actor is null and oo.op_lease_until is null
      and oo.sr_cancelled_op_key is null and oo.manual_cancel_confirmed_by is null, 'op fields cleared';
   select * into it from public.order_items where order_id = o;
-  assert it.refunded_qty = 1 and it.stock_taken = 1 and it.available_qty is null and it.shipped_qty = 0
-     and it.status = 'ordered', 'item: ' || row_to_json(it)::text;
+  assert it.refunded_qty = 1 and it.stock_taken = 1 and it.available_qty = 1 and it.shipped_qty = 0
+     and it.status = 'partially_available', 'item: ' || row_to_json(it)::text;
   assert (select count(*) from public.order_refunds where order_id = o and reason = 'unavailable') = 1, 'refund kept';
   select data into ev from public.order_events where order_id = o and kind = 'sent_back';
   assert ev ->> 'old_awb' = 'AWBOLD' and ev ->> 'old_sr_order_id' = '111' and ev ->> 'old_sr_shipment_id' = '222', 'event: ' || coalesce(ev::text, 'none');
-  -- idempotent once paid with no op
+  -- idempotent once processed with no op
   r := public.online_order_send_back(o, null, 'op-sb');
-  assert r ->> 'status' = 'paid' and r ->> 'old_sr_order_id' = '111' and r ->> 'old_awb' = 'AWBOLD'
+  assert r ->> 'status' = 'processed' and r ->> 'old_sr_order_id' = '111' and r ->> 'old_awb' = 'AWBOLD'
      and (select sr_attempt from public.orders where id = o) = 2, 'idempotent repeat returns original ids: ' || r::text;
   begin
     perform public.online_order_send_back(o, null, 'op-unknown');
-    assert false, 'unknown key on a paid order refused';
+    assert false, 'unknown key on a processed order refused';
   exception when raise_exception then
     assert sqlerrm like '%stale operation%', sqlerrm;
   end;
@@ -594,7 +598,7 @@ declare
   r jsonb;
 begin
   r := public.online_order_send_back(o, null, 'op-sb');
-  assert r ->> 'status' = 'paid' and r ->> 'old_awb' is null, r::text;
+  assert r ->> 'status' = 'processed' and r ->> 'old_awb' is null, r::text;
 end $$;
 rollback;
 
@@ -634,7 +638,7 @@ begin
   select data into ev from public.order_events where order_id = o and kind = 'manual_cancel_confirmed';
   assert ev ->> 'awb' = 'AWBOLD' and ev ->> 'sr_order_id' = '111', 'event: ' || coalesce(ev::text, 'none');
   r := public.online_order_send_back(o, a, 'op-sb');
-  assert r ->> 'status' = 'paid', 'finalizes on manual confirmation';
+  assert r ->> 'status' = 'processed', 'finalizes on manual confirmation';
   assert (select manual_cancel_confirmed_by is null from public.orders where id = o), 'confirmation cleared';
 end $$;
 rollback;
@@ -666,29 +670,30 @@ begin
   perform public.online_order_checkpoint(o, 'sr_cancelled', '{}', 'op-sb');
   perform public.online_order_send_back(o, null, 'op-sb');
   s0 := pg_temp.stock(v);
+  perform public.online_order_claim(o, 'cancel', null, 'op-cancel');  -- cancel from processed claims first
   perform public.online_order_cancel(o, null, 'customer asked');
   assert pg_temp.stock(v) = s0 + 1, 'one unit back, got ' || (pg_temp.stock(v) - s0)::text;
   assert (select status from public.orders where id = o) = 'cancelled', 'cancelled';
 end $$;
 rollback;
 
--- send back then second check: refunds only newly missing; all missing -> cancelled with shipping
+-- send back keeps the shelf check (processed); the held unit then missing → cancel from processed:
+-- refunds only the held unit, shipping once, refunds total the order
 begin;
 do $$
 declare
   o uuid := pg_temp.mk_send_back();
-  p jsonb;
   tot numeric;
 begin
   perform public.online_order_checkpoint(o, 'sr_cancelled', '{}', 'op-sb');
   perform public.online_order_send_back(o, null, 'op-sb');
-  perform public.online_order_set_availability(o, i.id, 0, null) from public.order_items i where i.order_id = o;
-  perform public.online_order_claim(o, 'process', null, 'op-new');
-  p := public.online_order_prepare_process(o, null);
-  assert (p ->> 'all_unavailable')::boolean, 'all missing: ' || p::text;
+  perform public.online_order_claim(o, 'cancel', null, 'op-cancel');
+  perform public.online_order_cancel(o, null, 'held unit missing');
   assert (select status from public.orders where id = o) = 'cancelled', 'cancelled';
   assert (select refunded_qty from public.order_items where order_id = o) = 2, 'both units refunded, once each';
-  assert (select count(*) from public.order_refunds where order_id = o and reason = 'unavailable') = 2, 'two unavailable refunds';
+  assert (select count(*) from public.order_refunds where order_id = o and reason = 'unavailable') = 1
+     and (select count(*) from public.order_refunds where order_id = o and reason = 'cancel') = 1,
+     'first check refund kept, cancel refunds the held unit';
   assert (select sum(shipping_amount) from public.order_refunds where order_id = o) = (select shipping from public.orders where id = o)
      and (select count(*) from public.order_refunds where order_id = o and shipping_amount > 0) = 1,
      'shipping refunded once, with the last refund';
@@ -1010,6 +1015,7 @@ declare
 begin
   perform public.online_order_rebook(o, null, 'op-rb', false, 'at shop');
   perform public.online_order_set_availability(o, i.id, 1, null) from public.order_items i where i.order_id = o;
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = o;  -- Confirm stock, shipper chosen
   perform public.online_order_claim(o, 'process', null, 'op-p2');
   p := public.online_order_prepare_process(o, null);
   rf := (p ->> 'refund_id')::uuid;
@@ -1030,6 +1036,7 @@ declare
 begin
   perform public.online_order_rebook(o, null, 'op-rb', false, 'at shop');
   perform public.online_order_set_availability(o, i.id, 0, null) from public.order_items i where i.order_id = o;
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = o;  -- Confirm stock, shipper chosen
   perform public.online_order_claim(o, 'process', null, 'op-p2');
   p := public.online_order_prepare_process(o, null);
   rf := (p ->> 'refund_id')::uuid;
@@ -1134,6 +1141,7 @@ begin
   select * into r from pg_temp.mk_order(jsonb_build_array(jsonb_build_object('v', pg_temp.mk_variant(1000, 5), 'qty', 2)));
   perform pg_temp.pay(r.order_ref);
   perform public.online_order_set_availability(r.order_id, i.id, 1, null) from public.order_items i where i.order_id = r.order_id;
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = r.order_id;  -- Confirm stock, shipper chosen
   perform public.online_order_claim(r.order_id, 'process', null, 'op-dead');
   assert (select process_plan is null from public.orders where id = r.order_id), 'worker died before prepare';
   update public.orders set op_lease_until = now() - interval '1 minute' where id = r.order_id;
@@ -1143,6 +1151,7 @@ begin
   assert it.stock_taken = 2 and it.available_qty is null and it.refunded_qty = 0,
     'no plan: both units still held, nothing refunded: ' || row_to_json(it)::text;
   perform public.online_order_set_availability(r.order_id, it.id, 1, null);
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = r.order_id;  -- Confirm stock, shipper chosen
   perform public.online_order_claim(r.order_id, 'process', null, 'op-new');
   p := public.online_order_prepare_process(r.order_id, null);
   assert not (p ->> 'all_unavailable')::boolean and p ->> 'refund_id' is not null, 'plan: ' || p::text;
