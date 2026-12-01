@@ -207,6 +207,18 @@ export function parseCourierOptions(body: unknown): CourierOption[] {
 }
 
 /**
+ * Sort order of R18: lower rate first, ties to the lower etdHours (missing or not a number sorts
+ * last). Shared by selectCourier and courierOptions.ts recommendOption.
+ */
+export function cheaperFirst(
+  a: { rate: number; etdHours: number | null },
+  b: { rate: number; etdHours: number | null },
+): number {
+  const etd = (h: number | null) => (h !== null && Number.isFinite(h) ? h : Infinity);
+  return a.rate - b.rate || etd(a.etdHours) - etd(b.etdHours);
+}
+
+/**
  * R18 (owner decision 2026-10-26): the cheapest usable courier, ties broken
  * by the lower etd_hours (missing sorts last). Shiprocket's recommended
  * courier is ignored: it was often dearer and the shopper pays the rate.
@@ -225,8 +237,7 @@ export function selectCourier(body: unknown): RateQuote | null {
   }));
   if (usable.length === 0) return null;
 
-  const etd = (h: number) => (Number.isFinite(h) ? h : Infinity);
-  const pick = [...usable].sort((a, b) => a.rate - b.rate || etd(a.etdHours) - etd(b.etdHours))[0];
+  const pick = [...usable].sort(cheaperFirst)[0];
   return {
     rate: pick.rate,
     courierId: pick.courierId,

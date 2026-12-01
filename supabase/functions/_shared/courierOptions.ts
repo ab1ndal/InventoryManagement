@@ -4,7 +4,7 @@
  * Package ranges mirror the CHECK constraints on orders.package_* (numeric(5,1) kg, int cm).
  */
 
-import type { CourierOption, PackageInput } from "./shiprocket.ts";
+import { cheaperFirst, type CourierOption, type PackageInput } from "./shiprocket.ts";
 
 export const RECOMMEND_MIN_RATING = 4;
 export const RECOMMEND_MIN_RTO = 4;
@@ -12,6 +12,8 @@ export const RECOMMEND_MIN_RTO = 4;
 export const PRICE_DRIFT_RUPEES = 10;
 export const PORTER_PIN_PREFIXES = ["110", "121", "122", "201"];
 
+// The admin dialog mirrors these limits and chargeableKg in src/admin/components/onlineOrders/orderHelpers.js
+// (parsePackage, billedWeightKg): it runs in the browser bundle, so it cannot import this file. Change both.
 const VOLUMETRIC_DIVISOR = 5000;
 const WEIGHT_MIN_KG = 0.1;
 const WEIGHT_MAX_KG = 30;
@@ -23,8 +25,7 @@ export type RiskFlag = "address_mismatch" | "bad_phone" | "earlier_rto";
 /** Cheapest option meeting the rating and RTO thresholds, else cheapest overall; ties go to the lower etdHours. */
 export function recommendOption(opts: CourierOption[]): number | null {
   if (opts.length === 0) return null;
-  const hours = (o: CourierOption) => o.etdHours ?? Infinity;
-  const cheapest = (list: CourierOption[]) => [...list].sort((a, b) => a.rate - b.rate || hours(a) - hours(b))[0];
+  const cheapest = (list: CourierOption[]) => [...list].sort(cheaperFirst)[0];
   const passing = opts.filter((o) =>
     o.rating !== null && o.rating >= RECOMMEND_MIN_RATING &&
     o.rtoPerformance !== null && o.rtoPerformance >= RECOMMEND_MIN_RTO
