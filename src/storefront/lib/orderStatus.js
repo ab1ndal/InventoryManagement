@@ -53,8 +53,10 @@ const PICKUP_STEP_INDEX = {
   cancelled: 0,
 };
 
-// Which order statuses each timeline step's time comes from, in TIMELINE_STEPS order.
-const STEP_STATUSES = [["paid"], ["processing", "processed"], ["packed"], ["shipped"], ["out_for_delivery"], ["delivered"]];
+// Which order statuses each timeline step's time comes from, in TIMELINE_STEPS order. Where a step
+// lists several, the first one the order has wins: `processed` (stock confirmed) before the legacy
+// `processing` (courier being booked), so the confirm time is what the shopper sees.
+const STEP_STATUSES = [["paid"], ["processed", "processing"], ["packed"], ["shipped"], ["out_for_delivery"], ["delivered"]];
 const PICKUP_STEP_STATUSES = [["paid"], ["ready_for_pickup"], ["delivered"]];
 
 // Rows from before store pickup existed carry no fulfilment: they shipped.
@@ -71,14 +73,7 @@ export function completedStep(status, fulfilment = "ship") {
 // One ISO time or null per timeline step. A step the order skipped has no time.
 export function stepTimes(statusTimes, fulfilment = "ship") {
   const stepStatuses = fulfilment === "pickup" ? PICKUP_STEP_STATUSES : STEP_STATUSES;
-  return stepStatuses.map((statuses) =>
-    statuses
-      .map((status) => statusTimes?.[status] ?? null)
-      .reduce((latest, time) => {
-        if (!time) return latest;
-        return !latest || new Date(time) > new Date(latest) ? time : latest;
-      }, null)
-  );
+  return stepStatuses.map((statuses) => statuses.map((status) => statusTimes?.[status] ?? null).find(Boolean) ?? null);
 }
 
 const IST_PARTS = new Intl.DateTimeFormat("en-IN", {
