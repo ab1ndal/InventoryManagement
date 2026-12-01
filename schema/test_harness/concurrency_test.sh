@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Two-session concurrency test for the online order functions (plan review focus #4, R1).
-# Needs the throwaway DB from scripts/test-db.sh with all online-order migrations applied (through _holds):
+# Needs the throwaway DB from scripts/test-db.sh with all online-order migrations applied (through
+# _ship_decision: the Process claims below go through Confirm stock and a saved shipper choice):
 #   scripts/test-db.sh up
-#   scripts/test-db.sh sql <the migrations listed in schema/test_online_orders_holds.sql>
+#   scripts/test-db.sh sql <the migrations listed in schema/test_online_orders_ship_decision.sql>
 #   scripts/test-db.sh sql schema/migration_bill_save.sql
 #   scripts/test-db.sh sql <the bill migrations listed in schema/test_bill_excess_credit.sql, from bill_stock_reduced>
 #   scripts/test-db.sh sql <the later bill and voucher migrations, through migration_bill_save_drafts.sql
@@ -215,6 +216,8 @@ begin
   perform public.online_order_confirm_payment(v_ref, 'cf_' || v_ref, 2099, 'INR');
   select id into v_item from public.order_items where order_id = v_order;
   perform public.online_order_set_availability(v_order, v_item, 2, null);
+  perform public.online_order_confirm_stock(v_order, null);
+  perform public.online_order_set_choice(v_order, null, '{"weightKg":0.8,"lengthCm":30,"breadthCm":25,"heightCm":5}', 7, 120);
   perform public.online_order_claim(v_order, 'process', null, 'op-conc');
   perform public.online_order_prepare_process(v_order, null);
   perform public.online_order_checkpoint(v_order, 'awb', '{"awb":"AWBCONC","courier_id":7,"courier_name":"T"}', 'op-conc');
@@ -281,6 +284,8 @@ begin
   perform public.online_order_confirm_payment(v_ref, 'cf_' || v_ref, 1099, 'INR');
   select id into v_item from public.order_items where order_id = v_order;
   perform public.online_order_set_availability(v_order, v_item, 1, null);
+  perform public.online_order_confirm_stock(v_order, null);
+  perform public.online_order_set_choice(v_order, null, '{"weightKg":0.8,"lengthCm":30,"breadthCm":25,"heightCm":5}', 7, 120);
   perform public.online_order_claim(v_order, 'process', null, 'op-ret');
   perform public.online_order_prepare_process(v_order, null);
   perform public.online_order_checkpoint(v_order, 'awb', '{"awb":"AWBRET","courier_id":7,"courier_name":"T"}', 'op-ret');
@@ -350,6 +355,8 @@ begin
   perform public.online_order_confirm_payment(v_ref, 'cf_' || v_ref, 1099, 'INR');
   select id into v_item from public.order_items where order_id = v_order;
   perform public.online_order_set_availability(v_order, v_item, 1, null);
+  perform public.online_order_confirm_stock(v_order, null);
+  perform public.online_order_set_choice(v_order, null, '{"weightKg":0.8,"lengthCm":30,"breadthCm":25,"heightCm":5}', 7, 120);
   perform public.online_order_claim(v_order, 'process', null, 'op-exch');
   perform public.online_order_prepare_process(v_order, null);
   perform public.online_order_checkpoint(v_order, 'awb', '{"awb":"AWBEXCH","courier_id":7,"courier_name":"T"}', 'op-exch');
@@ -435,6 +442,8 @@ begin
   perform public.online_order_confirm_payment(v_ref, 'cf_' || v_ref, 1099, 'INR');
   select id into v_item from public.order_items where order_id = v_order;
   perform public.online_order_set_availability(v_order, v_item, 1, null);
+  perform public.online_order_confirm_stock(v_order, null);
+  perform public.online_order_set_choice(v_order, null, '{"weightKg":0.8,"lengthCm":30,"breadthCm":25,"heightCm":5}', 7, 120);
   perform public.online_order_claim(v_order, 'process', null, 'op-eo');
   perform public.online_order_prepare_process(v_order, null);
   perform public.online_order_checkpoint(v_order, 'awb', '{"awb":"AWBEO","courier_id":7,"courier_name":"T"}', 'op-eo');

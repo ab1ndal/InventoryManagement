@@ -29,7 +29,8 @@
 --   returns {status 'cancelled', same refund_id, all_unavailable true, changed false, sr_order_id}
 --   so the caller can retry the Shiprocket cancel.
 -- online_order_claim: unchanged except the fresh process/cancel claim. 'process' claims only a
---   Shiprocket order (courier null) at 'processed'; it no longer claims from 'paid'. 'cancel'
+--   Shiprocket order (courier null) at 'processed' with a saved choice (chosen_courier_id set);
+--   it no longer claims from 'paid'. Resume and takeover are unchanged. 'cancel'
 --   claims from 'paid' or 'processed' for any courier, 'ready_for_pickup', and 'packed' only for
 --   porter/self.
 -- _order_tracking_json: status_times.processed is the EARLIEST event to 'processed' after the
@@ -300,11 +301,12 @@ begin
       'status', o.status, 'order', public._order_ops_json(o));
   end if;
 
-  -- Process (choose a shipper) needs Confirm stock first: a Shiprocket order at 'processed'.
+  -- Process (choose a shipper) needs Confirm stock first: a Shiprocket order at 'processed', with
+  -- the shipper saved by online_order_set_choice (the booking uses it, never a guess).
   -- Cancel: before any courier booking (paid, processed), a pickup order at the counter, or a
   -- manual order that has not left the shop. A Shiprocket 'packed' order has a booked courier: no.
   -- coalesce: courier is null on Shiprocket orders, and a null here would let the claim through.
-  if not ((p_action = 'process' and o.status = 'processed' and o.courier is null)
+  if not ((p_action = 'process' and o.status = 'processed' and o.courier is null and o.chosen_courier_id is not null)
           or (p_action = 'cancel' and o.status in ('paid', 'processed'))
           or (p_action = 'cancel' and o.status = 'ready_for_pickup')
           or (p_action = 'cancel' and o.status = 'packed' and coalesce(o.courier, '') in ('porter', 'self'))) then
@@ -382,6 +384,291 @@ begin
     'public.online_order_confirm_stock(uuid, uuid)',
     'public.online_order_claim(uuid, text, uuid, text)',
     'public._order_tracking_json(uuid)'] loop
+    execute 'revoke all on function ' || f || ' from public, anon, authenticated';
+    execute 'grant execute on function ' || f || ' to service_role';
+  end loop;
+end $$;
+
+-- =====================================================================
+-- Ship decision, part 2: the saved shipper choice, failure before an AWB and Send back return the
+-- order to 'processed', and Porter / own delivery is chosen from 'processed' straight to 'packed'.
+--
+-- ============================== CONTRACT ==============================
+-- orders gains (all nullable): package_weight_kg numeric(5,1) 0.1–30, package_length_cm,
+--   package_breadth_cm, package_height_cm int 1–150, chosen_courier_id int (Shiprocket
+--   courier_company_id), chosen_rate numeric(10,2) >= 0, porter_fare numeric(10,2) >= 0. Admins
+--   read them through the existing table-level select grant on orders (RLS admin-only); nothing
+--   else is granted.
+-- online_order_set_choice(p_order_id uuid, p_actor uuid, p_package jsonb, p_courier_id int,
+--   p_rate numeric) returns void
+--   p_package is the edge's PackageInput {weightKg, lengthCm, breadthCm, heightCm}; every key and
+--   p_courier_id required. Shiprocket order (courier null) at 'processed' with no op. Writes the
+--   package, chosen_courier_id and chosen_rate (porter_fare untouched), clears process_error.
+--   Event 'choice' processed → processed {package, courier_id, rate}. Out-of-range package →
+--   check_violation.
+-- online_order_return_to_processed(p_order_id uuid, p_actor uuid, p_op_key text, p_error text)
+--   returns void
+--   A Choose that failed before an AWB. Fenced by op key; status 'processing', op_action
+--   'process' and awb null, else raises. → 'processed', op_* cleared, process_error = p_error,
+--   sr_updated_at null (the next Choose sends its package again). Plan, refunds, Shiprocket
+--   order, package and choice kept. Event 'choose_failed' processing → processed {error, op_key}.
+-- _online_resend_reset(p_order_id uuid, p_status text): as before, and also clears
+--   chosen_courier_id and chosen_rate (a rebook books again from a fresh choice). Package kept.
+-- _online_resend_reset_processed(p_order_id uuid): send back of a Choose. Same clears as
+--   _online_resend_reset except it keeps process_plan, available_qty, stock_taken and the package;
+--   clears chosen_courier_id and chosen_rate; shipped_qty 0; status 'processed'.
+-- online_order_send_back: unchanged except the order returns to 'processed' (plan kept) via
+--   _online_resend_reset_processed, event 'sent_back' processing → processed. An order claimed
+--   before Confirm stock existed (no plan) still goes back to 'paid' as before, since its shelf
+--   check never produced a plan or refunds. The lost-response repeat accepts either status.
+-- online_order_choose_manual(p_order_id uuid, p_actor uuid, p_courier text, p_fare numeric)
+--   returns jsonb {status, sr_order_id, changed}. p_courier 'porter' | 'self'. Order at
+--   'processed', courier null, no op. Sets courier, courier_name ('Porter' | 'Bindal''s
+--   Creation'), porter_fare (Porter only, null allowed), clears chosen_courier_id, chosen_rate and
+--   process_error, status 'packed'. Plan kept; no bill, no shipped_qty (the bill is made when
+--   online_order_manual_advance crosses into 'shipped'). Event 'packed' processed → packed
+--   {courier, porter_fare}. sr_order_id (first call only) is the Shiprocket order made at payment,
+--   which the caller cancels best effort. Repeat (status 'packed', same courier) → changed=false,
+--   sr_order_id null, no writes.
+-- Execute granted to service_role only.
+-- =====================================================================
+
+alter table public.orders
+  add column if not exists package_weight_kg numeric(5,1) check (package_weight_kg between 0.1 and 30),
+  add column if not exists package_length_cm int check (package_length_cm between 1 and 150),
+  add column if not exists package_breadth_cm int check (package_breadth_cm between 1 and 150),
+  add column if not exists package_height_cm int check (package_height_cm between 1 and 150),
+  add column if not exists chosen_courier_id int,
+  add column if not exists chosen_rate numeric(10,2) check (chosen_rate >= 0),
+  add column if not exists porter_fare numeric(10,2) check (porter_fare >= 0);
+
+-- ---------- save the shipper choice ----------
+create or replace function public.online_order_set_choice(
+  p_order_id uuid, p_actor uuid, p_package jsonb, p_courier_id int, p_rate numeric)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  o public.orders;
+begin
+  if p_package is null or not (p_package ?& array['weightKg', 'lengthCm', 'breadthCm', 'heightCm']) then
+    raise exception 'set_choice: package needs weightKg, lengthCm, breadthCm and heightCm';
+  end if;
+  if p_courier_id is null then
+    raise exception 'set_choice: courier required';
+  end if;
+  select * into o from public.orders where id = p_order_id for update;
+  if not found then raise exception 'order % not found', p_order_id; end if;
+  if o.status <> 'processed' or o.courier is not null or o.op_action is not null then
+    raise exception 'set_choice: order must be processed for Shiprocket with no action in progress (status %, courier %, op %)',
+      o.status, o.courier, o.op_action;
+  end if;
+
+  update public.orders set
+    package_weight_kg = (p_package ->> 'weightKg')::numeric,
+    package_length_cm = (p_package ->> 'lengthCm')::int,
+    package_breadth_cm = (p_package ->> 'breadthCm')::int,
+    package_height_cm = (p_package ->> 'heightCm')::int,
+    chosen_courier_id = p_courier_id, chosen_rate = p_rate, process_error = null, updated_at = now()
+   where id = o.id;
+  perform public._online_event(o.id, 'choice', o.status, o.status, p_actor,
+    jsonb_build_object('package', p_package, 'courier_id', p_courier_id, 'rate', p_rate));
+end;
+$$;
+
+-- ---------- a Choose that failed before an AWB ----------
+-- Before the AWB nothing is booked, so the order goes back to the Choose step with its plan and
+-- refunds. After the AWB it stays 'processing' for Retry, so a second paid AWB is never booked.
+create or replace function public.online_order_return_to_processed(
+  p_order_id uuid, p_actor uuid, p_op_key text, p_error text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  o public.orders;
+begin
+  select * into o from public.orders where id = p_order_id for update;
+  if not found then raise exception 'order % not found', p_order_id; end if;
+  if p_op_key is null or o.op_key is distinct from p_op_key then
+    raise exception 'return_to_processed: stale operation';
+  end if;
+  if o.status <> 'processing' or coalesce(o.op_action, '') <> 'process' then
+    raise exception 'return_to_processed: order has no Choose in progress (status %, op %)', o.status, o.op_action;
+  end if;
+  if o.awb is not null then
+    raise exception 'return_to_processed: AWB % already assigned — Retry instead', o.awb;
+  end if;
+
+  update public.orders set status = 'processed', process_error = p_error, sr_updated_at = null,
+         op_key = null, op_action = null, op_actor = null, op_lease_until = null, updated_at = now()
+   where id = o.id;
+  perform public._online_event(o.id, 'choose_failed', 'processing', 'processed', p_actor,
+    jsonb_build_object('error', p_error, 'op_key', p_op_key));
+end;
+$$;
+
+-- ---------- resend resets ----------
+-- As migration_online_orders_rebook.sql, plus the saved choice: a rebook chooses again.
+create or replace function public._online_resend_reset(p_order_id uuid, p_status text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.orders set
+    sr_order_id = null, sr_shipment_id = null, sr_updated_at = null, sr_sync_status = null, sr_last_error = null,
+    awb = null, courier_id = null, courier_name = null, pickup_requested_at = null,
+    manifest_url = null, label_url = null, process_plan = null, process_error = null, problem = null,
+    tracking_status_id = null, tracking_label = null, tracking_updated_at = null,
+    sr_attempt = sr_attempt + 1, sr_cancelled_op_key = null, manual_cancel_confirmed_by = null,
+    op_key = null, op_action = null, op_actor = null, op_lease_until = null,
+    chosen_courier_id = null, chosen_rate = null,
+    status = p_status, updated_at = now()
+   where id = p_order_id;
+  update public.order_items set available_qty = null, shipped_qty = 0 where order_id = p_order_id;
+  update public.order_items i set status = public._item_status(i) where i.order_id = p_order_id;
+end;
+$$;
+
+-- Send back of a Choose: the shelf check stands, so the plan and per-item availability stay and the
+-- order goes back to Choose shipper. Callers hold the row lock and checked the op-key fence.
+create or replace function public._online_resend_reset_processed(p_order_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.orders set
+    sr_order_id = null, sr_shipment_id = null, sr_updated_at = null, sr_sync_status = null, sr_last_error = null,
+    awb = null, courier_id = null, courier_name = null, pickup_requested_at = null,
+    manifest_url = null, label_url = null, process_error = null, problem = null,
+    tracking_status_id = null, tracking_label = null, tracking_updated_at = null,
+    sr_attempt = sr_attempt + 1, sr_cancelled_op_key = null, manual_cancel_confirmed_by = null,
+    op_key = null, op_action = null, op_actor = null, op_lease_until = null,
+    chosen_courier_id = null, chosen_rate = null,
+    status = 'processed', updated_at = now()
+   where id = p_order_id;
+  update public.order_items set shipped_qty = 0 where order_id = p_order_id;
+  update public.order_items i set status = public._item_status(i) where i.order_id = p_order_id;
+end;
+$$;
+
+-- ---------- send back: to processed ----------
+create or replace function public.online_order_send_back(p_order_id uuid, p_actor uuid, p_op_key text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  o public.orders;
+  v_done jsonb;
+  v_to text;
+begin
+  select * into o from public.orders where id = p_order_id for update;
+  if not found then raise exception 'order % not found', p_order_id; end if;
+  -- Retry after a lost response: only the op that finalized may see success (its event carries
+  -- the old ids); any other key falls through to the fence below.
+  if o.status in ('paid', 'processed') and o.op_action is null and p_op_key is not null then
+    select data into v_done from public.order_events
+     where order_id = o.id and kind = 'sent_back' and data ->> 'op_key' = p_op_key
+     order by created_at desc limit 1;
+    if found then
+      return jsonb_build_object('status', o.status, 'old_sr_order_id', v_done ->> 'old_sr_order_id',
+                                'old_awb', v_done ->> 'old_awb');
+    end if;
+  end if;
+  if p_op_key is null or o.op_key is distinct from p_op_key then
+    raise exception 'send_back: stale operation';
+  end if;
+  if o.status <> 'processing' or coalesce(o.op_action, '') <> 'send_back' then
+    raise exception 'send_back: order has no send_back in progress (status %, op %)', o.status, o.op_action;
+  end if;
+  if not ((o.sr_order_id is null and o.awb is null)
+          or o.sr_cancelled_op_key is not distinct from p_op_key
+          or o.manual_cancel_confirmed_by is not null) then
+    raise exception 'send_back: courier booking not cancelled yet';
+  end if;
+
+  -- Units refunded as unavailable (prepare_process ran, so a plan exists) were never on the shelf;
+  -- the rest are held for the next check. Without a plan nothing was refunded yet: keep every unit
+  -- held so the next shelf check refunds what is missing.
+  update public.order_items set stock_taken = case when o.process_plan is null then stock_taken
+                                                   else coalesce(available_qty, stock_taken) end
+   where order_id = o.id;
+  -- With a plan (every order claimed since Confirm stock) the shelf check stands: back to Choose.
+  -- Without one (claimed from 'paid' before this migration) the shelf check runs again.
+  if o.process_plan is not null then
+    v_to := 'processed';
+    perform public._online_resend_reset_processed(o.id);
+  else
+    v_to := 'paid';
+    perform public._online_resend_reset(o.id, 'paid');
+  end if;
+  perform public._online_event(o.id, 'sent_back', 'processing', v_to, p_actor,
+    jsonb_build_object('old_sr_order_id', o.sr_order_id, 'old_sr_shipment_id', o.sr_shipment_id,
+                       'old_awb', o.awb, 'sr_attempt', o.sr_attempt + 1, 'op_key', p_op_key));
+  return jsonb_build_object('status', v_to, 'old_sr_order_id', o.sr_order_id, 'old_awb', o.awb);
+end;
+$$;
+
+-- ---------- choose Porter / own delivery ----------
+-- One transaction under the row lock, no courier call, so no op lease (as manual_process). Packed
+-- in one step (owner: choosing the shipper means it is packed).
+create or replace function public.online_order_choose_manual(
+  p_order_id uuid, p_actor uuid, p_courier text, p_fare numeric)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  o public.orders;
+  v_fare numeric;
+begin
+  if p_courier is null or p_courier not in ('porter', 'self') then
+    raise exception 'choose_manual: courier must be porter or self';
+  end if;
+  select * into o from public.orders where id = p_order_id for update;
+  if not found then raise exception 'order % not found', p_order_id; end if;
+  -- Retry after a lost response.
+  if o.status = 'packed' and o.courier = p_courier then
+    return jsonb_build_object('status', o.status, 'sr_order_id', null, 'changed', false);
+  end if;
+  if o.status <> 'processed' or o.courier is not null or o.op_action is not null then
+    raise exception 'choose_manual: order must be processed for Shiprocket with no action in progress (status %, courier %, op %)',
+      o.status, o.courier, o.op_action;
+  end if;
+
+  v_fare := case when p_courier = 'porter' then p_fare end;
+  update public.orders set status = 'packed', courier = p_courier,
+         courier_name = case p_courier when 'porter' then 'Porter' else 'Bindal''s Creation' end,
+         porter_fare = v_fare, chosen_courier_id = null, chosen_rate = null, process_error = null,
+         updated_at = now()
+   where id = o.id;
+  perform public._online_event(o.id, 'packed', 'processed', 'packed', p_actor,
+    jsonb_build_object('courier', p_courier, 'porter_fare', v_fare));
+  return jsonb_build_object('status', 'packed', 'sr_order_id', o.sr_order_id, 'changed', true);
+end;
+$$;
+
+do $$
+declare
+  f text;
+begin
+  foreach f in array array[
+    'public.online_order_set_choice(uuid, uuid, jsonb, integer, numeric)',
+    'public.online_order_return_to_processed(uuid, uuid, text, text)',
+    'public._online_resend_reset(uuid, text)',
+    'public._online_resend_reset_processed(uuid)',
+    'public.online_order_send_back(uuid, uuid, text)',
+    'public.online_order_choose_manual(uuid, uuid, text, numeric)'] loop
     execute 'revoke all on function ' || f || ' from public, anon, authenticated';
     execute 'grant execute on function ' || f || ' to service_role';
   end loop;

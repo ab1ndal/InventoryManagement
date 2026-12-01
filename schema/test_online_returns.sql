@@ -125,7 +125,7 @@ $$;
 -- Moves an order through claim/prepare/checkpoints/packed. Returns bill id.
 create function pg_temp.pack(p_order uuid) returns int language plpgsql as $$
 begin
-  update public.orders set status = 'processed' where id = p_order;  -- Confirm stock
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = p_order;  -- Confirm stock, shipper chosen
   perform public.online_order_claim(p_order, 'process', null, 'op-pack');
   perform public.online_order_prepare_process(p_order, null);
   perform public.online_order_checkpoint(p_order, 'awb', jsonb_build_object('awb', 'AWB' || left(p_order::text, 8), 'courier_id', 7, 'courier_name', 'Test Courier'), 'op-pack');

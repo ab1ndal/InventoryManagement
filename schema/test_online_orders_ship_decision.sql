@@ -1,5 +1,6 @@
 -- Tests for schema/migration_online_orders_ship_decision.sql (Confirm stock, cancel from
--- processed, stable Processed step time). Each test is `begin; do $$ ... $$; rollback;`.
+-- processed, stable Processed step time, saved shipper choice, fail back and send back to
+-- processed, Porter/own choose). Each test is `begin; do $$ ... $$; rollback;`.
 -- Run locally:
 --   scripts/test-db.sh up
 --   scripts/test-db.sh sql schema/migration_atomic_shared_writes.sql \
@@ -148,12 +149,28 @@ create function pg_temp.shipping_legs(p_order uuid) returns bigint language sql 
    where r.order_id = p_order and l.source in ('shipping_credit', 'shipping_gateway')
 $$;
 
+-- A valid package, as the edge's PackageInput.
+create function pg_temp.pkg() returns jsonb language sql as $$
+  select '{"weightKg": 0.8, "lengthCm": 30, "breadthCm": 25, "heightCm": 5}'::jsonb
+$$;
+
+-- A Shiprocket order through Confirm stock with a shipper chosen (courier 7, ₹120): ready to claim.
+create function pg_temp.chosen(p_v uuid, p_qty int, p_avail int) returns uuid language plpgsql as $$
+declare
+  p uuid := pg_temp.paid_ship(p_v, p_qty, p_avail);
+begin
+  perform public.online_order_confirm_stock(p, null);
+  perform public.online_order_set_choice(p, null, pg_temp.pkg(), 7, 120);
+  return p;
+end $$;
+
 -- A Shiprocket order through Confirm stock and the courier booking: packed and billed.
 create function pg_temp.packed(p_v uuid, p_qty int) returns uuid language plpgsql as $$
 declare
   p uuid := pg_temp.paid_ship(p_v, p_qty, p_qty);
 begin
   perform public.online_order_confirm_stock(p, null);
+  perform public.online_order_set_choice(p, null, pg_temp.pkg(), 7, 120);
   perform public.online_order_claim(p, 'process', null, 'op-pack');
   perform public.online_order_prepare_process(p, null);
   perform public.online_order_checkpoint(p, 'awb', jsonb_build_object('awb', 'AWB' || left(p::text, 8), 'courier_id', 7, 'courier_name', 'Test Courier'), 'op-pack');
@@ -340,7 +357,7 @@ begin
 
   -- nor is prepare_process's all-unavailable cancel (from processing)
   q := pg_temp.paid_ship(v, 1, 0);
-  update public.orders set status = 'processed' where id = q;
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = q;
   perform public.online_order_claim(q, 'process', null, 'k-process');
   perform public.online_order_prepare_process(q, null);
   assert pg_temp.status(q) = 'cancelled', 'fixture: prepare cancelled it';
@@ -432,6 +449,7 @@ begin
   assert not (c ->> 'claimed')::boolean and c ->> 'reason' = 'status', 'paid: no process: ' || c::text;
   assert pg_temp.status(p) = 'paid', 'refusal leaves it';
   perform public.online_order_confirm_stock(p, null);
+  perform public.online_order_set_choice(p, null, pg_temp.pkg(), 7, 120);
   c := public.online_order_claim(p, 'process', null, 'k-process');
   assert (c ->> 'claimed')::boolean and c ->> 'status' = 'processing', 'processed: process: ' || c::text;
   -- a manual order at processed still cannot
@@ -512,6 +530,477 @@ end $$;
 rollback;
 
 -- ===================================================================
+-- saved shipper choice
+-- ===================================================================
+
+-- set_choice_saves_columns
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 5);
+  p uuid := pg_temp.paid_ship(v, 1, 1);
+  o public.orders;
+  ev public.order_events;
+begin
+  perform public.online_order_confirm_stock(p, null);
+  update public.orders set process_error = 'earlier failure', porter_fare = 150 where id = p;
+  perform public.online_order_set_choice(p, null, '{"weightKg": 1.2, "lengthCm": 40, "breadthCm": 30, "heightCm": 8}', 51, 135.50);
+  select * into o from public.orders where id = p;
+  assert o.package_weight_kg = 1.2 and o.package_length_cm = 40 and o.package_breadth_cm = 30 and o.package_height_cm = 8,
+    'package saved: ' || row_to_json(o)::text;
+  assert o.chosen_courier_id = 51 and o.chosen_rate = 135.50, 'courier and rate saved';
+  assert o.porter_fare = 150, 'porter_fare untouched';
+  assert o.process_error is null, 'error cleared';
+  assert o.status = 'processed' and o.op_action is null and o.courier is null, 'status unchanged, no op';
+  select * into ev from public.order_events where order_id = p and kind = 'choice';
+  assert ev.from_status = 'processed' and ev.to_status = 'processed', 'event status unchanged';
+  assert ev.data -> 'package' = '{"weightKg": 1.2, "lengthCm": 40, "breadthCm": 30, "heightCm": 8}'::jsonb
+     and (ev.data ->> 'courier_id')::int = 51 and (ev.data ->> 'rate')::numeric = 135.50, 'event data: ' || ev.data::text;
+  -- a second choice overwrites the first
+  perform public.online_order_set_choice(p, null, pg_temp.pkg(), 7, 120);
+  select * into o from public.orders where id = p;
+  assert o.chosen_courier_id = 7 and o.chosen_rate = 120 and o.package_weight_kg = 0.8 and o.package_height_cm = 5, 'overwritten';
+  assert pg_temp.events(p, 'choice') = 2, 'one event per choice';
+end $$;
+rollback;
+
+-- set_choice_refused_when_not_processed
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid;
+begin
+  -- paid
+  p := pg_temp.paid_ship(v, 1, 1);
+  begin
+    perform public.online_order_set_choice(p, null, pg_temp.pkg(), 7, 120);
+    assert false, 'paid refused';
+  exception when raise_exception then
+    assert sqlerrm like 'set_choice: %', sqlerrm;
+  end;
+  -- processing (Choose in flight)
+  p := pg_temp.chosen(v, 1, 1);
+  perform public.online_order_claim(p, 'process', null, 'k-process');
+  begin
+    perform public.online_order_set_choice(p, null, pg_temp.pkg(), 9, 99);
+    assert false, 'processing refused';
+  exception when raise_exception then
+    assert sqlerrm like 'set_choice: %', sqlerrm;
+  end;
+  assert (select chosen_courier_id from public.orders where id = p) = 7, 'choice kept while booking';
+  -- porter order at processed
+  p := pg_temp.processed(v, 1, 1, 'porter');
+  begin
+    perform public.online_order_set_choice(p, null, pg_temp.pkg(), 7, 120);
+    assert false, 'porter refused';
+  exception when raise_exception then
+    assert sqlerrm like 'set_choice: %', sqlerrm;
+  end;
+  assert (select chosen_courier_id is null from public.orders where id = p), 'porter: nothing written';
+end $$;
+rollback;
+
+-- set_choice_rejects_bad_package
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.paid_ship(v, 1, 1);
+begin
+  perform public.online_order_confirm_stock(p, null);
+  begin
+    perform public.online_order_set_choice(p, null, '{"weightKg": 0, "lengthCm": 30, "breadthCm": 25, "heightCm": 5}', 7, 120);
+    assert false, 'weight 0 refused';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.online_order_set_choice(p, null, '{"weightKg": 30.1, "lengthCm": 30, "breadthCm": 25, "heightCm": 5}', 7, 120);
+    assert false, 'weight 30.1 refused';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.online_order_set_choice(p, null, '{"weightKg": 1, "lengthCm": 30, "breadthCm": 25, "heightCm": 151}', 7, 120);
+    assert false, 'height 151 refused';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.online_order_set_choice(p, null, '{"weightKg": 1, "lengthCm": 0, "breadthCm": 25, "heightCm": 5}', 7, 120);
+    assert false, 'length 0 refused';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.online_order_set_choice(p, null, '{"weightKg": 1, "lengthCm": 30, "heightCm": 5}', 7, 120);
+    assert false, 'missing breadth refused';
+  exception when raise_exception then
+    assert sqlerrm like 'set_choice: package needs%', sqlerrm;
+  end;
+  begin
+    perform public.online_order_set_choice(p, null, pg_temp.pkg(), null, 120);
+    assert false, 'missing courier refused';
+  exception when raise_exception then
+    assert sqlerrm like 'set_choice: courier%', sqlerrm;
+  end;
+  assert (select package_weight_kg is null and chosen_courier_id is null from public.orders where id = p), 'nothing written';
+end $$;
+rollback;
+
+-- claim_process_refused_without_choice
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.paid_ship(v, 1, 1);
+  c jsonb;
+begin
+  perform public.online_order_confirm_stock(p, null);
+  c := public.online_order_claim(p, 'process', null, 'k-process');
+  assert not (c ->> 'claimed')::boolean and c ->> 'reason' = 'status', 'no choice: refused: ' || c::text;
+  assert pg_temp.status(p) = 'processed', 'refusal leaves it';
+end $$;
+rollback;
+
+-- claim_process_from_processed_after_set_choice
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.chosen(v, 1, 1);
+  c jsonb;
+begin
+  c := public.online_order_claim(p, 'process', null, 'k-process');
+  assert (c ->> 'claimed')::boolean and not (c ->> 'resumed')::boolean and c ->> 'status' = 'processing', c::text;
+  assert (select chosen_courier_id = 7 and package_length_cm = 30 from public.orders where id = p), 'choice kept for the booking';
+  -- the same key resumes (Retry), unchanged
+  update public.orders set op_lease_until = now() - interval '1 minute' where id = p;
+  c := public.online_order_claim(p, 'process', null, 'k-process');
+  assert (c ->> 'claimed')::boolean and (c ->> 'resumed')::boolean, 'resume: ' || c::text;
+end $$;
+rollback;
+
+-- ===================================================================
+-- failure before an AWB: back to processed
+-- ===================================================================
+
+-- return_to_processed_before_awb
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.chosen(v, 2, 1);
+  plan jsonb;
+  o public.orders;
+  ev public.order_events;
+begin
+  perform public.online_order_claim(p, 'process', null, 'k-process');
+  plan := public.online_order_prepare_process(p, null);
+  perform public.online_order_checkpoint(p, 'sr_create', '{"sr_order_id":"941","sr_shipment_id":"942"}', 'k-process');
+  perform public.online_order_checkpoint(p, 'sr_update', '{}', 'k-process');
+  assert (select sr_updated_at is not null from public.orders where id = p), 'fixture: package sent';
+  perform public.online_order_return_to_processed(p, null, 'k-process', 'Courier 7 refused the pickup pincode');
+  select * into o from public.orders where id = p;
+  assert o.status = 'processed', 'back to processed: ' || o.status;
+  assert o.process_error = 'Courier 7 refused the pickup pincode', 'error shown';
+  assert o.sr_updated_at is null, 'next Choose sends the package again (RF1)';
+  assert o.op_key is null and o.op_action is null and o.op_actor is null and o.op_lease_until is null, 'op cleared';
+  assert o.process_plan = plan, 'plan kept';
+  assert o.sr_order_id = '941' and o.chosen_courier_id = 7 and o.package_weight_kg = 0.8, 'Shiprocket order, choice and package kept';
+  assert (select available_qty = 1 and refunded_qty = 1 from public.order_items where order_id = p), 'shelf check and refund kept';
+  assert (select count(*) from public.order_refunds where order_id = p) = 1, 'no new refund';
+  select * into ev from public.order_events where order_id = p and kind = 'choose_failed';
+  assert ev.from_status = 'processing' and ev.to_status = 'processed'
+     and ev.data ->> 'error' = 'Courier 7 refused the pickup pincode' and ev.data ->> 'op_key' = 'k-process',
+    'event: ' || coalesce(row_to_json(ev)::text, 'none');
+  -- choose again: a fresh claim works and prepare returns the stored plan
+  perform public.online_order_set_choice(p, null, '{"weightKg": 1.0, "lengthCm": 30, "breadthCm": 20, "heightCm": 5}', 9, 140);
+  perform public.online_order_claim(p, 'process', null, 'k-process-2');
+  assert public.online_order_prepare_process(p, null) = plan, 'same plan';
+  assert (select process_error is null from public.orders where id = p), 'claim clears the error';
+end $$;
+rollback;
+
+-- return_to_processed_refused_after_awb
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.chosen(v, 1, 1);
+begin
+  perform public.online_order_claim(p, 'process', null, 'k-process');
+  perform public.online_order_prepare_process(p, null);
+  perform public.online_order_checkpoint(p, 'awb', '{"awb":"AWB-RTP","courier_id":7,"courier_name":"Test Courier"}', 'k-process');
+  begin
+    perform public.online_order_return_to_processed(p, null, 'k-process', 'pickup failed');
+    assert false, 'after AWB refused';
+  exception when raise_exception then
+    assert sqlerrm like 'return_to_processed: %AWB%', sqlerrm;
+  end;
+  assert (select status = 'processing' and op_key = 'k-process' and awb = 'AWB-RTP' from public.orders where id = p),
+    'stays processing for Retry';
+end $$;
+rollback;
+
+-- return_to_processed_stale_key
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.chosen(v, 1, 1);
+begin
+  perform public.online_order_claim(p, 'process', null, 'k-process');
+  begin
+    perform public.online_order_return_to_processed(p, null, 'k-other', 'x');
+    assert false, 'other key refused';
+  exception when raise_exception then
+    assert sqlerrm like 'return_to_processed: stale operation%', sqlerrm;
+  end;
+  begin
+    perform public.online_order_return_to_processed(p, null, null, 'x');
+    assert false, 'null key refused';
+  exception when raise_exception then
+    assert sqlerrm like 'return_to_processed: stale operation%', sqlerrm;
+  end;
+  -- a send back holds the order now: the old Process key is stale, and a send back key is not a process op
+  update public.orders set op_lease_until = now() - interval '1 minute' where id = p;
+  perform public.online_order_claim(p, 'send_back', null, 'k-sb');
+  begin
+    perform public.online_order_return_to_processed(p, null, 'k-process', 'x');
+    assert false, 'superseded key refused';
+  exception when raise_exception then
+    assert sqlerrm like 'return_to_processed: stale operation%', sqlerrm;
+  end;
+  begin
+    perform public.online_order_return_to_processed(p, null, 'k-sb', 'x');
+    assert false, 'send back op refused';
+  exception when raise_exception then
+    assert sqlerrm like 'return_to_processed: %', sqlerrm;
+  end;
+  assert pg_temp.status(p) = 'processing', 'unchanged';
+end $$;
+rollback;
+
+-- ===================================================================
+-- send back and rebook
+-- ===================================================================
+
+-- send_back_returns_to_processed_keeping_plan
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.chosen(v, 2, 1);
+  plan jsonb;
+  o public.orders;
+  r jsonb;
+  ev public.order_events;
+begin
+  perform public.online_order_claim(p, 'process', null, 'op-old');
+  plan := public.online_order_prepare_process(p, null);
+  update public.orders set sr_order_id = '111', sr_shipment_id = '222' where id = p;
+  perform public.online_order_checkpoint(p, 'awb', '{"awb":"AWBOLD","courier_id":7,"courier_name":"T"}', 'op-old');
+  update public.orders set op_lease_until = now() - interval '1 minute' where id = p;
+  perform public.online_order_claim(p, 'send_back', null, 'op-sb');
+  perform public.online_order_checkpoint(p, 'sr_cancelled', '{}', 'op-sb');
+  r := public.online_order_send_back(p, null, 'op-sb');
+  assert r ->> 'status' = 'processed' and r ->> 'old_awb' = 'AWBOLD' and r ->> 'old_sr_order_id' = '111', r::text;
+  select * into o from public.orders where id = p;
+  assert o.status = 'processed' and o.sr_attempt = 2, 'processed, attempt 2';
+  assert o.process_plan = plan, 'plan kept';
+  assert o.awb is null and o.sr_order_id is null and o.sr_shipment_id is null and o.sr_updated_at is null
+     and o.courier_id is null and o.courier_name is null and o.courier is null, 'booking cleared';
+  assert o.chosen_courier_id is null and o.chosen_rate is null, 'choice cleared: Choose again';
+  assert o.package_weight_kg = 0.8 and o.package_length_cm = 30, 'package kept as the prefill';
+  assert o.op_key is null and o.op_action is null and o.sr_cancelled_op_key is null, 'op cleared';
+  assert (select available_qty = 1 and stock_taken = 1 and refunded_qty = 1 and shipped_qty = 0
+            from public.order_items where order_id = p), 'shelf check kept';
+  select * into ev from public.order_events where order_id = p and kind = 'sent_back';
+  assert ev.from_status = 'processing' and ev.to_status = 'processed', 'event processing -> processed';
+  -- lost response: same key returns the stored result
+  r := public.online_order_send_back(p, null, 'op-sb');
+  assert r ->> 'status' = 'processed' and r ->> 'old_awb' = 'AWBOLD', 'repeat: ' || r::text;
+  assert (select sr_attempt from public.orders where id = p) = 2, 'repeat writes nothing';
+  -- no new choice yet: process refused; after one, claimed
+  assert not (public.online_order_claim(p, 'process', null, 'op-new') ->> 'claimed')::boolean, 'needs a new choice';
+  perform public.online_order_set_choice(p, null, pg_temp.pkg(), 9, 140);
+  assert (public.online_order_claim(p, 'process', null, 'op-new') ->> 'claimed')::boolean, 'Choose again';
+  assert public.online_order_prepare_process(p, null) = plan, 'no second refund';
+end $$;
+rollback;
+
+-- send_back_without_plan_returns_to_paid (an order claimed before this migration)
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.paid_ship(v, 2, 1);
+  r jsonb;
+begin
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = p;
+  perform public.online_order_claim(p, 'process', null, 'op-old');
+  update public.orders set op_lease_until = now() - interval '1 minute' where id = p;
+  perform public.online_order_claim(p, 'send_back', null, 'op-sb');
+  r := public.online_order_send_back(p, null, 'op-sb');
+  assert r ->> 'status' = 'paid' and pg_temp.status(p) = 'paid', 'no Confirm stock yet: back to paid: ' || r::text;
+  assert (select available_qty is null and stock_taken = 2 from public.order_items where order_id = p), 'shelf check again';
+  assert (select to_status from public.order_events where order_id = p and kind = 'sent_back') = 'paid', 'event to paid';
+  assert (select chosen_courier_id is null from public.orders where id = p), 'choice cleared';
+  r := public.online_order_send_back(p, null, 'op-sb');
+  assert r ->> 'status' = 'paid', 'repeat: ' || r::text;
+end $$;
+rollback;
+
+-- rebook_still_resets_to_paid
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.rebooked(v, 1);
+  o public.orders;
+begin
+  select * into o from public.orders where id = p;
+  assert o.status = 'paid' and o.process_plan is null and o.sr_attempt = 2 and o.bill_id is not null, 'rebook: paid, plan cleared';
+  assert (select available_qty is null from public.order_items where order_id = p), 'shelf check again';
+  assert o.chosen_courier_id is null and o.chosen_rate is null, 'choice cleared';
+  assert (select to_status from public.order_events where order_id = p and kind = 'rebooked') = 'paid', 'event to paid';
+end $$;
+rollback;
+
+-- ===================================================================
+-- Porter / own delivery choose
+-- ===================================================================
+
+-- choose_manual_porter_to_packed
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.chosen(v, 2, 1);
+  plan jsonb;
+  j jsonb;
+  o public.orders;
+  ev public.order_events;
+begin
+  update public.orders set sr_order_id = '951', sr_shipment_id = '952' where id = p;  -- made at payment
+  update public.orders set process_error = 'courier refused' where id = p;
+  select process_plan into plan from public.orders where id = p;
+  j := public.online_order_choose_manual(p, null, 'porter', 180);
+  assert j ->> 'status' = 'packed' and (j ->> 'changed')::boolean and j ->> 'sr_order_id' = '951', j::text;
+  select * into o from public.orders where id = p;
+  assert o.status = 'packed' and o.courier = 'porter' and o.courier_name = 'Porter' and o.porter_fare = 180, row_to_json(o)::text;
+  assert o.process_plan = plan, 'plan kept';
+  assert o.chosen_courier_id is null and o.chosen_rate is null and o.process_error is null, 'Shiprocket choice and error cleared';
+  assert o.bill_id is null and pg_temp.bills(p) = 0, 'no bill at packed';
+  assert (select shipped_qty from public.order_items where order_id = p) = 0, 'nothing shipped yet';
+  select * into ev from public.order_events where order_id = p and kind = 'packed';
+  assert ev.from_status = 'processed' and ev.to_status = 'packed' and ev.data ->> 'courier' = 'porter'
+     and (ev.data ->> 'porter_fare')::numeric = 180, 'event: ' || coalesce(ev.data::text, 'none');
+  -- fare optional
+  p := pg_temp.chosen(v, 1, 1);
+  j := public.online_order_choose_manual(p, null, 'porter', null);
+  assert j ->> 'status' = 'packed' and (select porter_fare is null and courier = 'porter' from public.orders where id = p), j::text;
+end $$;
+rollback;
+
+-- choose_manual_self
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.paid_ship(v, 1, 1);
+  j jsonb;
+  o public.orders;
+begin
+  perform public.online_order_confirm_stock(p, null);
+  j := public.online_order_choose_manual(p, null, 'self', 180);
+  select * into o from public.orders where id = p;
+  assert j ->> 'status' = 'packed' and o.status = 'packed' and o.courier = 'self'
+     and o.courier_name = 'Bindal''s Creation', row_to_json(o)::text;
+  assert o.porter_fare is null, 'no fare for own delivery';
+  begin
+    perform public.online_order_choose_manual(pg_temp.paid_ship(v, 1, 1), null, 'dhl', null);
+    assert false, 'bad courier refused';
+  exception when raise_exception then
+    assert sqlerrm like 'choose_manual: courier must be porter or self%', sqlerrm;
+  end;
+end $$;
+rollback;
+
+-- choose_manual_repeat_noop
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.chosen(v, 1, 1);
+  j jsonb;
+begin
+  update public.orders set sr_order_id = '961', sr_shipment_id = '962' where id = p;  -- made at payment
+  perform public.online_order_choose_manual(p, null, 'porter', 180);
+  j := public.online_order_choose_manual(p, null, 'porter', 999);
+  assert j ->> 'status' = 'packed' and not (j ->> 'changed')::boolean and j -> 'sr_order_id' = 'null'::jsonb, j::text;
+  assert (select porter_fare from public.orders where id = p) = 180, 'repeat writes nothing';
+  assert pg_temp.events(p, 'packed') = 1, 'one event';
+  begin
+    perform public.online_order_choose_manual(p, null, 'self', null);
+    assert false, 'a different courier is not a repeat';
+  exception when raise_exception then
+    assert sqlerrm like 'choose_manual: %', sqlerrm;
+  end;
+end $$;
+rollback;
+
+-- choose_manual_refused_from_paid (and other wrong states)
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid;
+begin
+  p := pg_temp.paid_ship(v, 1, 1);
+  begin
+    perform public.online_order_choose_manual(p, null, 'porter', null);
+    assert false, 'paid refused';
+  exception when raise_exception then
+    assert sqlerrm like 'choose_manual: %', sqlerrm;
+  end;
+  assert pg_temp.status(p) = 'paid' and (select courier is null from public.orders where id = p), 'nothing written';
+  -- Shiprocket booking in flight
+  p := pg_temp.chosen(v, 1, 1);
+  perform public.online_order_claim(p, 'process', null, 'k-process');
+  begin
+    perform public.online_order_choose_manual(p, null, 'porter', null);
+    assert false, 'processing refused';
+  exception when raise_exception then
+    assert sqlerrm like 'choose_manual: %', sqlerrm;
+  end;
+  -- Shiprocket packed
+  p := pg_temp.packed(v, 1);
+  begin
+    perform public.online_order_choose_manual(p, null, 'porter', null);
+    assert false, 'Shiprocket packed refused';
+  exception when raise_exception then
+    assert sqlerrm like 'choose_manual: %', sqlerrm;
+  end;
+end $$;
+rollback;
+
+-- manual_advance_after_choose_manual
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.chosen(v, 2, 1);
+  j jsonb;
+begin
+  perform public.online_order_choose_manual(p, null, 'porter', 200);
+  assert pg_temp.bills(p) = 0, 'no bill at packed';
+  j := public.online_order_manual_advance(p, null, 'shipped');
+  assert j ->> 'status' = 'shipped' and (j ->> 'changed')::boolean and j ->> 'bill_id' is not null, j::text;
+  assert pg_temp.bills(p) = 1 and (select bill_id is not null from public.orders where id = p), 'bill at picked up';
+  assert (select shipped_qty = 1 from public.order_items where order_id = p), 'shipped the available unit';
+end $$;
+rollback;
+
+-- ===================================================================
 -- grants
 -- ===================================================================
 begin;
@@ -523,10 +1012,23 @@ begin
                            'public.online_order_prepare_process(uuid, uuid)',
                            'public._online_build_plan(public.orders, uuid)',
                            'public.online_order_claim(uuid, text, uuid, text)',
-                           'public._order_tracking_json(uuid)'] loop
+                           'public._order_tracking_json(uuid)',
+                           'public.online_order_set_choice(uuid, uuid, jsonb, integer, numeric)',
+                           'public.online_order_return_to_processed(uuid, uuid, text, text)',
+                           'public._online_resend_reset(uuid, text)',
+                           'public._online_resend_reset_processed(uuid)',
+                           'public.online_order_send_back(uuid, uuid, text)',
+                           'public.online_order_choose_manual(uuid, uuid, text, numeric)'] loop
     assert has_function_privilege('service_role', f, 'execute'), f || ': service_role';
     assert not has_function_privilege('anon', f, 'execute') and not has_function_privilege('authenticated', f, 'execute'),
       f || ': anon/authenticated must not execute';
+  end loop;
+  -- New order columns: admins read orders through the table-level select grant (RLS admin-only).
+  foreach f in array array['package_weight_kg', 'package_length_cm', 'package_breadth_cm', 'package_height_cm',
+                           'chosen_courier_id', 'chosen_rate', 'porter_fare'] loop
+    assert has_column_privilege('authenticated', 'public.orders', f, 'select'), f || ': admin screen reads it';
+    assert not has_column_privilege('anon', 'public.orders', f, 'select'), f || ': anon must not read';
+    assert not has_column_privilege('authenticated', 'public.orders', f, 'update'), f || ': written by functions only';
   end loop;
 end $$;
 rollback;

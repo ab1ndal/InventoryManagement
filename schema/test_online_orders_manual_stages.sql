@@ -172,7 +172,7 @@ create function pg_temp.rebooked(p_v uuid, p_qty int) returns uuid language plpg
 declare
   p uuid := pg_temp.paid_ship(p_v, p_qty, p_qty);
 begin
-  update public.orders set status = 'processed' where id = p;  -- Confirm stock
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = p;  -- Confirm stock, shipper chosen
   perform public.online_order_claim(p, 'process', null, 'op-pack');
   perform public.online_order_prepare_process(p, null);
   perform public.online_order_checkpoint(p, 'awb', jsonb_build_object('awb', 'AWB' || left(p::text, 8), 'courier_id', 7, 'courier_name', 'Test Courier'), 'op-pack');
@@ -337,7 +337,7 @@ begin
     assert sqlerrm like 'manual_process: order must be paid%', sqlerrm;
   end;
   update public.orders set awb = null where id = p;
-  update public.orders set status = 'processed' where id = p;  -- Confirm stock
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = p;  -- Confirm stock, shipper chosen
   perform public.online_order_claim(p, 'process', null, 'k-process');
   begin
     perform public.online_order_manual_process(p, null, 'porter');
@@ -726,7 +726,7 @@ begin
   c := public.online_order_claim(p, 'cancel', null, 'k-cancel');
   assert (c ->> 'claimed')::boolean, 'Shiprocket paid: cancel';
   p := pg_temp.paid_ship(v, 1, 1);
-  update public.orders set status = 'processed' where id = p;  -- Confirm stock
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = p;  -- Confirm stock, shipper chosen
   c := public.online_order_claim(p, 'process', null, 'k-process');
   assert (c ->> 'claimed')::boolean, 'Shiprocket processed: process';
   foreach cr in array array[null, 'shiprocket'] loop

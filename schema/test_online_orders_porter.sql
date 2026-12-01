@@ -249,7 +249,7 @@ begin
       assert sqlerrm = 'tracking link must be an https:// link', sqlerrm;
     end;
   end loop;
-  update public.orders set status = 'processed' where id = p;  -- Confirm stock
+  update public.orders set status = 'processed', chosen_courier_id = 7 where id = p;  -- Confirm stock, shipper chosen
   c := public.online_order_claim(p, 'process', null, 'k-process');
   assert (c ->> 'claimed')::boolean, 'process claimed';
   begin
