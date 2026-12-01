@@ -372,6 +372,38 @@ describe("Choose shipper", () => {
     await waitFor(() => expect(mockActions).toContainEqual({ action: "retry", orderId: "o1" }));
   });
 
+  test("a failed booking back at processed shows the error and Choose shipper, not Retry", async () => {
+    mockDetail = processed();
+    mockNextDetail = processed({ process_error: "rate_check: courier 7 price changed from ₹80 to ₹120; choose again" });
+    mockActionImpl = (p) => {
+      if (p.action === "courier_options") return shipQuote;
+      if (p.action === "choose_shipper")
+        throw Object.assign(new Error("rate_check: courier price changed; choose the shipper again"), {
+          code: "courier_error",
+          status: 502,
+        });
+      return { ok: true };
+    };
+    render(<OrderDetail orderId="o1" />);
+    await screen.findByText("Kurta");
+    const dialog = await openChooseShipper();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose" }));
+    expect(
+      await screen.findByText("Process error: rate_check: courier 7 price changed from ₹80 to ₹120; choose again")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Choose shipper" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  });
+
+  test("a processed order with a failed job still offers Retry", async () => {
+    mockDetail = detail({
+      order: { status: "processed", courier: null, process_error: "earlier booking failed" },
+      jobs: [{ id: "j1", kind: "shiprocket_create", ref_id: "", status: "failed", last_error: "timeout" }],
+    });
+    render(<OrderDetail orderId="o1" />);
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
   test("Back closes the dialog without choosing", async () => {
     mockDetail = processed();
     mockActionImpl = (p) => (p.action === "courier_options" ? shipQuote : { ok: true });

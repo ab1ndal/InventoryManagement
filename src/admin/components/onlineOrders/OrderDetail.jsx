@@ -327,7 +327,11 @@ export default function OrderDetail({ orderId, onChanged }) {
   const manualSteps = isManual ? manualNextSteps(order.status) : [];
   const allChecked = items.every((it) => checked.has(it.id));
   const failedJobs = jobs.filter((j) => j.status === "failed");
-  const showRetry = Boolean(order.process_error || failedJobs.length || courierError);
+  // Back at processed (failed booking, price change) Retry has nothing to resume: the error
+  // stays shown and the next step is Choose shipper. Failed jobs still need Retry there.
+  const showRetry = Boolean(
+    failedJobs.length || ((order.process_error || courierError) && !canChooseShipper)
+  );
   const preview = processRefundPreview(items, avail, order.shipping);
   const leaseExpired = order.op_lease_until && new Date(order.op_lease_until) < new Date();
   // A send back / rebook left claimed (e.g. courier cancel failed) is resumable once its lease expires.
