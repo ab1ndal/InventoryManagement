@@ -3,10 +3,12 @@
 //                           email_ready_for_pickup (Pay slice; pickup)
 //   shiprocket_create.ts -> shiprocket_create (Ship slice)
 //   refund_notify.ts     -> refund_notify:<refund id> (Refunds slice)
+//   whatsapp_shop.ts     -> whatsapp_shop (shop-staff WhatsApp alert on a paid web order)
 import type { JobHandler } from "./types.ts";
 import * as emails from "./emails.ts";
 import * as shiprocketCreate from "./shiprocket_create.ts";
 import * as refundNotify from "./refund_notify.ts";
+import * as whatsappShop from "./whatsapp_shop.ts";
 
 export function handlerFor(kind: string): JobHandler | null {
   const base = kind.split(":")[0];
@@ -21,6 +23,8 @@ export function handlerFor(kind: string): JobHandler | null {
       return shiprocketCreate.handle;
     case "refund_notify":
       return refundNotify.handle;
+    case "whatsapp_shop":
+      return whatsappShop.handle;
     default:
       return null;
   }

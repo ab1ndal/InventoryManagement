@@ -4,7 +4,7 @@
 export type AlertItem = { productId: string; productName: string; color: string | null; size: string | null; qty: number };
 export type ProductImage = { productid: string; productcolor: string | null; displayorder: number | null; imageurl: string };
 
-const MAX_TILES = 12;
+export const MAX_TILES = 12;
 // The composer clips text wider than a 600 px tile (bold 46 px line1), so line1 stays this short.
 const LINE1_MAX = 34;
 const SHORT_NAME_MAX = 45;
