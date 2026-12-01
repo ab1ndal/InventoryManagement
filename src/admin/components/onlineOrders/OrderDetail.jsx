@@ -38,6 +38,14 @@ const RELEASE_MESSAGE =
   "Releases this order without cancelling the courier booking. Use only if the booking was not cancelled.";
 const PICKED_UP_MESSAGE =
   "Picked up creates the Bill of Supply, emails the customer and means the order can no longer be cancelled.";
+// Shown under a checked line's count only when it adds something; "available" and "ordered" say
+// nothing the number doesn't.
+const ITEM_STATUS_NOTE = {
+  partially_available: "part available",
+  unavailable: "none available",
+  shipped: "shipped",
+  refunded: "refunded",
+};
 
 function ConfirmDialog({ open, title, description, confirmLabel, confirmDisabled, pending, onConfirm, onClose, children }) {
   return (
@@ -556,9 +564,9 @@ export default function OrderDetail({ orderId, onChanged }) {
           <thead className="text-left text-muted-foreground">
             <tr>
               <th className="py-1">Item</th>
-              <th className="py-1 text-right">Qty</th>
-              <th className="py-1 text-right">Paid</th>
-              <th className="py-1 text-center">Available</th>
+              <th className="py-1 pl-4 text-right">Qty</th>
+              <th className="py-1 pl-4 text-right">Paid</th>
+              <th className="py-1 pl-4 text-center">Available</th>
             </tr>
           </thead>
           <tbody>
@@ -576,9 +584,9 @@ export default function OrderDetail({ orderId, onChanged }) {
                       {raced > 0 && ` · ${raced} sold out at payment (refunded)`}
                     </div>
                   </td>
-                  <td className="py-2 text-right">{it.qty}</td>
-                  <td className="py-2 text-right">{formatRupees(it.paid_value)}</td>
-                  <td className="py-2">
+                  <td className="py-2 pl-4 text-right">{it.qty}</td>
+                  <td className="whitespace-nowrap py-2 pl-4 text-right">{formatRupees(it.paid_value)}</td>
+                  <td className="py-2 pl-4">
                     {isPaid && it.stock_taken > 0 ? (
                       <div className="flex items-center justify-center gap-2">
                         <Button
@@ -621,8 +629,10 @@ export default function OrderDetail({ orderId, onChanged }) {
                       </div>
                     ) : (
                       <div className="text-center">
-                        {it.available_qty ?? "—"}
-                        {it.status ? <span className="ml-1 text-xs text-muted-foreground">({it.status})</span> : null}
+                        <div>{it.available_qty ?? "—"}</div>
+                        {ITEM_STATUS_NOTE[it.status] ? (
+                          <div className="text-xs text-muted-foreground">{ITEM_STATUS_NOTE[it.status]}</div>
+                        ) : null}
                       </div>
                     )}
                   </td>

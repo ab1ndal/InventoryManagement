@@ -90,7 +90,7 @@ export function billedWeightKg(pkg) {
 
 // courier_options risk flags, in words for the shop.
 export const RISK_FLAG_TEXT = {
-  address_mismatch: "Pincode city or state does not match the address",
+  address_mismatch: "Pincode is in a different state from the address",
   bad_phone: "Phone number looks wrong",
   earlier_rto: "This customer had a parcel returned before",
 };

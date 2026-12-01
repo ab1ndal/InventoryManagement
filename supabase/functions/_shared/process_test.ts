@@ -774,11 +774,13 @@ Deno.test("runCourierOptions: bad phone, earlier RTO and address mismatch flags"
   assertEquals(r.flags, ["address_mismatch", "bad_phone", "earlier_rto"]);
 });
 
-Deno.test("runCourierOptions: address checks ignore case and spaces; city only when known", async () => {
+Deno.test("runCourierOptions: address check compares state only, ignoring case and spaces", async () => {
   const cases: [{ state: string; city: string | null } | null, boolean][] = [
     [{ state: " uttar pradesh ", city: "GHAZIABAD" }, false],
     [{ state: "Uttar Pradesh", city: null }, false],
-    [{ state: "Uttar Pradesh", city: "Noida" }, true],
+    // Pincode data often holds an old name or the district (Gurgaon for Gurugram): no flag.
+    [{ state: "Uttar Pradesh", city: "Gautam Buddha Nagar" }, false],
+    [{ state: "Haryana", city: "Ghaziabad" }, true],
     [null, false],
   ];
   for (const [details, mismatch] of cases) {

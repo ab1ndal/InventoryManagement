@@ -154,6 +154,20 @@ test("the customer's phone number can be tapped to call", async () => {
   expect(await screen.findByRole("link", { name: "+919999999999" })).toHaveAttribute("href", "tel:+919999999999");
 });
 
+test("a checked line shows its count, with a note only when the status adds something", async () => {
+  mockDetail = detail({
+    order: { status: "processed" },
+    items: [
+      item({ id: "i1", line_no: 1, product_name: "Kurta", unit_price: 1200, paid_value: 1200, available_qty: 1, status: "available" }),
+      item({ id: "i2", line_no: 2, product_name: "Dupatta", unit_price: 800, paid_value: 800, available_qty: 0, refunded_qty: 0, status: "unavailable" }),
+    ],
+  });
+  render(<OrderDetail orderId="o1" />);
+  await screen.findByTestId("line-i1");
+  expect(line("i1").queryByText(/available/)).not.toBeInTheDocument();
+  expect(line("i2").getByText("none available")).toBeInTheDocument();
+});
+
 test("shows the money breakdown", async () => {
   mockDetail = detail({
     order: { promo_code: "DIWALI", promo_discount: 200, voucher_code: "V1", voucher_applied: 100, credit_applied: 50, gateway_amount: 1749 },

@@ -78,8 +78,9 @@ Dialog contents:
    when the chosen price exceeds what the customer paid. Warning only — the
    owner may proceed (replaces the 2026-10-30 "quoted courier only" rule, owner
    2026-12-01).
-7. **Order risk flags** (above the list): delivery pincode city/state differs from
-   the typed address city/state; phone not a valid 10-digit Indian mobile; this
+7. **Order risk flags** (above the list): delivery pincode state differs from
+   the typed address state (city is not compared: pincode data often holds an
+   old name or the district, e.g. Gurgaon for Gurugram on WEB-000013); phone not a valid 10-digit Indian mobile; this
    customer (by phone or email) has an earlier order that went RTO.
 
 On **Choose** (Shiprocket):
