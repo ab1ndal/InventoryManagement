@@ -307,6 +307,52 @@ begin
 end $$;
 rollback;
 
+-- confirm_stock_all_unavailable_repeat_returns_stored
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 5);
+  p uuid := pg_temp.paid_ship(v, 1, 0);
+  q uuid;
+  j jsonb;
+  j2 jsonb;
+begin
+  perform public.online_order_checkpoint(p, 'sr_create', '{"sr_order_id":"931","sr_shipment_id":"932"}');
+  j := public.online_order_confirm_stock(p, null);
+  j2 := public.online_order_confirm_stock(p, null);
+  assert j2 ->> 'status' = 'cancelled' and (j2 ->> 'all_unavailable')::boolean, 'stored result: ' || j2::text;
+  assert not (j2 ->> 'changed')::boolean and j2 ->> 'refund_id' = j ->> 'refund_id', 'same refund, unchanged: ' || j2::text;
+  assert j2 ->> 'sr_order_id' = '931', 'edge can retry the Shiprocket cancel: ' || j2::text;
+  assert (select count(*) from public.order_refunds where order_id = p) = 1, 'one refund';
+  assert pg_temp.events(p, 'cancelled') = 1, 'one cancel event';
+
+  -- a plain cancel after Confirm stock is not a repeat
+  q := pg_temp.paid_ship(v, 1, 1);
+  perform public.online_order_confirm_stock(q, null);
+  perform public.online_order_claim(q, 'cancel', null, 'k-cancel');
+  perform public.online_order_cancel(q, null, 'customer asked');
+  begin
+    perform public.online_order_confirm_stock(q, null);
+    assert false, 'cancelled by staff refused';
+  exception when raise_exception then
+    assert sqlerrm like 'confirm_stock: order must be paid%', sqlerrm;
+  end;
+
+  -- nor is prepare_process's all-unavailable cancel (from processing)
+  q := pg_temp.paid_ship(v, 1, 0);
+  update public.orders set status = 'processed' where id = q;
+  perform public.online_order_claim(q, 'process', null, 'k-process');
+  perform public.online_order_prepare_process(q, null);
+  assert pg_temp.status(q) = 'cancelled', 'fixture: prepare cancelled it';
+  begin
+    perform public.online_order_confirm_stock(q, null);
+    assert false, 'prepare cancel refused';
+  exception when raise_exception then
+    assert sqlerrm like 'confirm_stock: order must be paid%', sqlerrm;
+  end;
+end $$;
+rollback;
+
 -- confirm_stock_after_rebook_offsets_bill
 begin;
 do $$

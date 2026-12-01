@@ -24,7 +24,10 @@
 --   'processed' paid → processed {refund_id}. sr_order_id (first call only) is the Shiprocket order
 --   created at payment; the caller cancels it when the order was cancelled. A repeat (status
 --   'processed', plan stored, courier null) returns the stored result with changed=false and
---   sr_order_id null.
+--   sr_order_id null. A repeat after the all-unavailable cancel (status 'cancelled', courier-less
+--   plan with all_unavailable, and this function's cancel event from 'paid' for that refund)
+--   returns {status 'cancelled', same refund_id, all_unavailable true, changed false, sr_order_id}
+--   so the caller can retry the Shiprocket cancel.
 -- online_order_claim: unchanged except the fresh process/cancel claim. 'process' claims only a
 --   Shiprocket order (courier null) at 'processed'; it no longer claims from 'paid'. 'cancel'
 --   claims from 'paid' or 'processed' for any courier, 'ready_for_pickup', and 'packed' only for
@@ -137,6 +140,19 @@ begin
     return jsonb_build_object('status', o.status, 'refund_id', o.process_plan -> 'refund_id',
                               'all_unavailable', o.process_plan -> 'all_unavailable', 'changed', false,
                               'sr_order_id', null);
+  end if;
+  -- Retry after a lost response when nothing was available: the order is already cancelled.
+  -- Marker is this function's own cancel event (from 'paid', same refund) on a courier-less plan:
+  -- a plain cancel keeps all_unavailable false, prepare_process cancels from 'processing', and
+  -- manual_process puts its courier in the plan. sr_order_id again, so the caller can retry the
+  -- Shiprocket cancel.
+  if o.status = 'cancelled' and o.process_plan ->> 'all_unavailable' = 'true' and not o.process_plan ? 'courier'
+     and exists (select 1 from public.order_events e
+                  where e.order_id = o.id and e.kind = 'cancelled' and e.from_status = 'paid'
+                    and e.data ->> 'reason' = 'no item available'
+                    and e.data -> 'refund_id' = o.process_plan -> 'refund_id') then
+    return jsonb_build_object('status', o.status, 'refund_id', o.process_plan -> 'refund_id',
+                              'all_unavailable', true, 'changed', false, 'sr_order_id', o.sr_order_id);
   end if;
   if o.fulfilment <> 'ship' then
     raise exception 'confirm_stock: order % is not a ship order', o.order_ref;
