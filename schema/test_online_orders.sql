@@ -125,6 +125,7 @@ $$;
 -- Moves an order through claim/prepare/checkpoints/packed. Returns bill id.
 create function pg_temp.pack(p_order uuid) returns int language plpgsql as $$
 begin
+  update public.orders set status = 'processed' where id = p_order;  -- Confirm stock
   perform public.online_order_claim(p_order, 'process', null, 'op-pack');
   perform public.online_order_prepare_process(p_order, null);
   perform public.online_order_checkpoint(p_order, 'awb', jsonb_build_object('awb', 'AWB' || left(p_order::text, 8), 'courier_id', 7, 'courier_name', 'Test Courier'), 'op-pack');
@@ -688,6 +689,7 @@ begin
   end;
   perform public.online_order_set_availability(r.order_id, it, 1, null);
   assert (select status from public.order_items where id = it) = 'partially_available', 'partially available';
+  update public.orders set status = 'processed' where id = r.order_id;  -- Confirm stock
   perform public.online_order_claim(r.order_id, 'process', null, 'op1');
   plan := public.online_order_prepare_process(r.order_id, null);
   assert not (plan ->> 'all_unavailable')::boolean, 'not all unavailable';
@@ -717,6 +719,7 @@ begin
     assert false, 'prepare needs a claim';
   exception when raise_exception then null;
   end;
+  update public.orders set status = 'processed' where id = r.order_id;  -- Confirm stock
   perform public.online_order_claim(r.order_id, 'process', null, 'op1');
   plan := public.online_order_prepare_process(r.order_id, null);
   assert (plan ->> 'all_unavailable')::boolean, 'all unavailable';
@@ -737,6 +740,7 @@ begin
   perform pg_temp.go_live();
   select * into r from pg_temp.mk_order(jsonb_build_array(jsonb_build_object('v', v, 'qty', 1)));
   perform pg_temp.pay(r.order_ref);
+  update public.orders set status = 'processed' where id = r.order_id;  -- Confirm stock
   c1 := public.online_order_claim(r.order_id, 'process', null, 'op-A');
   assert (c1 ->> 'claimed')::boolean and not (c1 ->> 'resumed')::boolean, 'first claim wins';
   c2 := public.online_order_claim(r.order_id, 'process', null, 'op-B');
@@ -775,6 +779,7 @@ begin
   perform pg_temp.pay(r.order_ref);
   assert pg_temp.stock(v) = 4 and pg_temp.stock(v2) = 3, 'stock taken at pay';
   perform public.online_order_set_availability(r.order_id, i.id, i.qty, null) from public.order_items i where i.order_id = r.order_id;
+  update public.orders set status = 'processed' where id = r.order_id;  -- Confirm stock
   perform public.online_order_claim(r.order_id, 'process', null, 'op1');
   perform public.online_order_prepare_process(r.order_id, null);
   cp := public.online_order_checkpoint(r.order_id, 'awb', '{"awb":"AWB123","courier_id":12,"courier_name":"Delhivery"}', 'op1');
@@ -882,6 +887,7 @@ begin
   select * into r from pg_temp.mk_order(jsonb_build_array(jsonb_build_object('v', v, 'qty', 2)), '{"phone":"+919877777777"}');
   perform pg_temp.pay(r.order_ref);
   perform public.online_order_set_availability(r.order_id, (select id from public.order_items where order_id = r.order_id), 1, null);
+  update public.orders set status = 'processed' where id = r.order_id;  -- Confirm stock
   perform public.online_order_claim(r.order_id, 'process', null, 'op1');
   plan := public.online_order_prepare_process(r.order_id, null);
   select token into tok from public.order_refunds where id = (plan ->> 'refund_id')::uuid;
@@ -924,6 +930,7 @@ begin
     jsonb_build_object('auth_user', pg_temp.auth_of(c), 'credit', 600));
   perform pg_temp.pay(r.order_ref);
   perform public.online_order_set_availability(r.order_id, (select id from public.order_items where order_id = r.order_id), 1, null);
+  update public.orders set status = 'processed' where id = r.order_id;  -- Confirm stock
   perform public.online_order_claim(r.order_id, 'process', null, 'op1');
   plan := public.online_order_prepare_process(r.order_id, null);
   select * into rf from public.order_refunds where id = (plan ->> 'refund_id')::uuid;

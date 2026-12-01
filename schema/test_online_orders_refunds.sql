@@ -128,6 +128,7 @@ begin
   select * into r from pg_temp.mk_order(jsonb_build_array(jsonb_build_object('v', v, 'qty', 2)), '{"phone":"+919877777777"}');
   perform pg_temp.pay(r.order_ref);
   perform public.online_order_set_availability(r.order_id, (select id from public.order_items where order_id = r.order_id), 1, null);
+  update public.orders set status = 'processed' where id = r.order_id;  -- Confirm stock
   perform public.online_order_claim(r.order_id, 'process', null, 'op1');
   plan := public.online_order_prepare_process(r.order_id, null);
   return (plan ->> 'refund_id')::uuid;
@@ -192,6 +193,7 @@ begin
     jsonb_build_object('auth_user', pg_temp.auth_of(c), 'credit', 600));
   perform pg_temp.pay(r.order_ref);
   perform public.online_order_set_availability(r.order_id, (select id from public.order_items where order_id = r.order_id), 1, null);
+  update public.orders set status = 'processed' where id = r.order_id;  -- Confirm stock
   perform public.online_order_claim(r.order_id, 'process', null, 'op1');
   plan := public.online_order_prepare_process(r.order_id, null);
   select token into tok from public.order_refunds where id = (plan ->> 'refund_id')::uuid;
