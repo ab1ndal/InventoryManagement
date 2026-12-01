@@ -748,9 +748,9 @@ async function processOrder(
       manifest_url: manifestUrl,
       label_url: labelUrl,
     } = o;
-    if (!awb && !awbAttempted && o.chosen_courier_id !== null) {
-      // The price the owner saw must still hold for the package Shiprocket now has. Skipped once
-      // an AWB was asked for: going back to 'processed' then could book a second one.
+    if (!awb && o.chosen_courier_id !== null) {
+      // The price the owner saw must still hold for the package Shiprocket now has, also on a
+      // Retry after an AWB request got no AWB (e.g. low wallet, topped up a day later).
       const options = await courier("rate_check", () =>
         sr.courierOptions({
           deliveryPincode: deliveryPincode(o),
@@ -769,6 +769,9 @@ async function processOrder(
           rate_shown: shown,
           rate_now: now?.rate ?? null,
         });
+        // Once an AWB was asked for, going back to 'processed' could book a second one: stay
+        // 'processing' with the error so the owner uses Send back.
+        if (awbAttempted) throw new CourierError("rate_check", error);
         await db.rpc("online_order_return_to_processed", {
           p_order_id: orderId,
           p_actor: actor,

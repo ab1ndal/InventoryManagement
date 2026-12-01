@@ -999,18 +999,32 @@ for (const [name, retryFails] of [["price drift", "drift"], ["a 4xx refusal", "r
     }
     const later = () => new Date(Date.now() + 1000);
     const retry = await runRetry(deps, ORDER_ID, "admin-1", later);
-    if (retryFails === "drift") {
-      // No re-check after an AWB request: the booking goes on with the chosen courier.
-      assertEquals(retry.kind, "packed");
-    } else {
-      assertEquals(retry.kind, "courier_error");
-      assertEquals(db.order.status, "processing");
-    }
+    assertEquals(retry.kind, "courier_error");
+    assertEquals([db.order.status, db.order.op_key], ["processing", "op-1"]);
     assert(!db.fns().includes("online_order_return_to_processed"), "never failed back");
-    assertEquals(sr.count("courierOptions"), 1, "re-check only before the first AWB request");
-    assertEquals(sr.calls.filter((c) => c.method === "assignAwb").map((c) => c.args[1]), [42, 42]);
+    // The price is re-checked on every attempt, also after an AWB request.
+    assertEquals(sr.count("courierOptions"), 2);
+    if (retryFails === "drift") {
+      assertEquals(retry.kind === "courier_error" && retry.step, "rate_check");
+      assert(String(db.order.process_error).includes("₹200"), String(db.order.process_error));
+      assertEquals(sr.calls.filter((c) => c.method === "assignAwb").map((c) => c.args[1]), [42]);
+    } else {
+      assertEquals(sr.calls.filter((c) => c.method === "assignAwb").map((c) => c.args[1]), [42, 42]);
+    }
   });
 }
+
+Deno.test("runRetry after a refused AWB request: price unchanged → books the chosen courier", async () => {
+  const { db, sr, deps } = choosing();
+  sr.failOnce.add("assignAwb");
+  sr.failStatus = 400;
+  assertEquals((await runChooseShipper(deps, ORDER_ID, "admin-1", "op-1", CHOICE)).kind, "courier_error");
+  const retry = await runRetry(deps, ORDER_ID, "admin-1", () => new Date(Date.now() + 1000));
+  assertEquals(retry.kind, "packed");
+  assertEquals(db.order.status, "packed");
+  assertEquals(sr.count("courierOptions"), 2);
+  assertEquals(sr.calls.filter((c) => c.method === "assignAwb").map((c) => c.args[1]), [42, 42]);
+});
 
 Deno.test("runChooseShipper: update failure before AWB returns to processed", async () => {
   const { db, sr, deps } = choosing();
