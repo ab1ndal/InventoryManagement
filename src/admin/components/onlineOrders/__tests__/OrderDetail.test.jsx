@@ -140,6 +140,9 @@ const shipQuote = {
   flags: [],
 };
 
+// The dialog's two opening calls; shipQuote also carries every package_guess field.
+const shipLookup = (p) => p.action === "package_guess" || p.action === "courier_options";
+
 // Opens Choose shipper on the rendered order and waits for its courier list.
 const openChooseShipper = async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Choose shipper" }));
@@ -340,7 +343,7 @@ describe("Choose shipper", () => {
   test("choosing a courier closes the dialog, reloads the order and tells the list", async () => {
     mockDetail = processed();
     mockNextDetail = detail({ order: { status: "packed", courier: null, awb: "AWB1" } });
-    mockActionImpl = (p) => (p.action === "courier_options" ? shipQuote : { ok: true });
+    mockActionImpl = (p) => (shipLookup(p) ? shipQuote : { ok: true });
     let changed = 0;
     render(<OrderDetail orderId="o1" onChanged={() => changed++} />);
     await screen.findByText("Kurta");
@@ -367,7 +370,7 @@ describe("Choose shipper", () => {
       items: mockDetail.items,
     });
     mockActionImpl = (p) => {
-      if (p.action === "courier_options") return shipQuote;
+      if (shipLookup(p)) return shipQuote;
       if (p.action === "choose_shipper")
         throw Object.assign(new Error("AWB assignment failed"), { code: "courier_error", status: 502 });
       return { ok: true };
@@ -390,7 +393,7 @@ describe("Choose shipper", () => {
     mockDetail = processed();
     mockNextDetail = processed({ process_error: "rate_check: courier 7 price changed from ₹80 to ₹120; choose again" });
     mockActionImpl = (p) => {
-      if (p.action === "courier_options") return shipQuote;
+      if (shipLookup(p)) return shipQuote;
       if (p.action === "choose_shipper")
         throw Object.assign(new Error("rate_check: courier price changed; choose the shipper again"), {
           code: "courier_error",
@@ -420,13 +423,13 @@ describe("Choose shipper", () => {
 
   test("Back closes the dialog without choosing", async () => {
     mockDetail = processed();
-    mockActionImpl = (p) => (p.action === "courier_options" ? shipQuote : { ok: true });
+    mockActionImpl = (p) => (shipLookup(p) ? shipQuote : { ok: true });
     render(<OrderDetail orderId="o1" />);
     await screen.findByText("Kurta");
     const dialog = await openChooseShipper();
     fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(mockActions.map((a) => a.action)).toEqual(["courier_options"]);
+    expect(mockActions.map((a) => a.action)).toEqual(["package_guess", "courier_options"]);
   });
 });
 
@@ -1247,7 +1250,7 @@ describe("page structure", () => {
   test("a courier error from an action opens Shipment", async () => {
     mockDetail = detail({ order: { status: "processed", courier: null, bill_id: 9 }, items: [item({ id: "i1", available_qty: 1, product_name: "Kurta", paid_value: 1 })] });
     mockActionImpl = (p) => {
-      if (p.action === "courier_options") return shipQuote;
+      if (shipLookup(p)) return shipQuote;
       throw Object.assign(new Error("Courier said no"), { code: "courier_error" });
     };
     render(<OrderDetail orderId="o1" />);

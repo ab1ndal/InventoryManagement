@@ -11,6 +11,7 @@ import {
   runChooseShipper,
   runConfirmStock,
   runCourierOptions,
+  runPackageGuess,
   runProcess,
   runRebook,
   runRetry,
@@ -823,6 +824,36 @@ Deno.test("runCourierOptions: courier list failure → optionsError, empty list,
   assertEquals([r.options, r.recommendedId], [[], null]);
   assert(r.optionsError?.includes("injected failure"), r.optionsError ?? "");
   assertEquals([r.porter, r.walletBalance], [true, 1000]);
+});
+
+Deno.test("runPackageGuess: the category guess, Porter, shipping paid; no Shiprocket call", async () => {
+  const db = new FakeDb({ ...PROCESSED, shipping: "120.00" });
+  const sr = new FakeShiprocket();
+  const r = await runPackageGuess({ db, shiprocket: sr, shopEmail: SHOP }, ORDER_ID);
+  assertEquals(r, {
+    package: defaultPackage(createLines(fakeItems())),
+    chargeableKg: 3.78,
+    porter: true,
+    shippingPaid: 120,
+  });
+  assertEquals(sr.calls.length, 0);
+  assertEquals(db.calls.length, 0);
+});
+
+Deno.test("runPackageGuess: a saved package wins over the guess, as in runCourierOptions", async () => {
+  const saved = { package_weight_kg: "1.5", package_length_cm: 30, package_breadth_cm: 20, package_height_cm: 5 };
+  const db = new FakeDb({ ...PROCESSED, ...saved, address: { ...fakeOrder().address, pincode: "400001" } });
+  const sr = new FakeShiprocket();
+  const deps = { db, shiprocket: sr, shopEmail: SHOP };
+  const pkg = { weightKg: 1.5, lengthCm: 30, breadthCm: 20, heightCm: 5 };
+  const guess = await runPackageGuess(deps, ORDER_ID);
+  assertEquals([guess.package, guess.chargeableKg, guess.porter], [pkg, 1.5, false]);
+  assertEquals(sr.calls.length, 0);
+  const options = await runCourierOptions(deps, ORDER_ID, null);
+  assertEquals(
+    [options.package, options.chargeableKg, options.porter, options.shippingPaid],
+    [guess.package, guess.chargeableKg, guess.porter, guess.shippingPaid],
+  );
 });
 
 // ---------- choose shipper ----------

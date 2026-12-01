@@ -958,16 +958,20 @@ export async function runConfirmStock(
   };
 }
 
-export type CourierOptionsResult = {
+/** What Choose shipper shows before any Shiprocket call: the parcel, Porter, shipping paid. */
+export type PackageGuess = {
   package: PackageInput;
   chargeableKg: number;
+  porter: boolean;
+  shippingPaid: number;
+};
+
+export type CourierOptionsResult = PackageGuess & {
   options: CourierOption[];
   recommendedId: number | null;
   /** The courier list failed; Porter / own delivery stay usable (RF4). */
   optionsError: string | null;
-  porter: boolean;
   walletBalance: number | null;
-  shippingPaid: number;
   flags: RiskFlag[];
 };
 
@@ -998,6 +1002,37 @@ async function addressMismatch(
 }
 
 /**
+ * The order, its shipped lines and the package Choose shipper starts from: the one the dialog
+ * sends, else the saved one, else the category guess. Database reads only.
+ */
+async function shipperBasics(
+  db: OrdersDb,
+  orderId: string,
+  pkg: PackageInput | null,
+): Promise<{ o: OrderRow; lines: SrLine[]; guess: PackageGuess }> {
+  const o = await mustGetOrder(db, orderId);
+  const items = await db.getItems(orderId);
+  const plan = o.process_plan as ProcessPlan | null;
+  const lines = plan ? shippableLines(items, plan) : createLines(items);
+  const pack = pkg ?? storedPackage(o) ?? defaultPackage(lines);
+  return {
+    o,
+    lines,
+    guess: {
+      package: pack,
+      chargeableKg: chargeableKg(pack),
+      porter: porterEligible(deliveryPincode(o)),
+      shippingPaid: Number(o.shipping),
+    },
+  };
+}
+
+/** The Choose shipper prefill without Shiprocket: fills the dialog while prices load. */
+export async function runPackageGuess(deps: ShipDeps, orderId: string): Promise<PackageGuess> {
+  return (await shipperBasics(deps.db, orderId, null)).guess;
+}
+
+/**
  * The Choose shipper list: every usable courier for the package (the saved one, else the
  * category guess, unless the dialog sends one), the recommended row, Porter eligibility,
  * wallet balance and order risk flags. Nothing is written.
@@ -1008,16 +1043,11 @@ export async function runCourierOptions(
   pkg: PackageInput | null,
 ): Promise<CourierOptionsResult> {
   const { db, shiprocket: sr } = deps;
-  const o = await mustGetOrder(db, orderId);
-  const items = await db.getItems(orderId);
-  const plan = o.process_plan as ProcessPlan | null;
-  const lines = plan ? shippableLines(items, plan) : createLines(items);
-  const pack = pkg ?? storedPackage(o) ?? defaultPackage(lines);
-  const pincode = deliveryPincode(o);
+  const { o, lines, guess } = await shipperBasics(db, orderId, pkg);
 
   const listing = sr.courierOptions({
-    deliveryPincode: pincode,
-    pkg: pack,
+    deliveryPincode: deliveryPincode(o),
+    pkg: guess.package,
     declaredValue: declaredValue(lines),
   })
     .then((options) => ({ options, error: null }))
@@ -1043,14 +1073,11 @@ export async function runCourierOptions(
   if (!phoneLooksValid(o.contact_phone)) flags.push("bad_phone");
   if (earlierRto) flags.push("earlier_rto");
   return {
-    package: pack,
-    chargeableKg: chargeableKg(pack),
+    ...guess,
     options: list.options,
     recommendedId: recommendOption(list.options),
     optionsError: list.error,
-    porter: porterEligible(pincode),
     walletBalance,
-    shippingPaid: Number(o.shipping),
     flags,
   };
 }
