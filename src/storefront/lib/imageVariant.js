@@ -7,7 +7,7 @@ const VARIANT_WIDTHS = [150, 600, 1200];
 // The product page's main photo. The server's preload and the app must ask for this same file, or a phone
 // downloads the photo twice.
 export const PRODUCT_PHOTO_WIDTH = 1200;
-const MOCKUP_FILE = /^https:\/\/[^/]+\.supabase\.co\/storage\/v1\/object\/public\/mockups\/(.+)$/;
+export const MOCKUP_FILE = /^https:\/\/[^/]+\.supabase\.co\/storage\/v1\/object\/public\/mockups\/(.+)$/;
 const WEBP = /\.webp$/i;
 
 // Storage sends `x-robots-tag: none` on every file, which keeps photos out of Google Images, so they are
