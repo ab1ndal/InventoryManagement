@@ -14,6 +14,7 @@ const item = (o: Partial<AlertItem> = {}): AlertItem => ({
   color: "Cream",
   size: "XL|42",
   qty: 1,
+  unavailableQty: 0,
   ...o,
 });
 
@@ -47,8 +48,31 @@ Deno.test("pickPhoto: only mockups webp gets _600", () => {
   assertEquals(pickPhoto(item({ productId: "BC1", color: "Black" }), [img("BC1", "Black", 0, "BC1/black_0_x.webp")]).url, BASE + "BC1/black_0_x_600.webp");
   const jpg = img("BC1", "Black", 0, "BC1/a.jpg");
   assertEquals(pickPhoto(item({ productId: "BC1", color: "Black" }), [jpg]).url, jpg.imageurl);
-  const other = { ...jpg, imageurl: "https://drive.google.com/a.webp" };
-  assertEquals(pickPhoto(item({ productId: "BC1", color: "Black" }), [other]).url, other.imageurl);
+});
+
+Deno.test("pickPhoto: photo outside the public mockups bucket → label-only tile, no other-colour note", () => {
+  const bad = [
+    "https://drive.google.com/a.webp",
+    "http://x.supabase.co/storage/v1/object/public/mockups/a.webp",
+    "https://x.supabase.co/storage/v1/object/public/other/a.webp",
+    "https://evil.com#.supabase.co/storage/v1/object/public/mockups/a.webp",
+    "https://evil.com@x.supabase.co/storage/v1/object/public/mockups/a.webp",
+    "https://x.supabase.co:8443/storage/v1/object/public/mockups/a.webp",
+    "https://x.supabase.co/storage/v1/object/public/mockups/../other/a.webp",
+    "not a url",
+  ];
+  for (const imageurl of bad) {
+    const i = { productid: "BC1", productcolor: "Black", displayorder: 0, imageurl };
+    assertEquals(pickPhoto(item({ productId: "BC1", color: "Black" }), [i]), { url: null, otherColour: null }, imageurl);
+  }
+});
+
+Deno.test("pickPhoto: a valid photo of another colour beats an unusable exact-colour one", () => {
+  const r = pickPhoto(item(), [
+    { productid: "BC26191", productcolor: "Cream", displayorder: 0, imageurl: "https://drive.google.com/c.webp" },
+    img("BC26191", "Off White", 1, "BC26191/ow.webp"),
+  ]);
+  assertEquals(r, { url: BASE + "BC26191/ow_600.webp", otherColour: "Off White" });
 });
 
 Deno.test("formatSize", () => {
@@ -60,26 +84,49 @@ Deno.test("formatSize", () => {
 Deno.test("tileLabels: line1 and line2", () => {
   const l = tileLabels(1, item(), "Off White");
   assertEquals(l.line1, "1) BC26191  Cream  XL (42)  x1");
-  assert(l.line2.startsWith("Malai Silk 3 Piece Jodhpuri Suit"));
-  assert(!l.line2.includes("Geometric"));
-  assert(l.line2.includes("photo is Off White, same design"));
-  assertEquals(tileLabels(1, item(), null).line2.includes("photo is"), false);
+  // The other-colour note comes first so it survives any cut at the tile edge.
+  assertEquals(l.line2, "Photo is Off White · Malai Silk 3 Piece Jodhpuri Suit");
+  assertEquals(tileLabels(1, item(), null).line2, "Malai Silk 3 Piece Jodhpuri Suit");
+});
+
+Deno.test("tileLabels: out-of-stock units marked first in line2", () => {
+  assertEquals(
+    tileLabels(1, item({ unavailableQty: 1 }), "Off White").line2,
+    "OUT OF STOCK · Photo is Off White · Malai Silk 3 Piece Jodhpuri…",
+  );
+  assertEquals(
+    tileLabels(1, item({ qty: 3, unavailableQty: 2 }), null).line2,
+    "2 of 3 OUT OF STOCK · Malai Silk 3 Piece Jodhpuri Suit",
+  );
+  assert(tileLabels(1, item({ unavailableQty: 1 }), null).line1.endsWith("x1"));
+});
+
+Deno.test("tileLabels: a long line2 keeps its notes and cuts the name", () => {
+  const l = tileLabels(1, item({ unavailableQty: 1, productName: "Very Long Product Name ".repeat(4) }), "Bright Turquoise Blue");
+  assert(l.line2.startsWith("OUT OF STOCK · Photo is Bright Turquoise Blue · Very"));
+  assert([...l.line2].length <= 64);
+  assert(l.line2.endsWith("…"));
 });
 
 Deno.test("tileLabels: caps lengths, no double spaces for empty fields", () => {
-  const l = tileLabels(12, item({ color: "Very Long Colour Name Here", size: "XXL|46", qty: 10 }), "Off White");
+  const l = tileLabels(12, item({ color: "Very Long Colour Name Here Again", size: "XXL|46", qty: 10 }), "Off White");
   assert(l.line1.includes("x10"));
   assert(l.line1.includes("BC26191"));
   assert(l.line1.includes("XXL (46)"));
   assert(l.line1.includes("…"));
-  const m = tileLabels(12, item({ color: "Mustard Yellow", size: "XXL|46" }), null).line1;
-  assert(m.endsWith("x1"));
-  assert([...m].length <= 34);
-  assert(m.includes("XXL (46)"));
-  assert([...l.line2].length <= 120);
+  assert([...l.line1].length <= 44);
+  assertEquals(tileLabels(12, item({ color: "Mustard Yellow", size: "XXL|46" }), null).line1, "12) BC26191  Mustard Yellow  XXL (46)  x1");
+  assert([...l.line2].length <= 64);
   assertEquals(tileLabels(2, item({ color: null, size: null }), null).line1, "2) BC26191  x1");
   const long = tileLabels(1, item({ productName: "Averyveryverylongwordwithoutanyspaces ".repeat(3) }), null);
   assert([...long.line2].length <= 45);
+});
+
+Deno.test("tileLabels: when size must go, keep the letter size and drop only the bust", () => {
+  const l = tileLabels(12, item({ productId: "BC26191-A-VERY-LONG-CODE-X", color: "Mustard Yellow", size: "XXL|46", qty: 10 }), null).line1;
+  assertEquals(l, "12) BC26191-A-VERY-LONG-CODE-X  XXL  x10");
+  const n = tileLabels(12, item({ productId: "BC26191-A-VERY-VERY-LONG-CODE-XYZ", color: "Red", size: "Free Size Fits All|44", qty: 10 }), null).line1;
+  assertEquals(n, "12) BC26191-A-VERY-VERY-LONG-CODE-XYZ  x10");
 });
 
 Deno.test("templateParams: normal", () => {
@@ -94,10 +141,20 @@ Deno.test("templateParams: normal", () => {
   );
 });
 
-Deno.test("templateParams: zero gateway", () => {
-  const p = templateParams({ orderRef: "WEB-000013", gatewayAmount: 0, remitText: "no remittance (paid by store credit)", items: [item()] });
+Deno.test("templateParams: zero gateway says no remittance whatever the remit text", () => {
+  const p = templateParams({ orderRef: "WEB-000013", gatewayAmount: 0, remitText: "1 working day", items: [item()] });
   assertEquals(p[1], "0");
   assertEquals(p[2], "no remittance (paid by store credit)");
+});
+
+Deno.test("templateParams: out-of-stock units marked in the item line", () => {
+  const p = templateParams({
+    orderRef: "W",
+    gatewayAmount: 1,
+    remitText: "r",
+    items: [item({ unavailableQty: 1 }), item({ productId: "BC2", qty: 3, unavailableQty: 2 }), item({ productId: "BC3" })],
+  });
+  assertEquals(p[4], "BC26191 Cream XL (42) x1 (out of stock); BC2 Cream XL (42) x3 (2 out of stock); BC3 Cream XL (42) x1");
 });
 
 Deno.test("templateParams: 13 items, +N more", () => {

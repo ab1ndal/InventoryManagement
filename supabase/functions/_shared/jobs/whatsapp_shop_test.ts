@@ -136,6 +136,7 @@ const alertItems = items.map((i) => ({
   color: i.color,
   size: i.size,
   qty: i.qty,
+  unavailableQty: 0,
 }));
 
 Deno.test("whatsapp_shop: photo tiles → upload → template with media id and params", async () => {
@@ -226,9 +227,10 @@ Deno.test("whatsapp_shop: not configured → no fetch, no throw", async () => {
   }
 });
 
-Deno.test("whatsapp_shop: photo service 500, network error or timeout → throws (retry), nothing sent to Meta", async () => {
+Deno.test("whatsapp_shop: photo service 5xx/429, network error or timeout → throws (retry), nothing sent to Meta", async () => {
   const routes: Route[] = [
     (u) => u === PHOTO_URL ? jsonResponse(500, { error: "boom" }) : okRoute(u),
+    (u) => u === PHOTO_URL ? jsonResponse(429, { error: "slow down" }) : okRoute(u),
     (u) => u === PHOTO_URL ? Promise.reject(new TypeError("network down")) : okRoute(u),
     (u) => u === PHOTO_URL ? Promise.reject(new DOMException("signal timed out", "TimeoutError")) : okRoute(u),
   ];
@@ -291,6 +293,57 @@ Deno.test("whatsapp_shop: pickup and zero-gateway orders send normally", async (
       send.template.components[1].parameters[1].text,
       over.gateway_amount === 0 ? "0" : "1,080",
     );
+    assertEquals(
+      send.template.components[1].parameters[2].text,
+      over.gateway_amount === 0 ? "no remittance (paid by store credit)" : "1 working day",
+    );
+  }
+});
+
+Deno.test("whatsapp_shop: cancelled order (no item had stock) → skipped, nothing fetched or sent", async () => {
+  const { deps, calls, job } = setup({ status: "cancelled" });
+  assertEquals(await sendShopWhatsApp(deps, job), "skipped");
+  assertEquals(calls.length, 0);
+});
+
+Deno.test("whatsapp_shop: items the confirm step could not stock are marked, not dropped", async () => {
+  const { store, deps, calls, job } = setup();
+  store.items.set("o-1", [
+    { ...items[0], status: "refunded", refunded_qty: 1 },
+    { ...items[1], status: "ordered", refunded_qty: 1 },
+  ]);
+  assertEquals(await sendShopWhatsApp(deps, job), "sent");
+  const tiles = (calls[0].body as { tiles: { line2: string }[] }).tiles;
+  assertEquals(tiles.length, 2);
+  assert(tiles[0].line2.startsWith("OUT OF STOCK · "), tiles[0].line2);
+  assert(tiles[1].line2.startsWith("1 of 2 OUT OF STOCK · "), tiles[1].line2);
+  const send = calls[2].body as { template: { components: { parameters: { text: string }[] }[] } };
+  assertEquals(
+    send.template.components[1].parameters[4].text,
+    "BC25001 Red M x1 (out of stock); BC25002 Blue L x2 (1 out of stock)",
+  );
+});
+
+Deno.test("whatsapp_shop: item status unavailable counts the whole line out of stock", async () => {
+  const { store, deps, calls, job } = setup();
+  store.items.set("o-1", [{ ...items[0], status: "unavailable" }]);
+  assertEquals(await sendShopWhatsApp(deps, job), "sent");
+  const tiles = (calls[0].body as { tiles: { line2: string }[] }).tiles;
+  assert(tiles[0].line2.startsWith("OUT OF STOCK · "), tiles[0].line2);
+});
+
+Deno.test("whatsapp_shop: photo service 4xx (e.g. secret mismatch) → whatsapp_shop_failed, failed_permanent, nothing sent to Meta", async () => {
+  for (const status of [400, 401, 403, 404, 405]) {
+    const { store, deps, calls, job } = setup(
+      {},
+      (u) => u === PHOTO_URL ? jsonResponse(status, { error: "nope" }) : okRoute(u),
+    );
+    assertEquals(await sendShopWhatsApp(deps, job), "failed_permanent");
+    assertEquals(calls.length, 1);
+    const logged = store.callsTo("online_order_log_event");
+    assertEquals(logged.length, 1);
+    assertEquals(logged[0].p_kind, "whatsapp_shop_failed");
+    assertEquals(logged[0].p_data, { code: status, message: `order-photo ${status}` });
   }
 });
 

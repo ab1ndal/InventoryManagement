@@ -6,9 +6,12 @@
 // leave this function: never the customer's name, phone, email or address.
 //
 // Not configured (no WhatsApp client, recipient or photo secret) finishes the job
-// without sending, like the mailer. Photo-service failures and transient Meta errors
-// throw so run-jobs retries; a permanent Meta error (bad template, number, token) is
-// logged on the order and the job finishes, since retrying cannot help.
+// without sending, like the mailer. An order the confirm step cancelled (no item had
+// stock) is skipped: there is nothing for staff to find. Photo-service 5xx/429,
+// network errors and transient Meta errors throw so run-jobs retries; a permanent
+// error (photo-service 4xx such as a secret mismatch, or Meta's bad template, number,
+// token) is logged on the order and the job finishes, since retrying cannot help and
+// run-jobs would otherwise overwrite orders.problem after its last attempt.
 // At-least-once: a retry after a send whose finish was lost repeats the alert.
 import type { JobContext, OrderJob, WhatsAppEnv } from "./types.ts";
 import { createStore, errorMessage, logEvent, type Store } from "../context.ts";
@@ -25,9 +28,26 @@ export type ShopAlertDeps = {
   fetch: typeof fetch;
 };
 
-export type ShopAlertResult = "sent" | "not_configured" | "failed_permanent";
+export type ShopAlertResult = "sent" | "not_configured" | "skipped" | "failed_permanent";
 
 type Tile = { imageUrl: string | null; line1: string; line2: string };
+
+// 408 and 429 are "try again later"; every other 4xx from the photo service is a request it will
+// never accept (wrong secret, URL or body), so retrying cannot help.
+const RETRYABLE_4XX = new Set([408, 429]);
+const isPermanentPhotoStatus = (status: number) => status >= 400 && status < 500 && !RETRYABLE_4XX.has(status);
+
+class PhotoServiceRejected extends Error {
+  constructor(readonly status: number, readonly detail: string) {
+    super(`order-photo ${status}`);
+  }
+}
+
+// Same rule as the email_shop item note (status "unavailable"), plus units the confirm step refunded
+// because another order took the stock first (they leave the item "refunded" or "ordered").
+function unavailableQty(i: { qty: number; status: string; refunded_qty: number }): number {
+  return i.status === "unavailable" ? i.qty : Math.min(i.refunded_qty, i.qty);
+}
 
 async function composePhoto(
   deps: ShopAlertDeps,
@@ -43,6 +63,10 @@ async function composePhoto(
     body: JSON.stringify({ tiles }),
     signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS),
   });
+  if (isPermanentPhotoStatus(res.status)) {
+    const detail = await res.text().catch(() => "");
+    throw new PhotoServiceRejected(res.status, detail.slice(0, 200));
+  }
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     throw new Error(
@@ -72,12 +96,17 @@ export async function sendShopWhatsApp(
   }
   const o = await store.orderById(job.order_id);
   if (!o) throw new Error(`order ${job.order_id} not found`);
+  if (o.status === "cancelled") {
+    logEvent("info", "whatsapp_shop_skipped_cancelled", { orderRef: o.order_ref });
+    return "skipped";
+  }
   const items: AlertItem[] = (await store.orderItems(o.id)).map((i) => ({
     productId: i.productid,
     productName: i.product_name,
     color: i.color,
     size: i.size,
     qty: i.qty,
+    unavailableQty: unavailableQty(i),
   }));
   const images = await store.productImages([
     ...new Set(items.map((i) => i.productId)),
@@ -89,9 +118,8 @@ export async function sendShopWhatsApp(
       ...tileLabels(idx + 1, item, photo.otherColour),
     };
   });
-  const jpeg = await composePhoto(deps, o.order_ref, tiles);
-
   try {
+    const jpeg = await composePhoto(deps, o.order_ref, tiles);
     const mediaId = await whatsapp.uploadMedia(
       jpeg,
       "image/jpeg",
@@ -115,8 +143,10 @@ export async function sendShopWhatsApp(
     });
     return "sent";
   } catch (err) {
-    if (!(err instanceof WhatsAppError) || !err.permanent) throw err;
-    const data = { code: err.code, message: errorMessage(err) };
+    let data: { code: number | null; message: string };
+    if (err instanceof PhotoServiceRejected) data = { code: err.status, message: err.message };
+    else if (err instanceof WhatsAppError && err.permanent) data = { code: err.code, message: errorMessage(err) };
+    else throw err;
     await store.rpc("online_order_log_event", {
       p_order_ref: o.order_ref,
       p_kind: "whatsapp_shop_failed",
@@ -126,6 +156,7 @@ export async function sendShopWhatsApp(
       orderRef: o.order_ref,
       status: err.status,
       ...data,
+      ...(err instanceof PhotoServiceRejected && { detail: err.detail }),
     });
     return "failed_permanent";
   }

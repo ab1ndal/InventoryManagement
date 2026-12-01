@@ -1,20 +1,37 @@
 // Pure content for the shop-staff WhatsApp alert: which photo each item gets, the tile labels drawn on it,
 // and the template body params. No I/O here.
 
-export type AlertItem = { productId: string; productName: string; color: string | null; size: string | null; qty: number };
+/** unavailableQty: units the paid order could not take from stock (refunded or marked unavailable). */
+export type AlertItem = {
+  productId: string;
+  productName: string;
+  color: string | null;
+  size: string | null;
+  qty: number;
+  unavailableQty: number;
+};
 export type ProductImage = { productid: string; productcolor: string | null; displayorder: number | null; imageurl: string };
 
 export const MAX_TILES = 12;
-// The composer clips text wider than a 600 px tile (bold 46 px line1), so line1 stays this short.
-const LINE1_MAX = 34;
+// Backstops only: the composer shrinks a wide line to fit the tile, down to a floor size (bold 26 px
+// line1, regular 20 px line2). These caps are about what still fits at that floor; past them the text
+// would be clipped at the tile edge.
+const LINE1_MAX = 44;
 const SHORT_NAME_MAX = 45;
-const LINE2_MAX = 100; // the image endpoint rejects > 120
+const LINE2_MAX = 64; // the image endpoint rejects > 120
+const NOTE_SEP = " · ";
+const NO_REMITTANCE = "no remittance (paid by store credit)";
 const ITEMS_PARAM_MAX = 900;
 const ITEM_COLOUR_MAX = 20;
 
 // Same rule as src/storefront/lib/imageVariant.js: only .webp files in the public mockups bucket have _600.
 const MOCKUP_FILE = /^https:\/\/[^/]+\.supabase\.co\/storage\/v1\/object\/public\/mockups\/(.+)$/;
 const WEBP = /\.webp$/i;
+// Same rule as src/orderPhoto/handler.js mockupUrl: the endpoint 400s the whole request for any other
+// photo address, which would stop the alert, so such photos are never sent.
+const SUPABASE_HOST = /^[a-z0-9-]+\.supabase\.co$/;
+const MOCKUPS_PATH = "/storage/v1/object/public/mockups/";
+const DOT_SEGMENT = /(^|[/\\])(\.|%2e){2}([/\\]|$)/i;
 
 const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -36,9 +53,21 @@ function truncate(s: string, max: number, atWord: boolean): string {
   return cut.trimEnd() + "…";
 }
 
+function isMockupUrl(value: string): boolean {
+  if (DOT_SEGMENT.test(value)) return false;
+  let u: URL;
+  try {
+    u = new URL(value);
+  } catch {
+    return false;
+  }
+  return u.protocol === "https:" && !u.username && !u.password && !u.port && SUPABASE_HOST.test(u.hostname) &&
+    u.pathname.startsWith(MOCKUPS_PATH);
+}
+
 export function pickPhoto(item: AlertItem, images: ProductImage[]): { url: string | null; otherColour: string | null } {
   const own = images
-    .filter((i) => i.productid === item.productId)
+    .filter((i) => i.productid === item.productId && isMockupUrl(i.imageurl))
     .sort((a, b) => (a.displayorder ?? 1e9) - (b.displayorder ?? 1e9));
   if (own.length === 0) return { url: null, otherColour: null };
   const exact = own.find((i) => norm(i.productcolor) === norm(item.color));
@@ -73,12 +102,27 @@ export function tileLabels(n: number, item: AlertItem, otherColour: string | nul
     line1 = join(colour, size);
   }
   if (len(line1) > LINE1_MAX && size) {
+    // The letter size alone still finds the piece; the bust measurement is what goes.
+    size = item.size?.split("|")[0].trim() ?? "";
+    line1 = join(colour, size);
+  }
+  if (len(line1) > LINE1_MAX && size) {
     size = "";
     line1 = join(colour, size);
   }
-  let line2 = shortName(item.productName);
-  if (otherColour) line2 += ` - photo is ${otherColour}, same design`;
+  // Notes first: if the line is cut at the tile edge, the product name tail is what is lost.
+  const line2 = [unavailableNote(item, true), otherColour && `Photo is ${otherColour}`, shortName(item.productName)]
+    .filter(Boolean)
+    .join(NOTE_SEP);
   return { line1, line2: truncate(line2, LINE2_MAX, false) };
+}
+
+/** Same signal as the email_shop item note, also counting units the confirm step refunded for lack of stock. */
+function unavailableNote(item: AlertItem, loud: boolean): string {
+  const n = Math.min(item.unavailableQty, item.qty);
+  if (n <= 0) return "";
+  const text = loud ? "OUT OF STOCK" : "out of stock";
+  return n >= item.qty ? text : `${n}${loud ? ` of ${item.qty}` : ""} ${text}`;
 }
 
 /** Meta rejects newlines, tabs and 5+ consecutive spaces in body params. */
@@ -94,7 +138,13 @@ const formatAmount = (n: number) => (Number.isInteger(n) ? amountFormat : amount
 export function templateParams(p: { orderRef: string; gatewayAmount: number; remitText: string; items: AlertItem[] }): string[] {
   const listed = p.items
     .slice(0, MAX_TILES)
-    .map((i) => [i.productId, truncate(i.color?.trim() ?? "", ITEM_COLOUR_MAX, false), formatSize(i.size), `x${i.qty}`].filter(Boolean).join(" "))
+    .map((i) => {
+      const line = [i.productId, truncate(i.color?.trim() ?? "", ITEM_COLOUR_MAX, false), formatSize(i.size), `x${i.qty}`]
+        .filter(Boolean)
+        .join(" ");
+      const note = unavailableNote(i, false);
+      return note ? `${line} (${note})` : line;
+    })
     .join("; ");
   const more = p.items.length - MAX_TILES;
   const suffix = more > 0 ? `; +${more} more items, see Admin` : "";
@@ -102,7 +152,8 @@ export function templateParams(p: { orderRef: string; gatewayAmount: number; rem
   return [
     cleanParam(p.orderRef),
     formatAmount(p.gatewayAmount),
-    cleanParam(p.remitText),
+    // Nothing reaches the bank when store credit or a voucher paid it all, whatever WHATSAPP_REMIT_TEXT says.
+    p.gatewayAmount === 0 ? NO_REMITTANCE : cleanParam(p.remitText),
     String(p.items.length),
     cleanParam(line),
   ];

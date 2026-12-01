@@ -94,15 +94,21 @@ with no human in the loop.
 
 From `productimages` for the item's `productid`: the row whose `productcolor` equals the ordered colour
 (case-insensitive, trimmed), lowest `displayorder`; else the lowest-`displayorder` row of any colour, and
-the subtitle says "photo is <that colour>, same design". No rows at all → a plain tile with only the label.
+the subtitle says "Photo is <that colour>". No rows at all → a plain tile with only the label.
 Use the `_600.webp` variant when the URL is a `mockups` WebP (same naming rule as `imageVariant.js`).
+Rows whose URL the endpoint would refuse (not https on `*.supabase.co` under the public `mockups` path) are
+ignored, so one stray URL cannot 400 the whole request and stop the alert.
 
 ### Labels
 
 - Line 1 (bold): `n) <productid>  <colour>  <size>  x<qty>`. Size is shown like the hand-made one: stored
-  `XL|42` → `XL (42)`; a size without `|` is shown as is.
-- Line 2 (regular, grey): short product name (title up to " with ", trimmed to ~45 chars), plus the
-  other-colour note when it applies.
+  `XL|42` → `XL (42)`; a size without `|` is shown as is. Over 44 characters (backstop): the colour is cut
+  first, then the bust part of the size, keeping `XXL`.
+- Line 2 (regular, grey): notes first, then the short product name (title up to " with ", ~45 chars),
+  joined with " · ", at most 64 characters: `OUT OF STOCK` (or `1 of 2 OUT OF STOCK`) for units the paid
+  order could not take from stock, then `Photo is <colour>` when the photo is another colour.
+- The composer measures each rendered line and shrinks it to fit the 584 px label width (line 1 from 46 px
+  down to 26 px, line 2 from 30 px down to 20 px); only text still too wide at the floor is clipped.
 
 ### `api/order-photo` (Vercel)
 
@@ -128,7 +134,9 @@ Name `shop_new_web_order`, header IMAGE, body:
 - {{1}} order ref; {{2}} gateway amount formatted `5,195`; {{3}} remittance text; {{4}} item count;
   {{5}} one line, e.g. `BC26191 Cream XL (42) x1; BC25379 Black L (40) x1` (cut with "…" if over ~900 chars).
 - Zero-gateway order (fully covered by credit/voucher): a second template is not worth it; {{2}} shows `0`
-  and {{3}} `no remittance (paid by store credit)`. Builder may refine wording within the approved template.
+  and {{3}} `no remittance (paid by store credit)` (set in `templateParams`, whatever `WHATSAPP_REMIT_TEXT` says).
+- An item the confirm step could not take from stock stays in {{5}}, marked `(out of stock)` or
+  `(N out of stock)`. An order the confirm step cancelled (no item had stock) sends no alert.
 - Remittance text comes from secret `WHATSAPP_REMIT_TEXT`, default `1 working day` (Cashfree dashboard for WEB-000013, paid 30 Nov 21:02 IST,
   showed settlement ETA 01 Dec 20:00, i.e. T+1).
 
@@ -153,9 +161,10 @@ mailer), so the code can ship before Meta setup is done.
 - Transient: photo service down, Meta 5xx or 429, network error or timeout → throw → `run-jobs` retries with
   backoff. Timeouts stay well under the 2-minute job lease (photo call ≤ 30 s, each Meta call ≤ 15 s) so a
   slow call cannot let the job be claimed twice.
-- Permanent: Meta 4xx such as template not approved, bad token or invalid recipient → do not retry. Write an
-  order event (`online_order_log_event`, kind `whatsapp_shop_failed`, with Meta's code and message), log an
-  error, and finish the job. (Builder's call: `online_job_finish` overwrites `orders.problem` after
+- Permanent: Meta 4xx such as template not approved, bad token or invalid recipient, or a photo-service 4xx
+  other than 408/429 (e.g. `ORDER_PHOTO_SECRET` mismatch) → do not retry. Write an order event
+  (`online_order_log_event`, kind `whatsapp_shop_failed`, with Meta's code and message, or
+  `{ code: <status>, message: "order-photo <status>" }`), log an error, and finish the job. (Builder's call: `online_job_finish` overwrites `orders.problem` after
   10 failed attempts, see `schema/migration_online_orders.sql` ~2005. A long misconfiguration would
   otherwise stamp every paid order and hide real problems such as a Shiprocket failure.)
 - A retry after a send whose job finish was lost can send twice; accepted.
