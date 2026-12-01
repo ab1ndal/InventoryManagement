@@ -91,6 +91,11 @@ Req: `{ action: "set_availability", orderId, itemId, availableQty }`
      // unavailable) or cancelled (nothing available; refundId). Works for orders paid before this change too.
      // Shiprocket order made at payment is cancelled best effort when cancelled; a failure comes back as
      // `problem` (and stays on orders.problem). No opKey: a repeat returns the stored result. Other status → 409 bad_state.
+   | `{ action: "package_guess", orderId }`
+     // processed, no courier chosen, else 409 bad_state; unknown order 404. Database only: no Shiprocket or other
+     // outside call, so Choose shipper fills its size, Porter and own delivery at once while courier_options loads
+     // (the dialog sends both in parallel). 200 `{ ok, package, chargeableKg, porter, shippingPaid }`: the saved
+     // package, else the category guess — the same package, Porter and shippingPaid courier_options returns without one.
    | `{ action: "courier_options", orderId, package?: { weightKg, lengthCm, breadthCm, heightCm } }`
      // processed, no courier chosen, else 409 bad_state. Nothing is written. Package: weight 0.1–30 kg with one
      // decimal, sides whole cm 1–150 (else 400 with the reason); omitted → the saved package, else a category guess.

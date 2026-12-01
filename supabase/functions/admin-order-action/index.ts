@@ -5,6 +5,7 @@
  *   set_availability {orderId, itemId, availableQty}
  *   process          {orderId, opKey}            Retry / legacy: resumes a Process already claimed → packed (ship orders only)
  *   confirm_stock    {orderId}                   shelf checked: paid ship order → processed | cancelled (nothing left); {refundId?, problem?}
+ *   package_guess    {orderId}                   processed, no courier: {package, chargeableKg, porter, shippingPaid}, database only (no Shiprocket call), so Choose shipper fills at once
  *   courier_options  {orderId, package?}         processed, no courier: the Shiprocket courier list, Porter eligibility, wallet, flags (nothing written)
  *   choose_shipper   {orderId, opKey, package, courierId, rate}  processed → save the choice and book → packed; 409 price_changed {options}
  *   choose_manual    {orderId, courier, fare?, carrier?, trackingNumber?}  processed → packed by Porter / self; {problem?}
@@ -67,6 +68,7 @@ import {
   runCourierOptions,
   runManualAdvance,
   runManualProcess,
+  runPackageGuess,
   runProcess,
   runRebook,
   runRetry,
@@ -276,15 +278,22 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         });
       }
 
+      // Same guard for both: package_guess is the database-only part Choose shipper shows while prices load.
+      case "package_guess":
       case "courier_options": {
         const orderId = uuidField(body, "orderId");
-        const pkg = body.package === undefined || body.package === null ? null : packageField(body.package);
+        const pkg = action === "package_guess" || body.package === undefined || body.package === null
+          ? null
+          : packageField(body.package);
         const order = await deps.db.getOrder(orderId);
         if (!order) throw new NotFound("order not found");
         if (!awaitingShipper(order)) {
           return fail(409, "bad_state", `order is ${order.status}; courier options need a processed order with no courier chosen`);
         }
-        return json(200, { ok: true, ...(await runCourierOptions(ship, orderId, pkg)) }, cors);
+        const result = action === "package_guess"
+          ? await runPackageGuess(ship, orderId)
+          : await runCourierOptions(ship, orderId, pkg);
+        return json(200, { ok: true, ...result }, cors);
       }
 
       case "choose_shipper": {

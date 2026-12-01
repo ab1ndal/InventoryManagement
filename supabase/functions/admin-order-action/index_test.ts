@@ -1220,6 +1220,43 @@ Deno.test("courier_options: bad package → 400 with the range message; unknown 
   assertEquals([missing.status, missing.body.code], [404, "not_found"]);
 });
 
+Deno.test("package_guess at processed → 200 with the guess, Porter and shipping paid; no Shiprocket call", async () => {
+  const { db, sr, call } = setup({ ...PROCESSED_ORDER, shipping: "80.00" });
+  const r = await call({ action: "package_guess", orderId: ORDER_ID });
+  assertEquals([r.status, r.body.ok, r.body.porter, r.body.shippingPaid], [200, true, true, 80]);
+  assertEquals(r.body.package, { weightKg: 3, lengthCm: 45, breadthCm: 35, heightCm: 12 });
+  assertEquals(r.body.chargeableKg, 3.78);
+  assertEquals([r.body.options, r.body.flags, r.body.walletBalance], [undefined, undefined, undefined]);
+  assertEquals(sr.calls.length, 0);
+  assertEquals(db.calls, []);
+});
+
+Deno.test("package_guess: the saved package wins over the guess", async () => {
+  const { sr, call } = setup({
+    ...PROCESSED_ORDER,
+    package_weight_kg: 2.5,
+    package_length_cm: 40,
+    package_breadth_cm: 30,
+    package_height_cm: 10,
+  });
+  const r = await call({ action: "package_guess", orderId: ORDER_ID });
+  assertEquals([r.status, r.body.package], [200, PKG]);
+  assertEquals(sr.calls.length, 0);
+});
+
+Deno.test("package_guess: a paid, packed or manual order → 409 bad_state; unknown order → 404; bad id → 400", async () => {
+  for (const o of [{}, { status: "packed" }, { ...PROCESSED_ORDER, courier: "porter" as const }]) {
+    const { sr, call } = setup(o);
+    const r = await call({ action: "package_guess", orderId: ORDER_ID });
+    assertEquals([r.status, r.body.code], [409, "bad_state"], JSON.stringify(o));
+    assertEquals(sr.calls.length, 0);
+  }
+  const { call } = setup(PROCESSED_ORDER);
+  const missing = await call({ action: "package_guess", orderId: "00000000-0000-4000-8000-0000000000ff" });
+  assertEquals([missing.status, missing.body.code], [404, "not_found"]);
+  assertEquals((await call({ action: "package_guess", orderId: "x" })).status, 400);
+});
+
 Deno.test("choose_shipper happy path: choice saved, then booked → packed with a bill", async () => {
   const { db, sr, call } = setup(PROCESSED_ORDER);
   withOptions(sr);
