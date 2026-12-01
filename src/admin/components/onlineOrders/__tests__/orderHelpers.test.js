@@ -1,5 +1,8 @@
 import {
   STATUS_LABELS,
+  billedWeightKg,
+  formatPrice,
+  parsePackage,
   canSetTracking,
   deliveryLabel,
   hasOpenReturn,
@@ -173,11 +176,13 @@ test("timelineRows: unknown kinds and steps fall back to readable text", () => {
 
 describe("nextStepLabel", () => {
   test.each([
-    [{ status: "paid", fulfilment: "ship" }, "Check shelf and process"],
+    [{ status: "paid", fulfilment: "ship" }, "Confirm stock"],
     [{ status: "paid", fulfilment: "pickup" }, "Check shelf"],
     [{ status: "processing" }, "Being booked"],
     [{ status: "cancelling" }, "Cancelling"],
     [{ status: "processed", courier: "porter" }, "Mark packed"],
+    [{ status: "processed", courier: "self" }, "Mark packed"],
+    [{ status: "processed", courier: null }, "Choose shipper"],
     [{ status: "packed", courier: "porter" }, "Mark picked up"],
     [{ status: "packed", courier: "self" }, "Mark picked up"],
     [{ status: "packed", courier: "shiprocket" }, "Waiting for courier pickup"],
@@ -257,4 +262,55 @@ test("istInputToIso reads the text as IST", () => {
   expect(istInputToIso("2026-10-21T01:45")).toBe("2026-10-20T20:15:00.000Z");
   expect(istInputToIso("")).toBeNull();
   expect(istInputToIso("not a date")).toBeNull();
+});
+
+describe("Choose shipper package and money", () => {
+  test("STATUS_LABELS.processed stays Processed", () => {
+    expect(STATUS_LABELS.processed).toBe("Processed");
+  });
+
+  test.each([
+    [113, "₹113"],
+    [1234, "₹1,234"],
+    [150.5, "₹150.50"],
+    [0, "₹0"],
+  ])("formatPrice(%p) is %s", (n, text) => {
+    expect(formatPrice(n)).toBe(text);
+  });
+
+  test("billed weight is the larger of the weight and L×B×H/5000, to 2 decimals", () => {
+    expect(billedWeightKg({ weightKg: 0.5, lengthCm: 45, breadthCm: 35, heightCm: 12 })).toBe(3.78);
+    expect(billedWeightKg({ weightKg: 0.5, lengthCm: 10, breadthCm: 10, heightCm: 2 })).toBe(0.5);
+    expect(billedWeightKg({ weightKg: 1, lengthCm: 33, breadthCm: 33, heightCm: 5 })).toBe(1.09);
+  });
+
+  const typed = (over) => ({ weightKg: "0.5", lengthCm: "45", breadthCm: "35", heightCm: "12", ...over });
+
+  test("parsePackage turns typed text into numbers", () => {
+    expect(parsePackage(typed())).toEqual({
+      pkg: { weightKg: 0.5, lengthCm: 45, breadthCm: 35, heightCm: 12 },
+      error: null,
+    });
+    expect(parsePackage(typed({ weightKg: "30", lengthCm: "150", heightCm: "1" })).pkg).toEqual({
+      weightKg: 30,
+      lengthCm: 150,
+      breadthCm: 35,
+      heightCm: 1,
+    });
+    expect(parsePackage(typed({ weightKg: "0.1" })).pkg.weightKg).toBe(0.1);
+  });
+
+  test.each(["", "0", "0.05", "30.1", "0.55", "abc", "-1"])("weight %j is refused", (weightKg) => {
+    expect(parsePackage(typed({ weightKg }))).toEqual({
+      pkg: null,
+      error: "Weight must be 0.1 to 30 kg, with at most 1 decimal",
+    });
+  });
+
+  test.each(["", "0", "151", "2.5", "1e1", "x"])("side %j is refused", (lengthCm) => {
+    expect(parsePackage(typed({ lengthCm }))).toEqual({
+      pkg: null,
+      error: "Length, breadth and height must be whole cm from 1 to 150",
+    });
+  });
 });

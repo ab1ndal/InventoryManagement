@@ -105,8 +105,48 @@ beforeEach(() => {
   mockGetOrderError = null;
 });
 
-const processButton = () => screen.getByRole("button", { name: "Process" });
+const confirmButton = () => screen.getByRole("button", { name: "Confirm stock" });
 const line = (id) => within(screen.getByTestId(`line-${id}`));
+
+// courier_options reply for a processed Shiprocket order (made-up courier, no customer data).
+const shipQuote = {
+  ok: true,
+  package: { weightKg: 0.5, lengthCm: 20, breadthCm: 15, heightCm: 5 },
+  chargeableKg: 0.5,
+  options: [
+    {
+      courierId: 7,
+      courierName: "Delhivery Surface",
+      rate: 80,
+      air: false,
+      etd: "Dec 05, 2026",
+      etdHours: 96,
+      etdDays: 4,
+      pickupToday: true,
+      nextPickup: null,
+      cutoff: null,
+      rating: 4,
+      rtoPerformance: 4,
+      deliveryPerformance: 4,
+      pickupPerformance: 4,
+      rtoCharge: 60,
+    },
+  ],
+  recommendedId: 7,
+  optionsError: null,
+  porter: false,
+  walletBalance: 1000,
+  shippingPaid: 99,
+  flags: [],
+};
+
+// Opens Choose shipper on the rendered order and waits for its courier list.
+const openChooseShipper = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Choose shipper" }));
+  const dialog = await screen.findByRole("dialog");
+  await within(dialog).findByTestId("option-7");
+  return dialog;
+};
 
 test("the customer's phone number can be tapped to call", async () => {
   mockDetail = detail();
@@ -147,42 +187,47 @@ test("address shows the landmark when the shopper gave one", async () => {
   ).toBeInTheDocument();
 });
 
-test("Process stays disabled until every line has been set", async () => {
+test("Confirm stock stays disabled until every line has been set; no Process button", async () => {
   render(<OrderDetail orderId="o1" />);
   await screen.findByText("Kurta");
-  expect(processButton()).toBeDisabled();
+  expect(confirmButton()).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Process" })).not.toBeInTheDocument();
+  expect(screen.getByText("Check every item on the shelf before confirming stock.")).toBeInTheDocument();
 
   fireEvent.click(line("i1").getByRole("button", { name: "Confirm 1" }));
   await waitFor(() => expect(line("i1").getByText("Checked")).toBeInTheDocument());
-  expect(processButton()).toBeDisabled();
+  expect(confirmButton()).toBeDisabled();
 
   fireEvent.click(line("i2").getByRole("button", { name: "Confirm 1" }));
-  await waitFor(() => expect(processButton()).toBeEnabled());
+  await waitFor(() => expect(confirmButton()).toBeEnabled());
   expect(mockActions).toEqual([
     { action: "set_availability", orderId: "o1", itemId: "i1", availableQty: 1 },
     { action: "set_availability", orderId: "o1", itemId: "i2", availableQty: 1 },
   ]);
 });
 
-test("confirm dialog lists the unavailable unit and its paid value when 1 of 2 is missing", async () => {
+test("confirm dialog lists the unavailable unit and its paid value when 1 of 2 is missing, then sends confirm_stock", async () => {
   render(<OrderDetail orderId="o1" />);
   await screen.findByText("Kurta");
   fireEvent.click(line("i1").getByRole("button", { name: "Confirm 1" }));
   fireEvent.click(line("i2").getByRole("button", { name: "Fewer available for Dupatta" }));
-  await waitFor(() => expect(processButton()).toBeEnabled());
+  await waitFor(() => expect(confirmButton()).toBeEnabled());
   expect(mockActions[1]).toEqual({ action: "set_availability", orderId: "o1", itemId: "i2", availableQty: 0 });
 
-  fireEvent.click(processButton());
+  fireEvent.click(confirmButton());
   const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent("Confirm stock for WEB-000007?");
+  expect(dialog).toHaveTextContent("1 unit will be kept for this order. Next, choose the shipper.");
   expect(dialog).toHaveTextContent("1 × Dupatta (M / Red) — ₹800.00");
   expect(within(dialog).getByTestId("refund-total")).toHaveTextContent("₹800.00");
   expect(dialog).not.toHaveTextContent("Kurta");
-  fireEvent.click(within(dialog).getByRole("radio", { name: "Shiprocket" }));
-  expect(dialog).toHaveTextContent("1 unit will be booked");
+  // The shipper is chosen later, in its own step.
+  expect(within(dialog).queryByRole("radio")).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
 
-  fireEvent.click(within(dialog).getByRole("button", { name: "Process" }));
-  await waitFor(() => expect(mockToasts).toContainEqual(["success", "Order processed"]));
-  expect(mockActions[2]).toEqual({ action: "process", orderId: "o1", opKey: "key-1" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirm stock" }));
+  await waitFor(() => expect(mockToasts).toContainEqual(["success", "Stock confirmed"]));
+  expect(mockActions[2]).toEqual({ action: "confirm_stock", orderId: "o1" });
 });
 
 test("refund preview splits paise like the server (remainder on first units)", async () => {
@@ -192,61 +237,151 @@ test("refund preview splits paise like the server (remainder on first units)", a
   render(<OrderDetail orderId="o1" />);
   await screen.findByText("Saree");
   fireEvent.click(line("i1").getByRole("button", { name: "Fewer available for Saree" }));
-  await waitFor(() => expect(processButton()).toBeEnabled());
-  fireEvent.click(processButton());
+  await waitFor(() => expect(confirmButton()).toBeEnabled());
+  fireEvent.click(confirmButton());
   // 100001 paise over 3 units → 33334, 33334, 33333; refunding the first unit = 333.34
   expect(await screen.findByTestId("refund-total")).toHaveTextContent("₹333.34");
 });
 
-test("409 busy shows the other-staff message and a retry of the click reuses the op key", async () => {
+test("the plural reads units", async () => {
+  mockDetail = detail({
+    items: [item({ id: "i1", line_no: 1, product_name: "Kurta", qty: 2, stock_taken: 2, paid_value: 2400, available_qty: 2 })],
+  });
+  render(<OrderDetail orderId="o1" />);
+  await screen.findByText("Kurta");
+  fireEvent.click(confirmButton());
+  expect(await screen.findByRole("dialog")).toHaveTextContent("2 units will be kept for this order.");
+});
+
+test("nothing available: Confirm stock offers Cancel and refund", async () => {
+  mockDetail = detail({ items: [item({ id: "i1", line_no: 1, product_name: "Kurta", paid_value: 1200, available_qty: 0 })] });
+  render(<OrderDetail orderId="o1" />);
+  await screen.findByText("Kurta");
+  fireEvent.click(confirmButton());
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent("Nothing is available to ship: the order will be cancelled and fully refunded, including shipping.");
+  expect(within(dialog).getByTestId("refund-total")).toHaveTextContent("(incl. shipping)");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel and refund" }));
+  await waitFor(() => expect(mockToasts).toContainEqual(["success", "Order cancelled and refunded"]));
+  expect(mockActions).toEqual([{ action: "confirm_stock", orderId: "o1" }]);
+});
+
+test("409 busy on Confirm stock shows the other-staff message and keeps the dialog", async () => {
   mockDetail = detail({
     items: [item({ id: "i1", line_no: 1, product_name: "Kurta", unit_price: 1200, paid_value: 1200, available_qty: 1 })],
   });
   mockActionImpl = (p) => {
-    if (p.action === "process") throw Object.assign(new Error("busy"), { code: "busy", status: 409 });
+    if (p.action === "confirm_stock") throw Object.assign(new Error("busy"), { code: "busy", status: 409 });
     return { ok: true };
   };
   render(<OrderDetail orderId="o1" />);
   await screen.findByText("Kurta");
-  fireEvent.click(processButton());
+  fireEvent.click(confirmButton());
   const dialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("radio", { name: "Shiprocket" }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Process" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirm stock" }));
   await waitFor(() =>
     expect(mockToasts).toContainEqual(["error", "Another staff member is working on this order", undefined])
   );
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Process" }));
-  await waitFor(() => expect(mockActions.filter((a) => a.action === "process")).toHaveLength(2));
-  const keys = mockActions.filter((a) => a.action === "process").map((a) => a.opKey);
-  expect(keys).toEqual(["key-1", "key-1"]);
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
 });
 
-test("502 courier_error shows the error and a Retry button", async () => {
-  mockDetail = detail({
-    items: [item({ id: "i1", line_no: 1, product_name: "Kurta", unit_price: 1200, paid_value: 1200, available_qty: 1 })],
-  });
-  mockNextDetail = detail({
-    order: { status: "processing", process_error: "AWB assignment failed" },
-    items: mockDetail.items,
-  });
-  mockActionImpl = (p) => {
-    if (p.action === "process")
-      throw Object.assign(new Error("AWB assignment failed"), { code: "courier_error", status: 502 });
-    return { ok: true };
-  };
-  render(<OrderDetail orderId="o1" />);
-  await screen.findByText("Kurta");
-  expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
-  fireEvent.click(processButton());
-  const dialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("radio", { name: "Shiprocket" }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Process" }));
-  expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
-  expect(mockToasts).toContainEqual(["error", "Courier error", "AWB assignment failed"]);
-  expect(screen.getByText("Process error: AWB assignment failed")).toBeInTheDocument();
+describe("Choose shipper", () => {
+  const processed = (over = {}) =>
+    detail({
+      order: { status: "processed", courier: null, ...over },
+      items: [item({ id: "i1", line_no: 1, product_name: "Kurta", unit_price: 1200, paid_value: 1200, available_qty: 1 })],
+    });
 
-  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  await waitFor(() => expect(mockActions).toContainEqual({ action: "retry", orderId: "o1" }));
+  test("a processed Shiprocket order offers Choose shipper and Cancel order, not Confirm stock", async () => {
+    mockDetail = processed();
+    render(<OrderDetail orderId="o1" />);
+    await screen.findByText("Kurta");
+    expect(screen.getByRole("button", { name: "Choose shipper" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel order" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm stock" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Packed" })).not.toBeInTheDocument();
+  });
+
+  test("Cancel at processed sends the existing cancel payload", async () => {
+    mockDetail = processed();
+    render(<OrderDetail orderId="o1" />);
+    await screen.findByText("Kurta");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Cancel reason"), { target: { value: "Every courier too costly" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
+    await waitFor(() =>
+      expect(mockActions).toContainEqual({ action: "cancel", orderId: "o1", opKey: "key-1", reason: "Every courier too costly" })
+    );
+  });
+
+  test.each([["porter"], ["self"]])("a legacy %s order at processed keeps its manual steps, no Choose shipper", async (courier) => {
+    mockDetail = processed({ courier, courier_name: "Porter" });
+    render(<OrderDetail orderId="o1" />);
+    await screen.findByText("Kurta");
+    expect(screen.getByRole("button", { name: "Packed" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Choose shipper" })).not.toBeInTheDocument();
+  });
+
+  test("choosing a courier closes the dialog, reloads the order and tells the list", async () => {
+    mockDetail = processed();
+    mockNextDetail = detail({ order: { status: "packed", courier: null, awb: "AWB1" } });
+    mockActionImpl = (p) => (p.action === "courier_options" ? shipQuote : { ok: true });
+    let changed = 0;
+    render(<OrderDetail orderId="o1" onChanged={() => changed++} />);
+    await screen.findByText("Kurta");
+    const dialog = await openChooseShipper();
+    expect(dialog).toHaveTextContent("Choose shipper for WEB-000007");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(mockActions).toContainEqual({
+      action: "choose_shipper",
+      orderId: "o1",
+      opKey: "key-1",
+      package: shipQuote.package,
+      courierId: 7,
+      rate: 80,
+    });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Choose shipper" })).not.toBeInTheDocument());
+    expect(changed).toBe(1);
+  });
+
+  test("502 courier_error shows the error and a Retry button", async () => {
+    mockDetail = processed();
+    mockNextDetail = detail({
+      order: { status: "processing", op_action: "process", process_error: "AWB assignment failed" },
+      items: mockDetail.items,
+    });
+    mockActionImpl = (p) => {
+      if (p.action === "courier_options") return shipQuote;
+      if (p.action === "choose_shipper")
+        throw Object.assign(new Error("AWB assignment failed"), { code: "courier_error", status: 502 });
+      return { ok: true };
+    };
+    render(<OrderDetail orderId="o1" />);
+    await screen.findByText("Kurta");
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    const dialog = await openChooseShipper();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose" }));
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mockToasts).toContainEqual(["error", "Courier error", "AWB assignment failed"]);
+    expect(screen.getByText("Process error: AWB assignment failed")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(mockActions).toContainEqual({ action: "retry", orderId: "o1" }));
+  });
+
+  test("Back closes the dialog without choosing", async () => {
+    mockDetail = processed();
+    mockActionImpl = (p) => (p.action === "courier_options" ? shipQuote : { ok: true });
+    render(<OrderDetail orderId="o1" />);
+    await screen.findByText("Kurta");
+    const dialog = await openChooseShipper();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(mockActions.map((a) => a.action)).toEqual(["courier_options"]);
+  });
 });
 
 test("Retry is shown for failed jobs", async () => {
@@ -602,7 +737,7 @@ describe("store pickup", () => {
   const pickupAddress = { name: "Asha", phone: "+919999999999" };
   const pickup = (order = {}, rest = {}) =>
     detail({ order: { fulfilment: "pickup", shipping: 0, gateway_amount: 2000, address: pickupAddress, ...order }, ...rest });
-  const shipOnly = ["Process", "Rebook…", "Mark delivered…", "Parcel received back", "Send back to To-check"];
+  const shipOnly = ["Confirm stock", "Choose shipper", "Rebook…", "Mark delivered…", "Parcel received back", "Send back to To-check"];
 
   test("paid: Store pickup badge, contact as address, no Outside UP, Ready for pickup gated like Process", async () => {
     mockDetail = pickup();
@@ -681,10 +816,10 @@ describe("store pickup", () => {
     expect(screen.queryByRole("button", { name: "Collected" })).not.toBeInTheDocument();
   });
 
-  test("a paid ship order offers Process, not the pickup actions", async () => {
+  test("a paid ship order offers Confirm stock, not the pickup actions", async () => {
     render(<OrderDetail orderId="o1" />);
     await screen.findByText("Kurta");
-    expect(screen.getByRole("button", { name: "Process" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm stock" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ready for pickup" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Collected" })).not.toBeInTheDocument();
     expect(screen.queryByText("Store pickup")).not.toBeInTheDocument();
@@ -692,16 +827,6 @@ describe("store pickup", () => {
 });
 
 describe("manual delivery", () => {
-  const checkedItems = () => [
-    item({ id: "i1", line_no: 1, product_name: "Kurta", unit_price: 1200, paid_value: 1200, available_qty: 1 }),
-    item({ id: "i2", line_no: 2, product_name: "Dupatta", unit_price: 800, paid_value: 800, available_qty: 0 }),
-  ];
-  const openProcess = async () => {
-    render(<OrderDetail orderId="o1" />);
-    await screen.findByText("Kurta");
-    fireEvent.click(processButton());
-    return screen.findByRole("dialog");
-  };
   const manual = (status, courier = "porter", over = {}) =>
     detail({
       order: {
@@ -719,80 +844,6 @@ describe("manual delivery", () => {
     render(<OrderDetail orderId="o1" />);
     await screen.findByText("Kurta");
   };
-
-  test("Process offers Self delivery (preselected), Porter and Shiprocket, with no link field", async () => {
-    mockDetail = detail({ items: checkedItems() });
-    const dialog = await openProcess();
-    expect(within(dialog).getAllByRole("radio").map((r) => r.closest("label").textContent)).toEqual([
-      "Self delivery",
-      "Porter (manual)",
-      "Shiprocket",
-    ]);
-    expect(within(dialog).getByRole("radio", { name: "Self delivery" })).toBeChecked();
-    expect(within(dialog).getByRole("radio", { name: "Porter (manual)" })).not.toBeChecked();
-    expect(within(dialog).getByRole("radio", { name: "Shiprocket" })).not.toBeChecked();
-    // A manual courier asks only for the optional carrier and tracking number, no link.
-    expect(within(dialog).getAllByRole("textbox").map((t) => t.closest("label").textContent)).toEqual([
-      "Carrier (optional)",
-      "Tracking number (optional)",
-    ]);
-    fireEvent.click(within(dialog).getByRole("radio", { name: "Shiprocket" }));
-    expect(dialog).toHaveTextContent("1 unit will be booked with the courier");
-  });
-
-  test.each([
-    ["Porter (manual)", "porter"],
-    ["Self delivery", "self"],
-  ])("%s sends manual_process with no link", async (radio, courier) => {
-    mockDetail = detail({ items: checkedItems() });
-    const dialog = await openProcess();
-    fireEvent.click(within(dialog).getByRole("radio", { name: radio }));
-    expect(dialog).toHaveTextContent(
-      "1 unit will be marked processed. Book or arrange the delivery yourself; the customer follows the status on our website."
-    );
-    // same refund preview as Process: the missing Dupatta is refunded
-    expect(within(dialog).getByTestId("refund-total")).toHaveTextContent("₹800.00");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Process" }));
-    await waitFor(() => expect(mockToasts).toContainEqual(["success", "Order processed"]));
-    expect(mockActions).toEqual([{ action: "manual_process", orderId: "o1", courier }]);
-  });
-
-  test("the plural reads units", async () => {
-    mockDetail = detail({
-      items: [item({ id: "i1", line_no: 1, product_name: "Kurta", qty: 2, stock_taken: 2, paid_value: 2400, available_qty: 2 })],
-    });
-    const dialog = await openProcess();
-    fireEvent.click(within(dialog).getByRole("radio", { name: "Self delivery" }));
-    expect(dialog).toHaveTextContent("2 units will be marked processed.");
-  });
-
-  test("nothing available: manual Process offers Cancel and refund", async () => {
-    mockDetail = detail({ items: [item({ id: "i1", line_no: 1, product_name: "Kurta", paid_value: 1200, available_qty: 0 })] });
-    const dialog = await openProcess();
-    fireEvent.click(within(dialog).getByRole("radio", { name: "Self delivery" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel and refund" }));
-    await waitFor(() => expect(mockToasts).toContainEqual(["success", "Order cancelled and refunded"]));
-    expect(mockActions).toEqual([{ action: "manual_process", orderId: "o1", courier: "self" }]);
-  });
-
-  test("Shiprocket still sends process with an op key", async () => {
-    mockDetail = detail({ items: checkedItems() });
-    const dialog = await openProcess();
-    fireEvent.click(within(dialog).getByRole("radio", { name: "Shiprocket" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Process" }));
-    await waitFor(() => expect(mockToasts).toContainEqual(["success", "Order processed"]));
-    expect(mockActions).toEqual([{ action: "process", orderId: "o1", opKey: "key-1" }]);
-  });
-
-  test("closing the dialog resets the choice to Self delivery", async () => {
-    mockDetail = detail({ items: checkedItems() });
-    const dialog = await openProcess();
-    fireEvent.click(within(dialog).getByRole("radio", { name: "Shiprocket" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    fireEvent.click(processButton());
-    expect(within(await screen.findByRole("dialog")).getByRole("radio", { name: "Self delivery" })).toBeChecked();
-  });
 
   test.each([
     ["processed", ["Packed", "Picked up", "Out for delivery", "Delivered"]],
@@ -865,33 +916,6 @@ describe("manual delivery", () => {
 
   const carrierBox = (dialog) => within(dialog).getByRole("textbox", { name: "Carrier (optional)" });
   const numberBox = (dialog) => within(dialog).getByRole("textbox", { name: "Tracking number (optional)" });
-
-  test("manual Process takes an optional carrier and tracking number, trimmed", async () => {
-    mockDetail = detail({ items: checkedItems() });
-    const dialog = await openProcess();
-    fireEvent.click(within(dialog).getByRole("radio", { name: "Self delivery" }));
-    fireEvent.change(carrierBox(dialog), { target: { value: " India Post " } });
-    fireEvent.change(numberBox(dialog), { target: { value: "EE123456789IN " } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Process" }));
-    await waitFor(() => expect(mockToasts).toContainEqual(["success", "Order processed"]));
-    expect(mockActions).toEqual([
-      { action: "manual_process", orderId: "o1", courier: "self", carrier: "India Post", trackingNumber: "EE123456789IN" },
-    ]);
-  });
-
-  test("no tracking fields for Shiprocket", async () => {
-    mockDetail = detail({ items: checkedItems() });
-    const dialog = await openProcess();
-    fireEvent.click(within(dialog).getByRole("radio", { name: "Shiprocket" }));
-    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
-  });
-
-  test("no tracking fields when nothing is available", async () => {
-    mockDetail = detail({ items: [item({ id: "i1", line_no: 1, product_name: "Kurta", paid_value: 1200, available_qty: 0 })] });
-    const dialog = await openProcess();
-    fireEvent.click(within(dialog).getByRole("radio", { name: "Self delivery" }));
-    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
-  });
 
   test("Picked up can add the number, prefilled from what is saved; unchanged sends nothing extra", async () => {
     mockDetail = manual("packed", "self", { courier_name: "DTDC", manual_tracking_number: "D1" });
@@ -1064,11 +1088,11 @@ describe("manual delivery", () => {
     expect(shownSteps()).toEqual(["Out for delivery", "Delivered"]);
   });
 
-  test("a pickup order's Process is replaced by Ready for pickup, so no courier choice", async () => {
+  test("a pickup order's Confirm stock is replaced by Ready for pickup, so no courier choice", async () => {
     mockDetail = detail({ order: { fulfilment: "pickup", shipping: 0, address: { name: "Asha" } } });
     render(<OrderDetail orderId="o1" />);
     await screen.findByText("Kurta");
-    expect(screen.queryByRole("button", { name: "Process" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm stock" })).not.toBeInTheDocument();
     expect(screen.queryByText("Porter (manual)")).not.toBeInTheDocument();
     expect(screen.queryByText("Self delivery")).not.toBeInTheDocument();
   });
@@ -1136,7 +1160,7 @@ describe("page structure", () => {
     mockDetail = detail({ order: { bill_id: 9 }, refunds: [refund("completed")] });
     render(<OrderDetail orderId="o1" />);
     const items = await screen.findByRole("heading", { name: "Items" });
-    const process = processButton();
+    const process = confirmButton();
     const follows = (a, b) => expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     follows(screen.getByText("WEB-000007"), process);
     follows(process, items);
@@ -1150,7 +1174,7 @@ describe("page structure", () => {
     mockDetail = detail({ order: { problem: "Parcel lost" } });
     render(<OrderDetail orderId="o1" />);
     const problem = await screen.findByText("Problem: Parcel lost");
-    expect(problem.compareDocumentPosition(processButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(problem.compareDocumentPosition(confirmButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test("sections start closed, with a one-line summary", async () => {
@@ -1175,14 +1199,15 @@ describe("page structure", () => {
   });
 
   test("a courier error from an action opens Shipment", async () => {
-    mockDetail = detail({ order: { status: "paid", bill_id: 9 }, items: [item({ id: "i1", available_qty: 1, product_name: "Kurta", paid_value: 1 })] });
-    mockActionImpl = () => {
+    mockDetail = detail({ order: { status: "processed", courier: null, bill_id: 9 }, items: [item({ id: "i1", available_qty: 1, product_name: "Kurta", paid_value: 1 })] });
+    mockActionImpl = (p) => {
+      if (p.action === "courier_options") return shipQuote;
       throw Object.assign(new Error("Courier said no"), { code: "courier_error" });
     };
     render(<OrderDetail orderId="o1" />);
     await screen.findByText("WEB-000007");
-    fireEvent.click(processButton());
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Process" }));
+    const dialog = await openChooseShipper();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose" }));
     await waitFor(() => expect(section("Shipment")).toHaveAttribute("open"));
   });
 

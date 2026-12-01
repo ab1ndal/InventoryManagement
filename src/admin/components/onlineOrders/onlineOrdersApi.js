@@ -31,11 +31,13 @@ const LIST_COLUMNS =
   "order_items(qty, shipped_qty), returns:order_returns(status, items:order_return_items(received_units))";
 
 export class OrderActionError extends Error {
-  constructor(message, { status = null, code = null } = {}) {
+  // options: the fresh courier list a 409 price_changed carries (choose_shipper).
+  constructor(message, { status = null, code = null, options = null } = {}) {
     super(message);
     this.name = "OrderActionError";
     this.status = status;
     this.code = code;
+    this.options = options;
   }
 }
 
@@ -72,6 +74,8 @@ async function needsActionFilter(now) {
   const orderIds = [...new Set([...jobOrderIds, ...returnOrderIds])];
   const clauses = [
     "status.eq.paid",
+    // Stock confirmed, waiting for Choose shipper (a manual order at processed has its courier).
+    "and(status.eq.processed,courier.is.null)",
     "problem.not.is.null",
     "process_error.not.is.null",
     "status.eq.rto",
@@ -253,7 +257,7 @@ export async function action(payload) {
   });
   if (!error) return data;
 
-  // FunctionsHttpError carries the Response; its body is { error, code }.
+  // FunctionsHttpError carries the Response; its body is { error, code, options? }.
   const response = error.context;
   let body = null;
   if (response && typeof response.json === "function") {
@@ -262,5 +266,6 @@ export async function action(payload) {
   throw new OrderActionError(body?.error || error.message, {
     status: response?.status ?? null,
     code: body?.code ?? null,
+    options: Array.isArray(body?.options) ? body.options : null,
   });
 }

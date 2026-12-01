@@ -1,4 +1,5 @@
 // Pure display helpers for the Online Orders screen.
+import { formatINR } from "../../../utility/formatCurrency";
 
 export const STATUS_LABELS = {
   pending_payment: "Awaiting payment",
@@ -43,6 +44,56 @@ export function formatRupees(n) {
     maximumFractionDigits: 2,
   })}`;
 }
+
+export const BUSY_MESSAGE = "Another staff member is working on this order";
+
+// Courier prices: whole rupees unless the amount has paise.
+export function formatPrice(n) {
+  const v = Number(n || 0);
+  return formatINR(v, Number.isInteger(v) ? 0 : 2);
+}
+
+// Same limits as the server (supabase/functions/_shared/courierOptions.ts validatePackage):
+// weight numeric(5,1), sides whole cm.
+export const PACKAGE_WEIGHT_MIN_KG = 0.1;
+export const PACKAGE_WEIGHT_MAX_KG = 30;
+export const PACKAGE_SIDE_MIN_CM = 1;
+export const PACKAGE_SIDE_MAX_CM = 150;
+const VOLUMETRIC_DIVISOR = 5000;
+const WEIGHT_ERROR = `Weight must be ${PACKAGE_WEIGHT_MIN_KG} to ${PACKAGE_WEIGHT_MAX_KG} kg, with at most 1 decimal`;
+const SIDE_ERROR = `Length, breadth and height must be whole cm from ${PACKAGE_SIDE_MIN_CM} to ${PACKAGE_SIDE_MAX_CM}`;
+
+// Typed package text ({weightKg, lengthCm, breadthCm, heightCm} strings) → {pkg, error}.
+export function parsePackage(input) {
+  const weight = String(input.weightKg).trim();
+  const w = Number(weight);
+  if (
+    !/^\d+(\.\d0*)?$/.test(weight) ||
+    w < PACKAGE_WEIGHT_MIN_KG ||
+    w > PACKAGE_WEIGHT_MAX_KG
+  ) {
+    return { pkg: null, error: WEIGHT_ERROR };
+  }
+  const sides = ["lengthCm", "breadthCm", "heightCm"].map((k) => String(input[k]).trim());
+  if (sides.some((v) => !/^\d+$/.test(v) || Number(v) < PACKAGE_SIDE_MIN_CM || Number(v) > PACKAGE_SIDE_MAX_CM)) {
+    return { pkg: null, error: SIDE_ERROR };
+  }
+  const [lengthCm, breadthCm, heightCm] = sides.map(Number);
+  return { pkg: { weightKg: w, lengthCm, breadthCm, heightCm }, error: null };
+}
+
+// What the courier bills: the larger of the weight and the volumetric weight, to 2 decimals (server chargeableKg).
+export function billedWeightKg(pkg) {
+  const volumetric = (pkg.lengthCm * pkg.breadthCm * pkg.heightCm) / VOLUMETRIC_DIVISOR;
+  return Math.round(Math.max(pkg.weightKg, volumetric) * 100) / 100;
+}
+
+// courier_options risk flags, in words for the shop.
+export const RISK_FLAG_TEXT = {
+  address_mismatch: "Pincode city or state does not match the address",
+  bad_phone: "Phone number looks wrong",
+  earlier_rto: "This customer had a parcel returned before",
+};
 
 export function formatDateTime(iso) {
   if (!iso) return "—";
@@ -127,13 +178,13 @@ function activeNextStep(o) {
   const manual = isManualCourier(o.courier);
   switch (o.status) {
     case "paid":
-      return o.fulfilment === "pickup" ? "Check shelf" : "Check shelf and process";
+      return o.fulfilment === "pickup" ? "Check shelf" : "Confirm stock";
     case "processing":
       return "Being booked";
     case "cancelling":
       return "Cancelling";
     case "processed":
-      return "Mark packed";
+      return manual ? "Mark packed" : "Choose shipper";
     case "packed":
       return manual ? "Mark picked up" : "Waiting for courier pickup";
     case "ready_for_pickup":

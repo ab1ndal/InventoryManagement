@@ -13,11 +13,14 @@ import {
 } from "../../../components/ui/dialog";
 import { action, getMyRole, getOrder, newOpKey } from "./onlineOrdersApi";
 import { CourierBadge, OutsideUpBadge, PickupBadge, ReturnBadge, StatusBadge } from "./OrderList";
+import ChooseShipperDialog from "./ChooseShipperDialog";
 import PackedPhotosSection from "./PackedPhotosSection";
+import TrackingFields, { EMPTY_TRACKING } from "./TrackingFields";
 import ReturnsSection from "./ReturnsSection";
 import { useBillPdf } from "../billing/useBillPdf";
 import { openBillPdf } from "../billing/billPdf";
 import {
+  BUSY_MESSAGE,
   canSetTracking,
   formatDateTime,
   formatRupees,
@@ -31,7 +34,6 @@ import {
   typedCarrier,
 } from "./orderHelpers";
 
-const BUSY_MESSAGE = "Another staff member is working on this order";
 const RELEASE_MESSAGE =
   "Releases this order without cancelling the courier booking. Use only if the booking was not cancelled.";
 const PICKED_UP_MESSAGE =
@@ -85,42 +87,6 @@ function CollapsibleSection({ title, summary, open = false, children }) {
   );
 }
 
-const EMPTY_TRACKING = { carrier: "", trackingNumber: "" };
-// The server allows 40 characters for each (admin-order-action, online_order_set_manual_tracking).
-const TRACKING_TEXT_MAX = 40;
-
-// Optional on a manual delivery: often the number exists only once the parcel is handed over.
-function TrackingFields({ value, onChange }) {
-  const inputClass = "h-9 w-full rounded-md border border-input bg-white px-2";
-  return (
-    <div className="grid gap-2 text-sm sm:grid-cols-2">
-      <label className="block">
-        <span className="mb-1 block font-medium">Carrier (optional)</span>
-        <input
-          type="text"
-          className={inputClass}
-          value={value.carrier}
-          maxLength={TRACKING_TEXT_MAX}
-          placeholder="e.g. India Post, DTDC"
-          onChange={(e) => onChange({ ...value, carrier: e.target.value })}
-        />
-      </label>
-      <label className="block">
-        <span className="mb-1 block font-medium">Tracking number (optional)</span>
-        <input
-          type="text"
-          className={inputClass}
-          value={value.trackingNumber}
-          maxLength={TRACKING_TEXT_MAX}
-          autoComplete="off"
-          placeholder="e.g. EE123456789IN"
-          onChange={(e) => onChange({ ...value, trackingNumber: e.target.value })}
-        />
-      </label>
-    </div>
-  );
-}
-
 function addressText(a, fulfilment) {
   if (!a) return "";
   // A pickup order's address holds only the contact the customer gave at checkout.
@@ -138,7 +104,7 @@ export default function OrderDetail({ orderId, onChanged }) {
   const [avail, setAvail] = useState({});
   const [checked, setChecked] = useState(() => new Set());
   const [savingLine, setSavingLine] = useState(null);
-  const [dialog, setDialog] = useState(null); // 'process' | 'ready' | 'collected' | 'cancel' | 'rto' | 'sendback' | 'rebook' | 'release' | 'delivered' | 'advance' | 'tracking'
+  const [dialog, setDialog] = useState(null); // 'confirm' | 'ship' | 'ready' | 'collected' | 'cancel' | 'rto' | 'sendback' | 'rebook' | 'release' | 'delivered' | 'advance' | 'tracking'
   const [pending, setPending] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [courierError, setCourierError] = useState(null);
@@ -147,11 +113,9 @@ export default function OrderDetail({ orderId, onChanged }) {
   const [rebookNote, setRebookNote] = useState("");
   const [deliveredAt, setDeliveredAt] = useState("");
   const [deliveredReason, setDeliveredReason] = useState("");
-  // Process dialog of a ship order: Shiprocket (booked here), Porter or self delivery (arranged by staff).
-  const [courier, setCourier] = useState("self");
   // Manual step waiting on its confirmation (dialog 'advance').
   const [advanceStep, setAdvanceStep] = useState(null);
-  // Carrier and tracking number typed in the Process, Picked up or tracking dialog of a manual delivery.
+  // Carrier and tracking number typed in the Picked up or tracking dialog of a manual delivery.
   const [trackingInput, setTrackingInput] = useState(EMPTY_TRACKING);
   // Courier cancel failure inside a send-back/rebook dialog; the dialog stays open so the
   // same op key can be resumed (retry, or superadmin manual-cancel confirmation).
@@ -159,7 +123,7 @@ export default function OrderDetail({ orderId, onChanged }) {
   const [deliveredError, setDeliveredError] = useState(null);
   // release_op target {key, label}: key is the open send-back/rebook dialog's key, or a new one.
   const [release, setRelease] = useState(null);
-  // One op key per Process/Cancel click; reused if that click's request is retried.
+  // One op key per Cancel click; reused if that click's request is retried.
   const opRef = useRef(null);
   const { generate: generateBillPdf, offscreen: billPdfOffscreen } = useBillPdf();
   const [billPdf, setBillPdf] = useState({ state: "idle" }); // idle | generating | failed (+ message)
@@ -210,7 +174,7 @@ export default function OrderDetail({ orderId, onChanged }) {
   );
 
   // A bill is created when staff act on the order, so this covers every path that makes
-  // one (Process, Picked up, ready for pickup) and repairs older bills when they are opened.
+  // one (Choose shipper, Picked up, ready for pickup) and repairs older bills when they are opened.
   const billToDraw = detail?.bill;
   useEffect(() => {
     if (!billToDraw || billToDraw.pdf_url || !billToDraw.finalized) return;
@@ -236,7 +200,6 @@ export default function OrderDetail({ orderId, onChanged }) {
     setParcelLost(false);
     setRebookNote("");
     setDeliveredReason("");
-    setCourier("self");
     setAdvanceStep(null);
     setDialogProblem(null);
     setDeliveredError(null);
@@ -359,7 +322,8 @@ export default function OrderDetail({ orderId, onChanged }) {
   const isPickup = order.fulfilment === "pickup";
   const isReadyForPickup = order.status === "ready_for_pickup";
   const isManual = isManualCourier(order.courier);
-  const manualChosen = dialog === "process" && isManualCourier(courier);
+  // Stock confirmed on a Shiprocket order, no shipper chosen yet (a manual order has its courier).
+  const canChooseShipper = order.status === "processed" && !isPickup && !order.courier;
   const manualSteps = isManual ? manualNextSteps(order.status) : [];
   const allChecked = items.every((it) => checked.has(it.id));
   const failedJobs = jobs.filter((j) => j.status === "failed");
@@ -402,7 +366,7 @@ export default function OrderDetail({ orderId, onChanged }) {
           ...extra,
         };
   const shipUnits = items.reduce((s, it) => s + (avail[it.id] ?? 0), 0);
-  // Sent only when changed: a paid order has neither yet, so Process sends whatever was typed.
+  // Sent only when changed.
   const savedTracking = { carrier: typedCarrier(order), trackingNumber: order.manual_tracking_number ?? "" };
   const typedTracking = { carrier: trackingInput.carrier.trim(), trackingNumber: trackingInput.trackingNumber.trim() };
   const trackingChanged =
@@ -411,6 +375,21 @@ export default function OrderDetail({ orderId, onChanged }) {
   const openTracking = () => {
     setTrackingInput(savedTracking);
     setDialog("tracking");
+  };
+
+  // Choose shipper finished (chosen, or the order changed elsewhere): show the order as it is now.
+  const shipperDone = async () => {
+    setCourierError(null);
+    closeDialog();
+    await load();
+    onChanged?.();
+  };
+  // The booking failed at the courier: the order stays Being booked, with Retry / Send back here.
+  const shipperCourierError = async (message) => {
+    setCourierError(message);
+    closeDialog();
+    await load();
+    onChanged?.();
   };
 
   const openDelivered = () => {
@@ -475,8 +454,13 @@ export default function OrderDetail({ orderId, onChanged }) {
       {/* Actions */}
       <div className="sticky top-[61px] z-10 -mx-4 flex flex-wrap gap-2 bg-white px-4 py-2 empty:hidden">
         {isPaid && !isPickup && (
-          <Button disabled={!allChecked || pending} onClick={() => setDialog("process")}>
-            Process
+          <Button disabled={!allChecked || pending} onClick={() => setDialog("confirm")}>
+            Confirm stock
+          </Button>
+        )}
+        {canChooseShipper && (
+          <Button disabled={pending} onClick={() => setDialog("ship")}>
+            Choose shipper
           </Button>
         )}
         {isPaid && isPickup && (
@@ -504,7 +488,10 @@ export default function OrderDetail({ orderId, onChanged }) {
             {order.manual_tracking_number ? "Edit tracking number" : "Add tracking number"}
           </Button>
         )}
-        {(isPaid || isReadyForPickup || (isManual && ["processed", "packed"].includes(order.status))) && (
+        {(isPaid ||
+          isReadyForPickup ||
+          canChooseShipper ||
+          (isManual && ["processed", "packed"].includes(order.status))) && (
           <Button variant="destructive" disabled={pending} onClick={() => setDialog("cancel")}>
             Cancel order
           </Button>
@@ -554,7 +541,7 @@ export default function OrderDetail({ orderId, onChanged }) {
       </div>
       {isPaid && !allChecked && (
         <p className="text-xs text-muted-foreground">
-          Check every item on the shelf before {isPickup ? "marking it ready for pickup" : "processing"}.
+          Check every item on the shelf before {isPickup ? "marking it ready for pickup" : "confirming stock"}.
         </p>
       )}
 
@@ -818,8 +805,8 @@ export default function OrderDetail({ orderId, onChanged }) {
       </CollapsibleSection>
 
       <ConfirmDialog
-        open={dialog === "process" || dialog === "ready"}
-        title={dialog === "ready" ? `Ready ${order.order_ref} for pickup?` : `Process ${order.order_ref}?`}
+        open={dialog === "confirm" || dialog === "ready"}
+        title={dialog === "ready" ? `Ready ${order.order_ref} for pickup?` : `Confirm stock for ${order.order_ref}?`}
         description={
           dialog === "ready"
             ? preview.allUnavailable
@@ -827,16 +814,14 @@ export default function OrderDetail({ orderId, onChanged }) {
               : `${shipUnits} unit${shipUnits === 1 ? "" : "s"} will be kept for the customer, a Bill of Supply created and the customer emailed to collect.`
             : preview.allUnavailable
               ? "Nothing is available to ship: the order will be cancelled and fully refunded, including shipping."
-              : manualChosen
-                ? `${shipUnits} unit${shipUnits === 1 ? "" : "s"} will be marked processed. Book or arrange the delivery yourself; the customer follows the status on our website.`
-                : `${shipUnits} unit${shipUnits === 1 ? "" : "s"} will be booked with the courier and a Bill of Supply created.`
+              : `${shipUnits} unit${shipUnits === 1 ? "" : "s"} will be kept for this order. Next, choose the shipper.`
         }
         confirmLabel={
           preview.allUnavailable
             ? "Cancel and refund"
             : dialog === "ready"
               ? "Ready for pickup"
-              : "Process"
+              : "Confirm stock"
         }
         pending={pending}
         onClose={closeDialog}
@@ -846,54 +831,12 @@ export default function OrderDetail({ orderId, onChanged }) {
                 { action: "mark_ready", orderId },
                 preview.allUnavailable ? "Order cancelled and refunded" : "Order ready for pickup"
               )
-            : manualChosen
-              ? run(
-                  { action: "manual_process", orderId, courier, ...trackingPayload },
-                  preview.allUnavailable ? "Order cancelled and refunded" : "Order processed"
-                )
-              : run(
-                  { action: "process", orderId, opKey: opKeyFor("process") },
-                  preview.allUnavailable ? "Order cancelled and refunded" : "Order processed"
-                )
+            : run(
+                { action: "confirm_stock", orderId },
+                preview.allUnavailable ? "Order cancelled and refunded" : "Stock confirmed"
+              )
         }
       >
-        {dialog === "process" && (
-          <div className="space-y-2 text-sm">
-            {/* Own delivery first and preselected (owner 2026-11-05): Shiprocket is an option, kept for bulk. */}
-            <div role="radiogroup" aria-label="Courier" className="space-y-1">
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="courier"
-                  checked={courier === "self"}
-                  onChange={() => setCourier("self")}
-                />
-                Self delivery
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="courier"
-                  checked={courier === "porter"}
-                  onChange={() => setCourier("porter")}
-                />
-                Porter (manual)
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="courier"
-                  checked={courier === "shiprocket"}
-                  onChange={() => setCourier("shiprocket")}
-                />
-                Shiprocket
-              </label>
-            </div>
-            {manualChosen && !preview.allUnavailable && (
-              <TrackingFields value={trackingInput} onChange={setTrackingInput} />
-            )}
-          </div>
-        )}
         {preview.lines.length > 0 ? (
           <div className="text-sm">
             <p className="mb-1 font-medium">To be refunded</p>
@@ -914,6 +857,16 @@ export default function OrderDetail({ orderId, onChanged }) {
           <p className="text-sm">No refunds: every item is available.</p>
         )}
       </ConfirmDialog>
+
+      {dialog === "ship" && (
+        <ChooseShipperDialog
+          order={order}
+          open
+          onClose={closeDialog}
+          onDone={shipperDone}
+          onCourierError={shipperCourierError}
+        />
+      )}
 
       <ConfirmDialog
         open={dialog === "advance"}
