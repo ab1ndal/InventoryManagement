@@ -89,8 +89,10 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
   const [tracking, setTracking] = useState(EMPTY_TRACKING);
   const [notice, setNotice] = useState(null);
   const [pending, setPending] = useState(false);
-  // One op key per Shiprocket choice; reused when that choice is retried so the server resumes it.
-  const opKey = useRef(null);
+  // One op key per Shiprocket choice {courierId, rate, package}: reused only when that same choice is
+  // retried. The server resumes a claimed key with the choice it first saved, so a different row or
+  // size under an old key would book the earlier courier.
+  const opKey = useRef(null); // {choice, key}
 
   const fetchOptions = async (pkg) => {
     setLoading(true);
@@ -140,11 +142,12 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
     setNotice(null);
     try {
       if (chosen) {
-        if (!opKey.current) opKey.current = newOpKey();
+        const choice = JSON.stringify([chosen.courierId, chosen.rate, quote.package]);
+        if (opKey.current?.choice !== choice) opKey.current = { choice, key: newOpKey() };
         await action({
           action: "choose_shipper",
           orderId: order.id,
-          opKey: opKey.current,
+          opKey: opKey.current.key,
           package: quote.package,
           courierId: chosen.courierId,
           rate: chosen.rate,

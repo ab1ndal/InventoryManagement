@@ -379,6 +379,34 @@ test("409 busy keeps the dialog and a second Choose reuses the op key", async ()
   expect(mockDone).toEqual([]);
 });
 
+test("after an unknown failure, the same choice reuses the op key; another row or size gets a new one", async () => {
+  const dialog = await renderDialog();
+  mockActionImpl = (p) => {
+    if (p.action === "choose_shipper") throw refused(null, "Network down");
+    return mockQuote;
+  };
+  const shipperKeys = () => mockActions.filter((a) => a.action === "choose_shipper").map((a) => a.opKey);
+  fireEvent.click(chooseButton(dialog));
+  await waitFor(() => expect(mockToasts).toContainEqual(["error", "Action failed", "Network down"]));
+  fireEvent.click(chooseButton(dialog));
+  await waitFor(() => expect(shipperKeys()).toEqual(["key-1", "key-1"]));
+
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Xpressbees Air" }));
+  fireEvent.click(chooseButton(dialog));
+  await waitFor(() => expect(shipperKeys()).toEqual(["key-1", "key-1", "key-2"]));
+  expect(mockActions.at(-1)).toMatchObject({ courierId: 2, rate: 150.5 });
+
+  // Same row, new size: a new choice too.
+  const bigger = { ...PKG, weightKg: 1 };
+  mockQuote = quote({ package: bigger, recommendedId: 2 });
+  fireEvent.change(field(dialog, "Weight (kg)"), { target: { value: "1" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Get prices" }));
+  await waitFor(() => expect(chooseButton(dialog)).toBeEnabled());
+  fireEvent.click(chooseButton(dialog));
+  await waitFor(() => expect(shipperKeys()).toEqual(["key-1", "key-1", "key-2", "key-3"]));
+  expect(mockActions.at(-1)).toMatchObject({ courierId: 2, package: bigger });
+});
+
 test.each(["courier_options", "choose_shipper"])("409 bad_state on %s says the order changed and reloads", async (failing) => {
   mockActionImpl = (p) => {
     if (p.action === failing) throw refused("bad_state", "order is packed", { status: 409 });
