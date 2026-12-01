@@ -18,10 +18,20 @@ import {
   shippableDiffers,
   supabaseOrdersDb,
 } from "./process.ts";
-import { FakeDb, fakeItems, fakeOrder, FakeShiprocket, FULL_PLAN, ITEM_A, ITEM_B, ORDER_ID } from "./process_fakes.ts";
+import {
+  fakeCourierOption,
+  FakeDb,
+  fakeItems,
+  fakeOrder,
+  FakeShiprocket,
+  FULL_PLAN,
+  ITEM_A,
+  ITEM_B,
+  ORDER_ID,
+} from "./process_fakes.ts";
 import { handle } from "./jobs/shiprocket_create.ts";
 import type { JobContext } from "./jobs/types.ts";
-import type { CourierOption, SrOrderInput } from "./shiprocket.ts";
+import type { SrOrderInput } from "./shiprocket.ts";
 
 const SHOP = "shop@example.com";
 
@@ -657,30 +667,7 @@ Deno.test("runConfirmStock: all unavailable, Shiprocket cancel fails → problem
 
 // ---------- courier options ----------
 
-function opt(
-  courierId: number,
-  rate: number,
-  over: Partial<CourierOption> = {},
-): CourierOption {
-  return {
-    courierId,
-    courierName: `Courier ${courierId}`,
-    rate,
-    air: false,
-    etd: "Dec 05, 2026",
-    etdHours: 72,
-    etdDays: 3,
-    pickupToday: true,
-    nextPickup: null,
-    cutoff: "14:00",
-    rating: 4.5,
-    rtoPerformance: 4.5,
-    deliveryPerformance: 4.5,
-    pickupPerformance: 4.5,
-    rtoCharge: rate,
-    ...over,
-  };
-}
+const opt = fakeCourierOption;
 
 /** Confirm stock done, nothing chosen yet. */
 const PROCESSED = { status: "processed", process_plan: FULL_PLAN };

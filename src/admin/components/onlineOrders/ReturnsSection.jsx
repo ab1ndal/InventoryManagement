@@ -12,9 +12,8 @@ import {
 import { action } from "./onlineOrdersApi";
 import OpenReturnDialog from "./OpenReturnDialog";
 import ReceiveReturnDialog from "./ReceiveReturnDialog";
-import { RETURN_REASON_LABELS, formatDateTime, returnableUnits, windowLabel } from "./orderHelpers";
+import { BUSY_MESSAGE, RETURN_REASON_LABELS, formatDateTime, returnableUnits, windowLabel } from "./orderHelpers";
 
-const BUSY_MESSAGE = "Another staff member is working on this order";
 const PHOTO_TYPES = "image/jpeg,image/png,image/webp,image/heic,image/heif";
 const STATUS_TEXT = { open: "Open", refunded: "Refunded", rejected: "Rejected", cancelled: "Cancelled" };
 

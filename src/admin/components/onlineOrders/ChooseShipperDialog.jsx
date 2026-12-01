@@ -94,6 +94,12 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
   // size under an old key would book the earlier courier.
   const opKey = useRef(null); // {choice, key}
 
+  // The order moved on elsewhere (bad_state): nothing to choose here any more.
+  const orderChanged = (err) => {
+    toast.error("This order has changed", { description: err.message });
+    onDone();
+  };
+
   const fetchOptions = async (pkg) => {
     setLoading(true);
     setLoadError(null);
@@ -110,8 +116,7 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
       );
     } catch (err) {
       if (err.code === "bad_state") {
-        toast.error("This order has changed", { description: err.message });
-        onDone();
+        orderChanged(err);
         return;
       }
       setLoadError(err.message);
@@ -178,8 +183,7 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
         toast.error("Courier error", { description: err.message });
         onCourierError(err.message);
       } else if (err.code === "bad_state") {
-        toast.error("This order has changed", { description: err.message });
-        onDone();
+        orderChanged(err);
       } else {
         toast.error("Action failed", { description: err.message });
       }

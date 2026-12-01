@@ -390,14 +390,9 @@ export default function OrderDetail({ orderId, onChanged }) {
   };
 
   // Choose shipper finished (chosen, or the order changed elsewhere): show the order as it is now.
-  const shipperDone = async () => {
-    setCourierError(null);
-    closeDialog();
-    await load();
-    onChanged?.();
-  };
-  // The booking failed at the courier: the order stays Being booked, with Retry / Send back here.
-  const shipperCourierError = async (message) => {
+  // With a message the booking failed at the courier: the order stays Being booked, with Retry /
+  // Send back here.
+  const shipperDone = async (message = null) => {
     setCourierError(message);
     closeDialog();
     await load();
@@ -880,7 +875,7 @@ export default function OrderDetail({ orderId, onChanged }) {
           open
           onClose={closeDialog}
           onDone={shipperDone}
-          onCourierError={shipperCourierError}
+          onCourierError={shipperDone}
         />
       )}
 

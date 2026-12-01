@@ -83,6 +83,28 @@ export function fakeOrder(over: Partial<OrderRow> = {}): OrderRow {
   };
 }
 
+/** A courier row as courierOptions() returns it; the RTO charge equals the rate. */
+export function fakeCourierOption(courierId: number, rate: number, over: Partial<CourierOption> = {}): CourierOption {
+  return {
+    courierId,
+    courierName: `Courier ${courierId}`,
+    rate,
+    air: false,
+    etd: "Dec 05, 2026",
+    etdHours: 72,
+    etdDays: 3,
+    pickupToday: true,
+    nextPickup: null,
+    cutoff: "14:00",
+    rating: 4.5,
+    rtoPerformance: 4.5,
+    deliveryPerformance: 4.5,
+    pickupPerformance: 4.5,
+    rtoCharge: rate,
+    ...over,
+  };
+}
+
 /** A: Lehenga ×1 (₹3,000 paid); B: Kurti ×2 (₹1,000 paid). */
 export function fakeItems(): OrderItemRow[] {
   return [

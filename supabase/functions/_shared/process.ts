@@ -1059,6 +1059,11 @@ export async function runCourierOptions(
  * Shiprocket Choose: save the package and courier, then book (processOrder). The same op key
  * after a lost response resumes the booking without saving the choice again.
  */
+/** The same op key already holds the order's booking: a Choose resumed after a lost response. */
+export function resumesChoice(o: OrderRow, opKey: string): boolean {
+  return o.status === "processing" && o.op_action === "process" && o.op_key === opKey;
+}
+
 export async function runChooseShipper(
   deps: ShipDeps,
   orderId: string,
@@ -1068,9 +1073,7 @@ export async function runChooseShipper(
 ): Promise<ProcessOutcome | PriceChanged> {
   const pkg = validatePackage(choice.pkg);
   const o = await mustGetOrder(deps.db, orderId);
-  const resuming = o.status === "processing" && o.op_action === "process" &&
-    o.op_key === opKey;
-  if (!resuming) {
+  if (!resumesChoice(o, opKey)) {
     await deps.db.rpc("online_order_set_choice", {
       p_order_id: orderId,
       p_actor: actor,
