@@ -1,9 +1,12 @@
 import { timingSafeEqual } from "crypto";
 import { composeOrderPhoto, MAX_TILES } from "./compose";
-import { MOCKUP_FILE } from "../storefront/lib/imageVariant";
 
 const MAX_LINE_CHARS = 120;
 const FETCH_TIMEOUT_MS = 8000;
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const SUPABASE_HOST = /^[a-z0-9-]+\.supabase\.co$/;
+const MOCKUPS_PATH = "/storage/v1/object/public/mockups/";
+const DOT_SEGMENT = /(^|[/\\])(\.|%2e){2}([/\\]|$)/i;
 
 const fail = (status, error) => ({ status, contentType: "application/json", body: { error } });
 
@@ -12,6 +15,27 @@ function secretMatches(given, expected) {
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// Returns the normalised address when `value` is a public `mockups` file, else null. The address is
+// parsed rather than pattern-matched: a regex lets `https://evil.com#.supabase.co/...` through, and
+// the fetch would then go to evil.com.
+function mockupUrl(value) {
+  if (typeof value !== "string" || DOT_SEGMENT.test(value)) return null;
+  let u;
+  try {
+    u = new URL(value);
+  } catch {
+    return null;
+  }
+  const ok =
+    u.protocol === "https:" &&
+    !u.username &&
+    !u.password &&
+    !u.port &&
+    SUPABASE_HOST.test(u.hostname) &&
+    u.pathname.startsWith(MOCKUPS_PATH);
+  return ok ? u.href : null;
 }
 
 // A photo that is not a public `mockups` file is refused outright: this endpoint must never be a way
@@ -25,7 +49,7 @@ function validateTiles(tiles) {
     if (t.line1.length > MAX_LINE_CHARS || t.line2.length > MAX_LINE_CHARS) {
       return `line1 and line2 must be at most ${MAX_LINE_CHARS} characters`;
     }
-    if (t.imageUrl != null && (typeof t.imageUrl !== "string" || !MOCKUP_FILE.test(t.imageUrl))) {
+    if (t.imageUrl != null && !mockupUrl(t.imageUrl)) {
       return "imageUrl must be a public mockups storage URL";
     }
   }
@@ -33,9 +57,12 @@ function validateTiles(tiles) {
 }
 
 export async function defaultFetchImage(url) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "error" });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
+  if (Number(res.headers.get("content-length")) > MAX_IMAGE_BYTES) throw new Error("image too large");
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > MAX_IMAGE_BYTES) throw new Error("image too large");
+  return buf;
 }
 
 // A broken photo must not stop the alert, but must not hide either: the tile goes label-only and the
@@ -59,7 +86,7 @@ export async function orderPhotoResponse({ method, headers, body, secret, fetchI
   const problem = validateTiles(tiles);
   if (problem) return fail(400, problem);
   const loaded = await Promise.all(
-    tiles.map(async (t) => ({ image: await loadImage(t.imageUrl, fetchImage), line1: t.line1, line2: t.line2 }))
+    tiles.map(async (t) => ({ image: await loadImage(t.imageUrl && mockupUrl(t.imageUrl), fetchImage), line1: t.line1, line2: t.line2 }))
   );
   return { status: 200, contentType: "image/jpeg", body: await composeOrderPhoto(loaded) };
 }

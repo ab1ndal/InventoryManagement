@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import sharp from 'sharp';
-import { orderPhotoResponse } from '../handler';
+import { orderPhotoResponse, defaultFetchImage, MAX_IMAGE_BYTES } from '../handler';
 
 jest.setTimeout(30000);
 
@@ -49,11 +49,23 @@ describe('orderPhotoResponse', () => {
     ['other host', 'https://evil.example/x.webp'],
     ['http scheme', 'http://abc.supabase.co/storage/v1/object/public/mockups/x.webp'],
     ['other bucket', 'https://abc.supabase.co/storage/v1/object/public/other-bucket/x'],
+    ['fragment host trick', 'https://evil.com#.supabase.co/storage/v1/object/public/mockups/x'],
+    ['query host trick', 'https://evil.com?.supabase.co/storage/v1/object/public/mockups/x'],
+    ['backslash host trick', 'https://evil.com\\.supabase.co/storage/v1/object/public/mockups/x'],
+    ['userinfo', 'https://evil.com@abc.supabase.co/storage/v1/object/public/mockups/x'],
+    ['port', 'https://abc.supabase.co:8443/storage/v1/object/public/mockups/x'],
+    ['dot-dot segment', 'https://abc.supabase.co/storage/v1/object/public/mockups/../other/x'],
+    ['encoded dot-dot', 'https://abc.supabase.co/storage/v1/object/public/mockups/%2E%2e/x'],
+    ['non-string', 42],
   ])('rejects imageUrl on %s and never fetches', async (_n, imageUrl) => {
     const fetchImage = jest.fn();
     const res = await call({ body: { tiles: [tile({ imageUrl })] }, fetchImage });
     expect(res.status).toBe(400);
     expect(fetchImage).not.toHaveBeenCalled();
+  });
+  it('rejects a non-object body', async () => {
+    expect((await call({ body: 'tiles' })).status).toBe(400);
+    expect((await call({ body: null })).status).toBe(400);
   });
   it('rejects labels over 120 characters', async () => {
     expect((await call({ body: { tiles: [tile({ line1: 'a'.repeat(121) })] } })).status).toBe(400);
@@ -67,6 +79,11 @@ describe('orderPhotoResponse', () => {
     expect((await sharp(res.body).metadata()).format).toBe('jpeg');
     expect(fetchImage).toHaveBeenCalledWith(GOOD_URL);
   });
+  it('fetches the validated URL', async () => {
+    const fetchImage = jest.fn().mockResolvedValue(await png());
+    await call({ body: { tiles: [tile({ imageUrl: GOOD_URL })] }, fetchImage });
+    expect(fetchImage).toHaveBeenCalledTimes(1);
+  });
   it('falls back to a label-only tile and logs when a fetch fails', async () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const fetchImage = jest.fn().mockRejectedValue(new Error('timeout'));
@@ -77,5 +94,27 @@ describe('orderPhotoResponse', () => {
     expect(line).toMatchObject({ level: 'warn', event: 'order_photo_fetch_failed', url: GOOD_URL, reason: 'timeout' });
     expect(JSON.stringify(line)).not.toContain(SECRET);
     spy.mockRestore();
+  });
+});
+
+describe('defaultFetchImage', () => {
+  const realFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = realFetch;
+  });
+  const respond = (over) => ({ ok: true, headers: new Map(), arrayBuffer: async () => new ArrayBuffer(4), ...over });
+
+  it('refuses redirects', async () => {
+    global.fetch = jest.fn().mockResolvedValue(respond());
+    await defaultFetchImage(GOOD_URL);
+    expect(global.fetch.mock.calls[0][1].redirect).toBe('error');
+  });
+  it('rejects a declared size over 10 MB', async () => {
+    global.fetch = jest.fn().mockResolvedValue(respond({ headers: new Map([['content-length', String(MAX_IMAGE_BYTES + 1)]]) }));
+    await expect(defaultFetchImage(GOOD_URL)).rejects.toThrow(/too large/);
+  });
+  it('rejects a body over 10 MB', async () => {
+    global.fetch = jest.fn().mockResolvedValue(respond({ arrayBuffer: async () => new ArrayBuffer(MAX_IMAGE_BYTES + 1) }));
+    await expect(defaultFetchImage(GOOD_URL)).rejects.toThrow(/too large/);
   });
 });
