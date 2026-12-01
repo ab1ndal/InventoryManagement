@@ -417,7 +417,9 @@ end $$;
 -- online_order_checkpoint: as migration_online_orders_rebook.sql plus step 'awb_attempt'
 --   (fenced like 'awb', status 'processing', write-once: sets awb_attempted_at = now() if null).
 --   The edge writes it right before the AWB call, so a later failure never returns the order to
---   'processed' and the drift re-check is skipped.
+--   'processed' (a drift found on Retry stays 'processing' with process_error for Send back).
+--   'sr_create' / 'sr_create_failed' are also accepted at 'processed' (a payment-time create
+--   still in flight when Confirm stock commits).
 -- _online_resend_reset(p_order_id uuid, p_status text): as before, and also clears
 --   awb_attempted_at, chosen_courier_id and chosen_rate (a rebook books again from a fresh choice). Package kept.
 --   p_status 'processed' keeps process_plan and available_qty (the one body serves both resets).
@@ -524,7 +526,9 @@ begin
       update public.orders set cf_order_id = d ->> 'cf_order_id', updated_at = now() where id = o.id;
     end if;
   elsif p_step in ('sr_create', 'sr_create_failed') then
-    if o.status not in ('paid', 'processing', 'cancelling') then
+    -- 'processed': a payment-time create still in flight when Confirm stock commits must be
+    -- recorded, or its Shiprocket order is orphaned and Choose creates a second one.
+    if o.status not in ('paid', 'processed', 'processing', 'cancelling') then
       raise exception 'checkpoint %: order is %', p_step, o.status;
     end if;
     -- A keyless (job) create landing during send back / rebook must not write ids that the

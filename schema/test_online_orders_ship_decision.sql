@@ -325,6 +325,30 @@ begin
 end $$;
 rollback;
 
+-- sr_create_records_at_processed (a payment-time create in flight when Confirm stock commits)
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 5);
+  p uuid := pg_temp.paid_ship(v, 1, 1);
+  r jsonb;
+  o public.orders;
+begin
+  perform public.online_order_confirm_stock(p, null);
+  assert pg_temp.status(p) = 'processed' and (select sr_order_id is null from public.orders where id = p), 'processed, no sr order';
+  r := public.online_order_checkpoint(p, 'sr_create_failed', '{"error":"timeout"}');
+  assert r = '{"step":"sr_create_failed","skipped":false}'::jsonb, r::text;
+  r := public.online_order_checkpoint(p, 'sr_create', '{"sr_order_id":"951","sr_shipment_id":"952"}');
+  assert r = '{"step":"sr_create","skipped":false}'::jsonb, r::text;
+  select * into o from public.orders where id = p;
+  assert o.status = 'processed' and o.sr_order_id = '951' and o.sr_shipment_id = '952' and o.sr_sync_status = 'ok',
+    'ids recorded at processed: ' || row_to_json(o)::text;
+  r := public.online_order_checkpoint(p, 'sr_create', '{"sr_order_id":"961","sr_shipment_id":"962"}');
+  assert r = '{"step":"sr_create","skipped":true}'::jsonb and (select sr_order_id = '951' from public.orders where id = p),
+    'second create does not overwrite: ' || r::text;
+end $$;
+rollback;
+
 -- confirm_stock_all_unavailable_repeat_returns_stored
 begin;
 do $$
