@@ -7,7 +7,10 @@
 --     schema/migration_online_orders.sql schema/migration_online_orders_r7.sql \
 --     schema/migration_online_orders_any_state.sql \
 --     schema/migration_online_orders_refunds.sql schema/migration_online_orders_ship.sql \
---     schema/migration_online_orders_rebook.sql schema/test_online_orders.sql
+--     schema/migration_online_orders_rebook.sql schema/migration_online_returns.sql \
+--     schema/migration_online_orders_pickup.sql schema/migration_online_orders_porter.sql \
+--     schema/migration_online_orders_holds.sql schema/migration_online_orders_whatsapp.sql \
+--     schema/test_online_orders.sql
 -- Concurrency (two real sessions): schema/test_harness/concurrency_test.sh
 \set ON_ERROR_STOP 1
 set client_min_messages = warning;
@@ -278,7 +281,7 @@ begin
   assert pg_temp.credit(c) = 200, 'credit stays debited';
   assert (select count(*) from public.store_credit_ledger where customerid = c and reason = 'spent') = 1, 'spent ledger row';
   assert (select array_agg(kind order by kind) from public.order_jobs where order_id = r.order_id)
-         = array['email_confirmed', 'email_shop', 'shiprocket_create'], 'jobs enqueued';
+         = array['email_confirmed', 'email_shop', 'shiprocket_create', 'whatsapp_shop'], 'jobs enqueued';
   assert (select identity_verified from public.orders where id = r.order_id), 'verified identity';
 end $$;
 rollback;
@@ -297,7 +300,7 @@ begin
   res := pg_temp.pay(r.order_ref);
   assert res ->> 'result' = 'already', 'second confirm already: ' || res::text;
   assert pg_temp.stock(v) = 3, 'stock taken once';
-  assert (select count(*) from public.order_jobs where order_id = r.order_id) = 3, 'jobs enqueued once';
+  assert (select count(*) from public.order_jobs where order_id = r.order_id) = 4, 'jobs enqueued once';
   -- a different payment for a paid order must be refunded, not absorbed
   res := public.online_order_confirm_payment(r.order_ref, 'cfpay_other', pg_temp.gw(r.order_ref), 'INR');
   assert res ->> 'result' = 'refund_required' and res ->> 'reason' = 'duplicate_payment', 'duplicate payment';
@@ -1128,7 +1131,7 @@ begin
   select * into r from pg_temp.mk_order(jsonb_build_array(jsonb_build_object('v', v, 'qty', 1)));
   perform pg_temp.pay(r.order_ref);
   select count(*) into n from public.online_jobs_claim(10);
-  assert n = 3, 'claims 3 jobs';
+  assert n = 4, 'claims 4 jobs';
   assert (select count(*) from public.online_jobs_claim(10)) = 0, 'running jobs not re-claimed within lease';
   select * into j from public.order_jobs where order_id = r.order_id and kind = 'email_shop';
   perform public.online_job_finish(j.id, false, 'smtp down');

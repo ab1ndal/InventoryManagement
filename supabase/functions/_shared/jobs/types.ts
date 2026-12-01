@@ -6,6 +6,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CashfreeClient } from "../cashfree.ts";
 import type { ShiprocketClient } from "../shiprocket.ts";
+import type { WhatsAppClient } from "../whatsapp.ts";
 
 export type OrderJob = {
   id: string;
@@ -18,12 +19,16 @@ export type Mailer = {
   send(msg: { to: string; subject: string; text: string; html?: string }): Promise<unknown>;
 };
 
+/** Shop-staff WhatsApp alert settings; empty `to` or `photoSecret` means not configured. */
+export type WhatsAppEnv = { to: string; template: string; remitText: string; photoUrl: string; photoSecret: string };
+
 export type JobContext = {
   db: SupabaseClient; // service role
   cashfree: CashfreeClient | null; // null when secrets are not configured
   shiprocket: ShiprocketClient | null;
   mailer: Mailer;
-  env: { siteUrl: string; shopEmail: string };
+  whatsapp: WhatsAppClient | null; // null when WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID are missing
+  env: { siteUrl: string; shopEmail: string; whatsapp: WhatsAppEnv };
 };
 
 export type JobHandler = (ctx: JobContext, job: OrderJob) => Promise<void>;

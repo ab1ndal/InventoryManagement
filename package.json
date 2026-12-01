@@ -36,6 +36,7 @@
     "react-plotly.js": "^2.6.0",
     "react-router-dom": "^7.6.2",
     "react-scripts": "^5.0.1",
+    "sharp": "0.35.5",
     "sonner": "^2.0.5",
     "tailwind-merge": "^3.3.1",
     "tailwindcss": "^3.4.17",
@@ -76,7 +77,8 @@
       "^react-router/dom$": "<rootDir>/node_modules/react-router/dist/development/dom-export.js",
       "^react-router$": "<rootDir>/node_modules/react-router/dist/development/index.js",
       "^react-router-dom$": "<rootDir>/node_modules/react-router-dom/dist/index.js",
-      "^zod/v4/core$": "<rootDir>/node_modules/zod/v4/core/index.cjs"
+      "^zod/v4/core$": "<rootDir>/node_modules/zod/v4/core/index.cjs",
+      "^@img/(sharp-[^/]+)/sharp.node$": "<rootDir>/node_modules/@img/$1/index.cjs"
     }
   },
   "devDependencies": {

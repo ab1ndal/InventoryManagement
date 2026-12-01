@@ -14,6 +14,7 @@ import { FakeDb, fakeItems, fakeOrder, FakeShiprocket, FULL_PLAN, ITEM_A, ITEM_B
 import { handle } from "./jobs/shiprocket_create.ts";
 import type { JobContext } from "./jobs/types.ts";
 import type { SrOrderInput } from "./shiprocket.ts";
+import { testEnv } from "./pay_testing.ts";
 
 const SHOP = "shop@example.com";
 
@@ -183,7 +184,8 @@ function jobCtx(db: FakeDb, sr: FakeShiprocket | null): JobContext {
     cashfree: null,
     shiprocket: sr,
     mailer: { send: () => Promise.resolve() },
-    env: { siteUrl: "https://www.bindalscreations.com", shopEmail: SHOP },
+    whatsapp: null,
+    env: { siteUrl: "https://www.bindalscreations.com", shopEmail: SHOP, whatsapp: testEnv.whatsapp },
   };
 }
 

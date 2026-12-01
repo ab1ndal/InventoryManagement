@@ -1,6 +1,7 @@
 /** Test doubles for the Pay slice (Store, Cashfree, Shiprocket, deps). No network, no database. */
 
 import type { AppDeps, AppEnv, OrderItemRow, OrderRow, Store, VariantRow } from "./context.ts";
+import type { ProductImage } from "./shopAlert.ts";
 import { DbError } from "./context.ts";
 import {
   type CashfreeClient,
@@ -34,6 +35,13 @@ export const testEnv: AppEnv = {
   cronSecret: CRON_SECRET,
   cashfreeMode: "sandbox",
   shopEmail: "shop@example.com",
+  whatsapp: {
+    to: "910000000000",
+    template: "shop_new_web_order",
+    remitText: "1 working day",
+    photoUrl: "https://www.bindalscreations.com/api/order-photo",
+    photoSecret: "test-secret",
+  },
 };
 
 export function variant(over: Partial<VariantRow> = {}): VariantRow {
@@ -111,6 +119,7 @@ export class FakeStore implements Store {
   orders: OrderRow[] = [];
   items = new Map<string, OrderItemRow[]>();
   vouchers = new Map<string, number>();
+  images: ProductImage[] = [];
   tokenHashes = new Map<string, string>();
   statusFailures = new Map<string, number>();
   calls: RpcCall[] = [];
@@ -157,6 +166,9 @@ export class FakeStore implements Store {
   }
   voucherValue(code: string) {
     return Promise.resolve(this.vouchers.get(code) ?? null);
+  }
+  productImages(productIds: string[]) {
+    return Promise.resolve(this.images.filter((i) => productIds.includes(i.productid)));
   }
   setAccessTokenHash(orderId: string, hash: string) {
     this.tokenHashes.set(orderId, hash);

@@ -1,7 +1,8 @@
 {
   "trailingSlash": false,
   "functions": {
-    "api/render.js": { "includeFiles": "build/shell.html" }
+    "api/render.js": { "includeFiles": "build/shell.html" },
+    "api/order-photo.js": { "includeFiles": "src/orderPhoto/fonts/**", "maxDuration": 30 }
   },
   "headers": [
     {

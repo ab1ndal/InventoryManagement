@@ -34,6 +34,31 @@ Deno.test("readEnv: required vars, defaults, CASHFREE_ENV validation", () => {
   assertEquals(readEnv(env({ ...base, CASHFREE_ENV: "production" })).cashfreeMode, "production");
 });
 
+Deno.test("readEnv: WhatsApp shop alert defaults and overrides", () => {
+  assertEquals(readEnv(env({ ...base, SITE_URL: "https://shop.test/" })).whatsapp, {
+    to: "",
+    template: "shop_new_web_order",
+    remitText: "1 working day",
+    photoUrl: "https://shop.test/api/order-photo",
+    photoSecret: "",
+  });
+  const e = readEnv(env({
+    ...base,
+    WHATSAPP_SHOP_TO: "910000000000",
+    WHATSAPP_TEMPLATE: "t2",
+    WHATSAPP_REMIT_TEXT: "2 working days",
+    ORDER_PHOTO_URL: "https://p.test/x",
+    ORDER_PHOTO_SECRET: "test-secret",
+  }));
+  assertEquals(e.whatsapp, {
+    to: "910000000000",
+    template: "t2",
+    remitText: "2 working days",
+    photoUrl: "https://p.test/x",
+    photoSecret: "test-secret",
+  });
+});
+
 Deno.test("clients are null when their secrets are missing", () => {
   assertEquals(cashfreeFromEnv(env({ CASHFREE_CLIENT_ID: "id" }), "sandbox"), null);
   assert(cashfreeFromEnv(env({ CASHFREE_CLIENT_ID: "id", CASHFREE_CLIENT_SECRET: "s" }), "sandbox") !== null);
@@ -118,4 +143,19 @@ Deno.test("browserEndpoint: ApiError → {error, code}; unexpected → bare 500 
   const b = await browserEndpoint(req(), [ORIGIN], "x", () => Promise.reject(new Error("secret detail")));
   assertEquals([b.status, await b.json()], [500, { error: "internal error", code: "internal" }]);
   assertEquals(b.headers.get("access-control-allow-origin"), ORIGIN);
+});
+
+Deno.test("store.productImages: selects productimages by product id; empty list makes no request", async () => {
+  const { store, calls } = storeWith(() =>
+    jsonResponse(200, [{ productid: "BC25001", productcolor: null, displayorder: "2", imageurl: "https://x/a.webp" }])
+  );
+  assertEquals(await store.productImages([]), []);
+  assertEquals(calls.length, 0);
+  assertEquals(await store.productImages(["BC25001", "BC25002"]), [
+    { productid: "BC25001", productcolor: null, displayorder: 2, imageurl: "https://x/a.webp" },
+  ]);
+  const u = decodeURIComponent(calls[0].url);
+  assert(new URL(calls[0].url).pathname.endsWith("/productimages"));
+  assert(u.includes("select=productid,productcolor,displayorder,imageurl"), u);
+  assert(u.includes("productid=in.(BC25001,BC25002)"), u);
 });

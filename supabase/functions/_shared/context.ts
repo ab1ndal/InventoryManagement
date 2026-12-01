@@ -30,7 +30,9 @@ import {
   supabaseVerifier,
   type VerifyJwt,
 } from "./http.ts";
-import type { JobContext, Mailer } from "./jobs/types.ts";
+import type { JobContext, Mailer, WhatsAppEnv } from "./jobs/types.ts";
+import type { ProductImage } from "./shopAlert.ts";
+import { type WhatsAppClient, whatsappFromEnv } from "./whatsapp.ts";
 
 // ---------------------------------------------------------------- logging
 
@@ -193,6 +195,8 @@ export type Store = {
   orderById(id: string): Promise<OrderRow | null>;
   orderItems(orderId: string): Promise<OrderItemRow[]>;
   voucherValue(code: string): Promise<number | null>;
+  /** Storefront photos of these products (any colour), for the shop WhatsApp alert. */
+  productImages(productIds: string[]): Promise<ProductImage[]>;
   /** R10: a retried create-order issues a fresh token (only its hash is stored). */
   setAccessTokenHash(orderId: string, hash: string): Promise<void>;
   /** Failed order-status lookups in the last hour for this key (R10 rate limit). */
@@ -301,6 +305,20 @@ export function createStore(db: SupabaseClient): Store {
       return row ? Number(row.value) : null;
     },
 
+    async productImages(productIds) {
+      if (productIds.length === 0) return [];
+      const rows = check(
+        await db.from("productimages").select("productid, productcolor, displayorder, imageurl").in("productid", productIds),
+        "productimages",
+      ) as unknown as Record<string, unknown>[];
+      return rows.map((r) => ({
+        productid: String(r.productid),
+        productcolor: r.productcolor == null ? null : String(r.productcolor),
+        displayorder: r.displayorder == null ? null : Number(r.displayorder),
+        imageurl: String(r.imageurl),
+      }));
+    },
+
     async setAccessTokenHash(orderId, hash) {
       check(
         await db.from("orders").update({ access_token_hash: hash, updated_at: new Date().toISOString() }).eq(
@@ -370,6 +388,8 @@ export type AppEnv = {
   cashfreeMode: CashfreeEnv;
   /** Shop inbox for new-order alerts (GMAIL_USER). */
   shopEmail: string;
+  /** Shop-staff WhatsApp alert (WHATSAPP_SHOP_TO, ORDER_PHOTO_SECRET...). */
+  whatsapp: WhatsAppEnv;
 };
 
 export type AppDeps = {
@@ -394,16 +414,24 @@ export function readEnv(get: EnvGet = (n) => Deno.env.get(n)): AppEnv {
   };
   const mode = (get("CASHFREE_ENV")?.trim() || "sandbox") as CashfreeEnv;
   if (mode !== "sandbox" && mode !== "production") throw new Error(`CASHFREE_ENV must be sandbox|production`);
+  const siteUrl = (get("SITE_URL")?.trim() || "https://www.bindalscreations.com").replace(/\/+$/, "");
   return {
     supabaseUrl: required("SUPABASE_URL").replace(/\/+$/, ""),
     serviceRoleKey: required("SUPABASE_SERVICE_ROLE_KEY"),
     anonKey: get("SUPABASE_ANON_KEY")?.trim() ?? "",
     allowedOrigins: parseAllowedOrigins(get("ALLOWED_ORIGIN")),
-    siteUrl: (get("SITE_URL")?.trim() || "https://www.bindalscreations.com").replace(/\/+$/, ""),
+    siteUrl,
     ipHashSalt: get("IP_HASH_SALT")?.trim() ?? "",
     cronSecret: get("CRON_SECRET")?.trim() ?? "",
     cashfreeMode: mode,
     shopEmail: get("GMAIL_USER")?.trim() ?? "",
+    whatsapp: {
+      to: get("WHATSAPP_SHOP_TO")?.trim() ?? "",
+      template: get("WHATSAPP_TEMPLATE")?.trim() || "shop_new_web_order",
+      remitText: get("WHATSAPP_REMIT_TEXT")?.trim() || "1 working day",
+      photoUrl: get("ORDER_PHOTO_URL")?.trim() || `${siteUrl}/api/order-photo`,
+      photoSecret: get("ORDER_PHOTO_SECRET")?.trim() ?? "",
+    },
   };
 }
 
@@ -450,7 +478,9 @@ export function jobKicker(env: AppEnv, fetchFn: typeof fetch = fetch): () => voi
 }
 
 /** Real dependencies from the function's environment (index.ts only). */
-export function appDeps(get: EnvGet = (n) => Deno.env.get(n)): AppDeps & { db: SupabaseClient; mailer: Mailer } {
+export function appDeps(
+  get: EnvGet = (n) => Deno.env.get(n),
+): AppDeps & { db: SupabaseClient; mailer: Mailer; whatsapp: WhatsAppClient | null } {
   const env = readEnv(get);
   if (!env.ipHashSalt) logEvent("warn", "ip_hash_salt_missing", { effect: "IP rate limits disabled" });
   const db = serviceDb(env);
@@ -460,6 +490,7 @@ export function appDeps(get: EnvGet = (n) => Deno.env.get(n)): AppDeps & { db: S
     cashfree: cashfreeFromEnv(get, env.cashfreeMode),
     shiprocket: shiprocketFromEnv(get, dbTokenStore(db)),
     mailer: createMailer({ user: get("GMAIL_USER"), appPassword: get("GMAIL_APP_PASSWORD"), fromName: SHOP_NAME }),
+    whatsapp: whatsappFromEnv(get),
     verifyJwt: supabaseVerifier(db),
     env,
     now: () => new Date(),
@@ -469,12 +500,15 @@ export function appDeps(get: EnvGet = (n) => Deno.env.get(n)): AppDeps & { db: S
 }
 
 /** JobContext for run-jobs handlers (shape fixed by jobs/types.ts). */
-export function jobContext(deps: AppDeps & { db: SupabaseClient; mailer: Mailer }): JobContext {
+export function jobContext(
+  deps: AppDeps & { db: SupabaseClient; mailer: Mailer; whatsapp: WhatsAppClient | null },
+): JobContext {
   return {
     db: deps.db,
     cashfree: deps.cashfree,
     shiprocket: deps.shiprocket,
     mailer: deps.mailer,
-    env: { siteUrl: deps.env.siteUrl, shopEmail: deps.env.shopEmail },
+    whatsapp: deps.whatsapp,
+    env: { siteUrl: deps.env.siteUrl, shopEmail: deps.env.shopEmail, whatsapp: deps.env.whatsapp },
   };
 }
