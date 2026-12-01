@@ -131,6 +131,7 @@ Deno.test("process happy path: steps in order, checkpoints after each, marks pac
     "online_order_claim",
     "online_order_prepare_process",
     "online_order_claim",
+    "checkpoint:awb_attempt",
     "checkpoint:awb",
     "online_order_claim",
     "checkpoint:pickup",

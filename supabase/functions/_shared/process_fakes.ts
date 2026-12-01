@@ -57,6 +57,7 @@ export function fakeOrder(over: Partial<OrderRow> = {}): OrderRow {
     chosen_courier_id: null,
     chosen_rate: null,
     porter_fare: null,
+    awb_attempted_at: null,
     sr_order_id: "111",
     sr_shipment_id: "222",
     sr_updated_at: null,
@@ -330,6 +331,7 @@ export class FakeDb implements OrdersDb {
           if (o.status !== "processing") throw raised(fn, `checkpoint ${step}: order is ${o.status}`);
           const col = {
             sr_update: "sr_updated_at",
+            awb_attempt: "awb_attempted_at",
             awb: "awb",
             pickup: "pickup_requested_at",
             manifest: "manifest_url",
@@ -404,6 +406,7 @@ export class FakeDb implements OrdersDb {
           process_plan: keepPlan ? o.process_plan : null,
           chosen_courier_id: null,
           chosen_rate: null,
+          awb_attempted_at: null,
           process_error: null,
           problem: null,
           sr_attempt: o.sr_attempt + 1,
@@ -580,6 +583,9 @@ export class FakeDb implements OrdersDb {
             fn,
             `return_to_processed: AWB ${o.awb} already assigned — Retry instead`,
           );
+        }
+        if (o.awb_attempted_at !== null) {
+          throw raised(fn, "return_to_processed: AWB already requested (it may exist) — Retry or Send back instead");
         }
         Object.assign(o, {
           status: "processed",

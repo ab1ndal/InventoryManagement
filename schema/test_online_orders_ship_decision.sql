@@ -173,6 +173,7 @@ begin
   perform public.online_order_set_choice(p, null, pg_temp.pkg(), 7, 120);
   perform public.online_order_claim(p, 'process', null, 'op-pack');
   perform public.online_order_prepare_process(p, null);
+  perform public.online_order_checkpoint(p, 'awb_attempt', '{}', 'op-pack');
   perform public.online_order_checkpoint(p, 'awb', jsonb_build_object('awb', 'AWB' || left(p::text, 8), 'courier_id', 7, 'courier_name', 'Test Courier'), 'op-pack');
   perform public.online_order_checkpoint(p, 'label', '{"label_url":"https://x/label.pdf"}', 'op-pack');
   perform public.online_order_mark_packed(p, '{}'::jsonb, null, 'op-pack');
@@ -779,6 +780,69 @@ begin
 end $$;
 rollback;
 
+-- awb_attempt_checkpoint_sets_once_and_is_fenced
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.chosen(v, 1, 1);
+  t timestamptz;
+  r jsonb;
+begin
+  begin
+    perform public.online_order_checkpoint(p, 'awb_attempt', '{}', 'k-process');
+    assert false, 'not processing: refused';
+  exception when raise_exception then
+    assert sqlerrm like 'checkpoint awb_attempt: %', sqlerrm;
+  end;
+  perform public.online_order_claim(p, 'process', null, 'k-process');
+  begin
+    perform public.online_order_checkpoint(p, 'awb_attempt', '{}', null);
+    assert false, 'no key refused';
+  exception when raise_exception then
+    assert sqlerrm like 'checkpoint awb_attempt: stale operation%', sqlerrm;
+  end;
+  begin
+    perform public.online_order_checkpoint(p, 'awb_attempt', '{}', 'k-other');
+    assert false, 'other key refused';
+  exception when raise_exception then
+    assert sqlerrm like 'checkpoint awb_attempt: stale operation%', sqlerrm;
+  end;
+  assert (select awb_attempted_at is null from public.orders where id = p), 'refusals wrote nothing';
+  r := public.online_order_checkpoint(p, 'awb_attempt', '{}', 'k-process');
+  assert r = '{"step":"awb_attempt","skipped":false}'::jsonb, r::text;
+  select awb_attempted_at into t from public.orders where id = p;
+  assert t is not null, 'set';
+  update public.orders set awb_attempted_at = t - interval '1 hour' where id = p;
+  r := public.online_order_checkpoint(p, 'awb_attempt', '{}', 'k-process');
+  assert r = '{"step":"awb_attempt","skipped":true}'::jsonb, 'write-once: ' || r::text;
+  assert (select awb_attempted_at = t - interval '1 hour' from public.orders where id = p), 'first attempt time kept';
+  assert (select count(*) from public.order_events
+           where order_id = p and kind = 'checkpoint' and data ->> 'step' = 'awb_attempt') = 1, 'one event';
+end $$;
+rollback;
+
+-- return_to_processed_refused_after_awb_attempt (the AWB call got no answer: an AWB may exist)
+begin;
+do $$
+declare
+  v uuid := pg_temp.mk_variant(1000, 9);
+  p uuid := pg_temp.chosen(v, 1, 1);
+begin
+  perform public.online_order_claim(p, 'process', null, 'k-process');
+  perform public.online_order_prepare_process(p, null);
+  perform public.online_order_checkpoint(p, 'awb_attempt', '{}', 'k-process');
+  begin
+    perform public.online_order_return_to_processed(p, null, 'k-process', 'courier refused');
+    assert false, 'after an AWB request refused';
+  exception when raise_exception then
+    assert sqlerrm like 'return_to_processed: AWB already requested%', sqlerrm;
+  end;
+  assert (select status = 'processing' and op_key = 'k-process' and awb is null and awb_attempted_at is not null
+            from public.orders where id = p), 'stays processing for Retry / Send back';
+end $$;
+rollback;
+
 -- ===================================================================
 -- send back and rebook
 -- ===================================================================
@@ -797,6 +861,7 @@ begin
   perform public.online_order_claim(p, 'process', null, 'op-old');
   plan := public.online_order_prepare_process(p, null);
   update public.orders set sr_order_id = '111', sr_shipment_id = '222' where id = p;
+  perform public.online_order_checkpoint(p, 'awb_attempt', '{}', 'op-old');
   perform public.online_order_checkpoint(p, 'awb', '{"awb":"AWBOLD","courier_id":7,"courier_name":"T"}', 'op-old');
   update public.orders set op_lease_until = now() - interval '1 minute' where id = p;
   perform public.online_order_claim(p, 'send_back', null, 'op-sb');
@@ -810,6 +875,7 @@ begin
      and o.courier_id is null and o.courier_name is null and o.courier is null, 'booking cleared';
   assert o.chosen_courier_id is null and o.chosen_rate is null, 'choice cleared: Choose again';
   assert o.package_weight_kg = 0.8 and o.package_length_cm = 30, 'package kept as the prefill';
+  assert o.awb_attempted_at is null, 'AWB request cleared with the booking';
   assert o.op_key is null and o.op_action is null and o.sr_cancelled_op_key is null, 'op cleared';
   assert (select available_qty = 1 and stock_taken = 1 and refunded_qty = 1 and shipped_qty = 0
             from public.order_items where order_id = p), 'shelf check kept';
@@ -861,6 +927,7 @@ begin
   assert o.status = 'paid' and o.process_plan is null and o.sr_attempt = 2 and o.bill_id is not null, 'rebook: paid, plan cleared';
   assert (select available_qty is null from public.order_items where order_id = p), 'shelf check again';
   assert o.chosen_courier_id is null and o.chosen_rate is null, 'choice cleared';
+  assert o.awb_attempted_at is null, 'AWB request cleared';
   assert (select to_status from public.order_events where order_id = p and kind = 'rebooked') = 'paid', 'event to paid';
 end $$;
 rollback;
@@ -1015,6 +1082,7 @@ begin
                            'public._order_tracking_json(uuid)',
                            'public.online_order_set_choice(uuid, uuid, jsonb, integer, numeric)',
                            'public.online_order_return_to_processed(uuid, uuid, text, text)',
+                           'public.online_order_checkpoint(uuid, text, jsonb, text)',
                            'public._online_resend_reset(uuid, text)',
                            'public._online_resend_reset_processed(uuid)',
                            'public.online_order_send_back(uuid, uuid, text)',
@@ -1025,7 +1093,7 @@ begin
   end loop;
   -- New order columns: admins read orders through the table-level select grant (RLS admin-only).
   foreach f in array array['package_weight_kg', 'package_length_cm', 'package_breadth_cm', 'package_height_cm',
-                           'chosen_courier_id', 'chosen_rate', 'porter_fare'] loop
+                           'chosen_courier_id', 'chosen_rate', 'porter_fare', 'awb_attempted_at'] loop
     assert has_column_privilege('authenticated', 'public.orders', f, 'select'), f || ': admin screen reads it';
     assert not has_column_privilege('anon', 'public.orders', f, 'select'), f || ': anon must not read';
     assert not has_column_privilege('authenticated', 'public.orders', f, 'update'), f || ': written by functions only';

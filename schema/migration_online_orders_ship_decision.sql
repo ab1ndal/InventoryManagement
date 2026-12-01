@@ -396,7 +396,8 @@ end $$;
 -- ============================== CONTRACT ==============================
 -- orders gains (all nullable): package_weight_kg numeric(5,1) 0.1–30, package_length_cm,
 --   package_breadth_cm, package_height_cm int 1–150, chosen_courier_id int (Shiprocket
---   courier_company_id), chosen_rate numeric(10,2) >= 0, porter_fare numeric(10,2) >= 0. Admins
+--   courier_company_id), chosen_rate numeric(10,2) >= 0, porter_fare numeric(10,2) >= 0,
+--   awb_attempted_at timestamptz (set just before the edge asks Shiprocket for an AWB). Admins
 --   read them through the existing table-level select grant on orders (RLS admin-only); nothing
 --   else is granted.
 -- online_order_set_choice(p_order_id uuid, p_actor uuid, p_package jsonb, p_courier_id int,
@@ -409,11 +410,16 @@ end $$;
 -- online_order_return_to_processed(p_order_id uuid, p_actor uuid, p_op_key text, p_error text)
 --   returns void
 --   A Choose that failed before an AWB. Fenced by op key; status 'processing', op_action
---   'process' and awb null, else raises. → 'processed', op_* cleared, process_error = p_error,
+--   'process', awb null and awb_attempted_at null (an AWB call that got no answer may have
+--   booked one), else raises. → 'processed', op_* cleared, process_error = p_error,
 --   sr_updated_at null (the next Choose sends its package again). Plan, refunds, Shiprocket
 --   order, package and choice kept. Event 'choose_failed' processing → processed {error, op_key}.
+-- online_order_checkpoint: as migration_online_orders_rebook.sql plus step 'awb_attempt'
+--   (fenced like 'awb', status 'processing', write-once: sets awb_attempted_at = now() if null).
+--   The edge writes it right before the AWB call, so a later failure never returns the order to
+--   'processed' and the drift re-check is skipped.
 -- _online_resend_reset(p_order_id uuid, p_status text): as before, and also clears
---   chosen_courier_id and chosen_rate (a rebook books again from a fresh choice). Package kept.
+--   awb_attempted_at, chosen_courier_id and chosen_rate (a rebook books again from a fresh choice). Package kept.
 --   p_status 'processed' keeps process_plan and available_qty (the one body serves both resets).
 -- _online_resend_reset_processed(p_order_id uuid): send back of a Choose =
 --   _online_resend_reset(p_order_id, 'processed'): same clears, but keeps process_plan,
@@ -442,7 +448,8 @@ alter table public.orders
   add column if not exists package_height_cm int check (package_height_cm between 1 and 150),
   add column if not exists chosen_courier_id int,
   add column if not exists chosen_rate numeric(10,2) check (chosen_rate >= 0),
-  add column if not exists porter_fare numeric(10,2) check (porter_fare >= 0);
+  add column if not exists porter_fare numeric(10,2) check (porter_fare >= 0),
+  add column if not exists awb_attempted_at timestamptz;
 
 -- ---------- save the shipper choice ----------
 create or replace function public.online_order_set_choice(
@@ -480,6 +487,117 @@ begin
 end;
 $$;
 
+-- ---------- checkpoint: record the AWB request ----------
+-- As migration_online_orders_rebook.sql plus 'awb_attempt'. Once an AWB has been asked for, a
+-- failure (even with no answer) keeps the order 'processing' for Retry / Send back: a Choose
+-- that went back to 'processed' could book a second AWB with another courier.
+create or replace function public.online_order_checkpoint(
+  p_order_id uuid, p_step text, p_data jsonb, p_op_key text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  o public.orders;
+  v_skip boolean := false;
+  d jsonb := coalesce(p_data, '{}'::jsonb);
+  v_event jsonb;
+begin
+  select * into o from public.orders where id = p_order_id for update;
+  if not found then raise exception 'order % not found', p_order_id; end if;
+
+  -- Operation steps always need the owning key; shared steps are fenced when a key is given
+  -- (Process passes its key; the shiprocket_create job and webhooks pass none).
+  if (p_step in ('sr_update', 'awb_attempt', 'awb', 'pickup', 'manifest', 'label', 'sr_cancelled')
+      and (p_op_key is null or o.op_key is distinct from p_op_key))
+     or (p_step in ('error', 'sr_create', 'sr_create_failed')
+      and p_op_key is not null and o.op_key is distinct from p_op_key) then
+    raise exception 'checkpoint %: stale operation', p_step;
+  end if;
+  v_event := jsonb_build_object('step', p_step, 'data', d);
+
+  if p_step = 'cf_order' then
+    if o.status <> 'pending_payment' then raise exception 'checkpoint cf_order: order is %', o.status; end if;
+    v_skip := o.cf_order_id is not null;
+    if not v_skip then
+      update public.orders set cf_order_id = d ->> 'cf_order_id', updated_at = now() where id = o.id;
+    end if;
+  elsif p_step in ('sr_create', 'sr_create_failed') then
+    if o.status not in ('paid', 'processing', 'cancelling') then
+      raise exception 'checkpoint %: order is %', p_step, o.status;
+    end if;
+    -- A keyless (job) create landing during send back / rebook must not write ids that the
+    -- op is about to clear; skipping lets the job settle.
+    v_skip := o.sr_order_id is not null or coalesce(o.op_action, '') in ('send_back', 'rebook');
+    if not v_skip and p_step = 'sr_create' then
+      update public.orders set sr_order_id = d ->> 'sr_order_id', sr_shipment_id = d ->> 'sr_shipment_id',
+             sr_sync_status = 'ok', sr_last_error = null, updated_at = now() where id = o.id;
+    elsif not v_skip then
+      update public.orders set sr_sync_status = 'failed', sr_last_error = d ->> 'error', updated_at = now() where id = o.id;
+    end if;
+  elsif p_step = 'error' then
+    if o.status not in ('paid', 'processing', 'cancelling') then
+      raise exception 'checkpoint error: order is %', o.status;
+    end if;
+    update public.orders set process_error = d ->> 'error', op_lease_until = now(), updated_at = now() where id = o.id;
+  elsif p_step = 'sr_cancelled' then
+    if coalesce(o.op_action, '') not in ('send_back', 'rebook') then
+      raise exception 'checkpoint sr_cancelled: no send back / rebook in progress (op %)', o.op_action;
+    end if;
+    -- Recorded once per op, so a retry with the same key never cancels twice.
+    v_skip := o.sr_cancelled_op_key is not distinct from p_op_key;
+    v_event := jsonb_build_object('step', p_step, 'op_key', p_op_key, 'data', jsonb_build_object(
+      'at', now(), 'awb', coalesce(nullif(d ->> 'awb', ''), o.awb),
+      'sr_order_id', coalesce(nullif(d ->> 'sr_order_id', ''), o.sr_order_id)));
+    if not v_skip then
+      update public.orders set sr_cancelled_op_key = p_op_key, updated_at = now() where id = o.id;
+    end if;
+  elsif p_step in ('sr_update', 'awb_attempt', 'awb', 'pickup', 'manifest', 'label') then
+    if o.status <> 'processing' then raise exception 'checkpoint %: order is %', p_step, o.status; end if;
+    if p_step = 'sr_update' then
+      v_skip := o.sr_updated_at is not null;
+      if not v_skip then update public.orders set sr_updated_at = now() where id = o.id; end if;
+    elsif p_step = 'awb_attempt' then
+      -- First AWB request only: from here an AWB may exist even when the call got no answer.
+      v_skip := o.awb_attempted_at is not null;
+      if not v_skip then update public.orders set awb_attempted_at = now() where id = o.id; end if;
+    elsif p_step = 'awb' then
+      v_skip := o.awb is not null;
+      if not v_skip then
+        if coalesce(d ->> 'awb', '') = '' then raise exception 'checkpoint awb: awb required'; end if;
+        update public.orders set awb = d ->> 'awb', courier_id = nullif(d ->> 'courier_id', '')::int,
+               courier_name = d ->> 'courier_name' where id = o.id;
+      end if;
+    elsif p_step = 'pickup' then
+      v_skip := o.pickup_requested_at is not null;
+      if not v_skip then update public.orders set pickup_requested_at = now() where id = o.id; end if;
+    elsif p_step = 'manifest' then
+      v_skip := o.manifest_url is not null;
+      if not v_skip then
+        if coalesce(d ->> 'manifest_url', '') = '' then raise exception 'checkpoint manifest: manifest_url required'; end if;
+        update public.orders set manifest_url = d ->> 'manifest_url' where id = o.id;
+      end if;
+    else
+      v_skip := o.label_url is not null;
+      if not v_skip then
+        if coalesce(d ->> 'label_url', '') = '' then raise exception 'checkpoint label: label_url required'; end if;
+        update public.orders set label_url = d ->> 'label_url' where id = o.id;
+      end if;
+    end if;
+    update public.orders set updated_at = now() where id = o.id;
+  else
+    raise exception 'online_order_checkpoint: unknown step %', p_step;
+  end if;
+
+  if not v_skip then
+    perform public._online_event(o.id, 'checkpoint', o.status, o.status, null, v_event);
+  end if;
+  return jsonb_build_object('step', p_step, 'skipped', v_skip);
+end;
+$$;
+
+
 -- ---------- a Choose that failed before an AWB ----------
 -- Before the AWB nothing is booked, so the order goes back to the Choose step with its plan and
 -- refunds. After the AWB it stays 'processing' for Retry, so a second paid AWB is never booked.
@@ -503,6 +621,10 @@ begin
   end if;
   if o.awb is not null then
     raise exception 'return_to_processed: AWB % already assigned — Retry instead', o.awb;
+  end if;
+  if o.awb_attempted_at is not null then
+    raise exception 'return_to_processed: AWB already requested at % (it may exist) — Retry or Send back instead',
+      o.awb_attempted_at;
   end if;
 
   update public.orders set status = 'processed', process_error = p_error, sr_updated_at = null,
@@ -534,7 +656,7 @@ begin
     tracking_status_id = null, tracking_label = null, tracking_updated_at = null,
     sr_attempt = sr_attempt + 1, sr_cancelled_op_key = null, manual_cancel_confirmed_by = null,
     op_key = null, op_action = null, op_actor = null, op_lease_until = null,
-    chosen_courier_id = null, chosen_rate = null,
+    chosen_courier_id = null, chosen_rate = null, awb_attempted_at = null,
     status = p_status, updated_at = now()
    where id = p_order_id;
   update public.order_items set available_qty = case when p_status = 'processed' then available_qty end,
@@ -661,6 +783,7 @@ begin
   foreach f in array array[
     'public.online_order_set_choice(uuid, uuid, jsonb, integer, numeric)',
     'public.online_order_return_to_processed(uuid, uuid, text, text)',
+    'public.online_order_checkpoint(uuid, text, jsonb, text)',
     'public._online_resend_reset(uuid, text)',
     'public._online_resend_reset_processed(uuid)',
     'public.online_order_send_back(uuid, uuid, text)',

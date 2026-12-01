@@ -249,9 +249,11 @@ Deno.test("runProcess renews claim before AWB call", async () => {
   sr.gates.set("assignAwb", new Promise<void>((r) => (release = r)));
   const run = runProcess({ db, shiprocket: sr, shopEmail: SHOP }, ORDER_ID, "admin-1", "op-1");
   while (sr.count("assignAwb") === 0) await new Promise((r) => setTimeout(r, 0));
-  const last = db.calls.at(-1)!;
-  assertEquals(last.fn, "online_order_claim");
-  assertEquals(last.args, { p_order_id: ORDER_ID, p_action: "process", p_actor: "admin-1", p_op_key: "op-1" });
+  // renewal, then the AWB request is recorded, then the call
+  const [renewal, attempt] = db.calls.slice(-2);
+  assertEquals(renewal.fn, "online_order_claim");
+  assertEquals(renewal.args, { p_order_id: ORDER_ID, p_action: "process", p_actor: "admin-1", p_op_key: "op-1" });
+  assertEquals([attempt.args.p_step, attempt.args.p_op_key], ["awb_attempt", "op-1"]);
   release();
   const out = await run;
   assertEquals(out.kind, "packed");
@@ -286,7 +288,7 @@ Deno.test("runProcess: stale operation from a checkpoint → busy, no error chec
   class StaleDb extends FakeDb {
     override async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
       const out = await super.rpc<T>(fn, args);
-      // Takeover lands during the AWB call, after the renewal.
+      // Takeover lands after the renewal before the AWB call: the awb_attempt fence stops it.
       if (fn === "online_order_claim" && this.calls.filter((c) => c.fn === fn).length === 2) {
         Object.assign(this.order, { op_key: "sb-1", op_action: "send_back" });
       }
@@ -297,7 +299,7 @@ Deno.test("runProcess: stale operation from a checkpoint → busy, no error chec
   const sr = new FakeShiprocket();
   const out = await runProcess({ db, shiprocket: sr, shopEmail: SHOP }, ORDER_ID, "admin-1", "op-1");
   assertEquals(out, { kind: "busy" });
-  assertEquals(sr.methods(), ["assignAwb"]);
+  assertEquals(sr.methods(), []);
   assertEquals(db.order.awb, null);
   assert(!db.fns().includes("checkpoint:error"), "no error checkpoint over the new op");
 });
@@ -953,21 +955,22 @@ Deno.test("runChooseShipper: a ₹10 move is not drift", async () => {
   assertEquals(out.kind, "packed");
 });
 
-Deno.test("runChooseShipper courier refusal returns to processed", async () => {
+Deno.test("runChooseShipper courier refusal stays processing (AWB was requested; Retry / Send back)", async () => {
   const { db, sr, deps } = choosing();
   sr.failOnce.add("assignAwb");
   const out = await runChooseShipper(deps, ORDER_ID, "admin-1", "op-1", CHOICE);
   assertEquals(out.kind, "courier_error");
   assertEquals([db.order.status, db.order.awb, db.order.op_key], [
-    "processed",
+    "processing",
     null,
-    null,
+    "op-1",
   ]);
+  assert(!db.fns().includes("online_order_return_to_processed"));
   assert(
     String(db.order.process_error).includes("chosen courier 42 not booked"),
     String(db.order.process_error),
   );
-  assert(!db.fns().includes("checkpoint:error"));
+  assertEquals(db.fns().at(-1), "checkpoint:error");
 });
 
 Deno.test("runChooseShipper: AWB call timed out → stays processing for Retry (an AWB may exist)", async () => {
@@ -979,6 +982,35 @@ Deno.test("runChooseShipper: AWB call timed out → stays processing for Retry (
   assertEquals(db.order.status, "processing");
   assert(!db.fns().includes("online_order_return_to_processed"));
 });
+
+for (const [name, retryFails] of [["price drift", "drift"], ["a 4xx refusal", "refusal"]] as const) {
+  Deno.test(`runChooseShipper: AWB timeout, then Retry hits ${name} → still processing, never back to processed`, async () => {
+    const { db, sr, deps } = choosing();
+    sr.failOnce.add("assignAwb");
+    sr.failStatus = 0;
+    assertEquals((await runChooseShipper(deps, ORDER_ID, "admin-1", "op-1", CHOICE)).kind, "courier_error");
+    assertEquals([db.order.status, db.order.awb], ["processing", null]);
+    assert(db.order.awb_attempted_at !== null, "AWB request recorded before the call");
+
+    if (retryFails === "drift") sr.options = [opt(42, 200)];
+    else {
+      sr.failOnce.add("assignAwb");
+      sr.failStatus = 400;
+    }
+    const later = () => new Date(Date.now() + 1000);
+    const retry = await runRetry(deps, ORDER_ID, "admin-1", later);
+    if (retryFails === "drift") {
+      // No re-check after an AWB request: the booking goes on with the chosen courier.
+      assertEquals(retry.kind, "packed");
+    } else {
+      assertEquals(retry.kind, "courier_error");
+      assertEquals(db.order.status, "processing");
+    }
+    assert(!db.fns().includes("online_order_return_to_processed"), "never failed back");
+    assertEquals(sr.count("courierOptions"), 1, "re-check only before the first AWB request");
+    assertEquals(sr.calls.filter((c) => c.method === "assignAwb").map((c) => c.args[1]), [42, 42]);
+  });
+}
 
 Deno.test("runChooseShipper: update failure before AWB returns to processed", async () => {
   const { db, sr, deps } = choosing();
@@ -1046,10 +1078,10 @@ Deno.test("runRetry: price drift on a resumed Choose → courier_error, back to 
 
 Deno.test("second choose after fail-back sends the new package (RF1)", async () => {
   const { sr, deps } = choosing();
-  sr.failOnce.add("assignAwb");
+  sr.options = [opt(42, 151)]; // first Choose fails back on the price re-check
   assertEquals(
     (await runChooseShipper(deps, ORDER_ID, "admin-1", "op-1", CHOICE)).kind,
-    "courier_error",
+    "price_changed",
   );
   const small = { weightKg: 1, lengthCm: 30, breadthCm: 20, heightCm: 5 };
   sr.options = [opt(42, 100)];

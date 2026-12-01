@@ -24,7 +24,6 @@ import {
   createShiprocket,
   type PackageInput,
   type ShiprocketClient,
-  ShiprocketError,
   type SrOrderInput,
 } from "./shiprocket.ts";
 import { chargeableWeightKg, parcelPackage, parcelWeightKg } from "./shipping.ts";
@@ -112,6 +111,8 @@ export type OrderRow = {
   chosen_courier_id: number | null;
   chosen_rate: number | string | null;
   porter_fare: number | string | null;
+  /** Set just before the AWB request; from then on a failure never returns the order to 'processed'. */
+  awb_attempted_at: string | null;
   sr_order_id: string | null;
   sr_shipment_id: string | null;
   sr_updated_at: string | null;
@@ -283,8 +284,8 @@ export function shiprocketFromEnv(client: SupabaseClient): ShiprocketClient {
 
 /** A Shiprocket call failed; `step` is the checkpoint it would have written. */
 export class CourierError extends Error {
-  constructor(readonly step: string, message: string, options?: ErrorOptions) {
-    super(`${step}: ${message}`, options);
+  constructor(readonly step: string, message: string) {
+    super(`${step}: ${message}`);
     this.name = "CourierError";
   }
 }
@@ -293,7 +294,7 @@ async function ext<T>(step: string, call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (err) {
-    throw new CourierError(step, errorText(err), { cause: err });
+    throw new CourierError(step, errorText(err));
   }
 }
 
@@ -316,9 +317,8 @@ async function assignAwb(
     try {
       return await sr.assignAwb(shipmentId, o.chosen_courier_id);
     } catch (err) {
-      throw new AwbError(
+      throw new Error(
         `chosen courier ${o.chosen_courier_id} not booked (${errorText(err)}); no other courier is tried`,
-        err,
       );
     }
   }
@@ -353,14 +353,6 @@ async function assignAwb(
     shipping_paid: paid,
   });
   return await sr.assignAwb(shipmentId, quote.courierId);
-}
-
-/** assignAwb failed; keeps the Shiprocket error so a timeout (an AWB may exist) is told apart. */
-class AwbError extends Error {
-  constructor(message: string, readonly original: unknown) {
-    super(message);
-    this.name = "AwbError";
-  }
 }
 
 type SrLine = { item: OrderItemRow; units: number; value: number };
@@ -628,14 +620,6 @@ export type ProcessOutcome =
 /** The chosen courier's price moved (or it dropped out) before the AWB: the owner chooses again. */
 export type PriceChanged = { kind: "price_changed"; options: CourierOption[] };
 
-/** A shipment with no response (timeout, network, 5xx) may still have got its AWB. */
-function awbMayExist(err: unknown): boolean {
-  if (!(err instanceof CourierError) || err.step !== "awb") return false;
-  const cause = err.cause instanceof AwbError ? err.cause.original : err.cause;
-  return !(cause instanceof ShiprocketError) || cause.status === 0 ||
-    cause.status >= 500;
-}
-
 /**
  * Best effort, as recordError: a Choose that failed before its AWB goes back to 'processed'
  * (plan, refunds and package kept). Returns true when the fence refused it (another op owns it).
@@ -704,14 +688,15 @@ async function processOrder(
     return ext(step, call);
   };
 
-  // What the failure path needs to know: was a courier chosen, and is an AWB recorded.
+  // What the failure path needs to know: was a courier chosen, and has an AWB been asked for
+  // (awb_attempted_at, written before the call: an AWB may exist even when it got no answer).
   let chosen = false;
-  let awbAssigned = false;
+  let awbAttempted = false;
   try {
     const plan = await db.rpc<ProcessPlan>("online_order_prepare_process", { p_order_id: orderId, p_actor: actor });
     let o = await mustGetOrder(db, orderId);
     chosen = o.chosen_courier_id !== null;
-    awbAssigned = o.awb !== null;
+    awbAttempted = o.awb !== null || o.awb_attempted_at !== null;
 
     if (plan.all_unavailable) {
       // The DB already cancelled the order and refunded everything incl. shipping.
@@ -763,8 +748,9 @@ async function processOrder(
       manifest_url: manifestUrl,
       label_url: labelUrl,
     } = o;
-    if (!awb && o.chosen_courier_id !== null) {
-      // The price the owner saw must still hold for the package Shiprocket now has.
+    if (!awb && !awbAttempted && o.chosen_courier_id !== null) {
+      // The price the owner saw must still hold for the package Shiprocket now has. Skipped once
+      // an AWB was asked for: going back to 'processed' then could book a second one.
       const options = await courier("rate_check", () =>
         sr.courierOptions({
           deliveryPincode: deliveryPincode(o),
@@ -793,7 +779,10 @@ async function processOrder(
       }
     }
     if (!awb) {
-      const r = await courier("awb", () => assignAwb(sr, shipmentId, o, lines));
+      await renew("awb");
+      await checkpoint("awb_attempt", {});
+      awbAttempted = true;
+      const r = await ext("awb", () => assignAwb(sr, shipmentId, o, lines));
       courierId = Number.isFinite(r.courierId) ? r.courierId : null;
       courierName = r.courierName || null;
       awb = r.awb;
@@ -802,7 +791,6 @@ async function processOrder(
         courier_id: courierId,
         courier_name: courierName,
       });
-      awbAssigned = true;
       if (o.chosen_courier_id !== null) {
         logEvent("info", "choose_booked", {
           order_ref: o.order_ref,
@@ -841,10 +829,9 @@ async function processOrder(
     logEvent("info", "order_packed", { order_ref: o.order_ref, awb, bill_id: billId });
     return { kind: "packed", billId, refundId: plan.refund_id };
   } catch (err) {
-    // Before an AWB nothing is booked: a Choose goes back to 'processed' for a new choice.
-    // After one (or when an AWB call got no answer) it stays 'processing' for Retry.
-    const failBack = chosen && !awbAssigned && !isStaleOp(err) &&
-      !awbMayExist(err);
+    // Before an AWB is asked for nothing is booked: a Choose goes back to 'processed' for a new
+    // choice. From the AWB request on it stays 'processing' for Retry / Send back.
+    const failBack = chosen && !awbAttempted && !isStaleOp(err);
     // The order belongs to another op now: the fenced write is refused too, so the new
     // op's lease and process_error stay untouched.
     if (
