@@ -115,19 +115,22 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
   // retried. The server resumes a claimed key with the choice it first saved, so a different row or
   // size under an old key would book the earlier courier.
   const opKey = useRef(null); // {choice, key}
-  // The size fields are filled once, by whichever opening answer comes first; after that, or once
-  // staff type, nothing overwrites them.
+  // The size fields are filled once, by whichever opening answer comes first, and only the fields
+  // staff have not typed in; after that nothing overwrites them.
   const prefilled = useRef(false);
+  const editedFields = useRef(new Set());
   // Only the newest courier_options request may change the list: Try again leaves the slow one
   // running, and its late answer must not replace newer state.
   const priceRequest = useRef(0);
   const slowTimer = useRef(null);
   const changeReported = useRef(false);
+  // Requests outlive a closed dialog; their answers must not toast or reload for it.
+  const mounted = useRef(false);
 
   // The order moved on elsewhere (bad_state): nothing to choose here any more. Both opening calls
   // can say so; report and close once.
   const orderChanged = (err) => {
-    if (changeReported.current) return;
+    if (!mounted.current || changeReported.current) return;
     changeReported.current = true;
     toast.error("This order has changed", { description: err.message });
     onDone();
@@ -136,7 +139,12 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
   const prefill = (pkg) => {
     if (prefilled.current) return;
     prefilled.current = true;
-    setInput(toInput(pkg));
+    const filled = toInput(pkg);
+    setInput((v) => {
+      const next = { ...v };
+      for (const [key] of PACKAGE_FIELDS) if (!editedFields.current.has(key)) next[key] = filled[key];
+      return next;
+    });
   };
 
   const loadGuess = async () => {
@@ -184,9 +192,15 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
 
   // Once per open: the parent mounts this dialog only while it is open.
   useEffect(() => {
+    mounted.current = true;
     loadGuess();
     fetchOptions(null);
-    return () => clearTimeout(slowTimer.current);
+    return () => {
+      mounted.current = false;
+      // Any answer still in flight is now stale.
+      priceRequest.current += 1;
+      clearTimeout(slowTimer.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order.id]);
 
@@ -290,7 +304,7 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
                     className="h-9 bg-white px-2"
                     value={input[key]}
                     onChange={(e) => {
-                      prefilled.current = true;
+                      editedFields.current.add(key);
                       setInput((v) => ({ ...v, [key]: e.target.value }));
                     }}
                   />
@@ -328,19 +342,24 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
           {notice && <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-900">{notice}</p>}
 
           <div data-testid="courier-list" role="radiogroup" aria-label="Shipper" className="space-y-2">
+            {/* Always mounted, so screen readers announce the status text when it changes. */}
+            <div className={pricesLoading ? "flex flex-wrap items-center gap-2 text-muted-foreground" : "sr-only"}>
+              {pricesLoading && <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />}
+              <span data-testid="prices-status" aria-live="polite">
+                {prices === "slow"
+                  ? "Still waiting on Shiprocket…"
+                  : prices === "loading"
+                    ? "Getting live prices from Shiprocket… usually a few seconds"
+                    : ""}
+              </span>
+              {prices === "slow" && tryAgainButton}
+            </div>
             {pricesLoading ? (
-              <>
-                <div data-testid="prices-loading" aria-live="polite" className="flex flex-wrap items-center gap-2 text-muted-foreground">
-                  <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />
-                  <span>
-                    {prices === "slow" ? "Still waiting on Shiprocket…" : "Getting live prices from Shiprocket… usually a few seconds"}
-                  </span>
-                  {prices === "slow" && tryAgainButton}
-                </div>
+              <div data-testid="prices-loading" className="space-y-2">
                 {[0, 1, 2].map((i) => (
                   <PriceSkeleton key={i} />
                 ))}
-              </>
+              </div>
             ) : (
               <>
                 {loadError && (

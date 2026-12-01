@@ -513,6 +513,35 @@ test("the guessed size fills the fields before prices arrive; the prices do not 
   expect(field(dialog, "Height (cm)")).toHaveValue(12);
 });
 
+test("a field typed before the guess arrives is kept; the other three still fill", async () => {
+  const calls = holdCalls({ holdGuess: true });
+  const dialog = renderLoading();
+  fireEvent.change(field(dialog, "Weight (kg)"), { target: { value: "1.2" } });
+  await act(async () => calls.guess[0].resolve(guess()));
+  expect(field(dialog, "Weight (kg)")).toHaveValue(1.2);
+  expect(field(dialog, "Length (cm)")).toHaveValue(45);
+  expect(field(dialog, "Breadth (cm)")).toHaveValue(35);
+  expect(field(dialog, "Height (cm)")).toHaveValue(12);
+  // The later prices answer refills nothing.
+  await act(async () => calls.options[0].resolve(quote({ package: { ...PKG, heightCm: 20 } })));
+  expect(field(dialog, "Height (cm)")).toHaveValue(12);
+});
+
+test("closing before a 409 bad_state answer: no toast, no reload", async () => {
+  const calls = holdCalls({ holdGuess: true });
+  const { unmount } = render(
+    <ChooseShipperDialog order={order} open onClose={() => {}} onDone={() => mockDone.push(true)} onCourierError={() => {}} />
+  );
+  unmount();
+  const gone = refused("bad_state", "order is packed", { status: 409 });
+  await act(async () => {
+    calls.guess[0].reject(gone);
+    calls.options[0].reject(gone);
+  });
+  expect(mockToasts).toEqual([]);
+  expect(mockDone).toEqual([]);
+});
+
 test("prices answering first fill the fields; the later guess does not overwrite them", async () => {
   const calls = holdCalls({ holdGuess: true });
   const dialog = renderLoading();
@@ -542,14 +571,17 @@ test("Own delivery and Porter can be chosen before the prices arrive", async () 
 test("while prices load: three placeholder rows and a polite progress line; then the list", async () => {
   const calls = holdCalls();
   const dialog = renderLoading();
-  const loading = within(dialog).getByTestId("prices-loading");
-  expect(loading).toHaveAttribute("aria-live", "polite");
-  expect(loading).toHaveTextContent("Getting live prices from Shiprocket… usually a few seconds");
+  const status = within(dialog).getByTestId("prices-status");
+  expect(status).toHaveAttribute("aria-live", "polite");
+  expect(status).toHaveTextContent("Getting live prices from Shiprocket… usually a few seconds");
   expect(within(dialog).getAllByTestId("price-skeleton")).toHaveLength(3);
   expect(within(dialog).queryByTestId("option-1")).not.toBeInTheDocument();
 
   await act(async () => calls.options[0].resolve(quote()));
   expect(within(dialog).queryByTestId("prices-loading")).not.toBeInTheDocument();
+  // The same live region stays mounted, now empty, ready for the next status.
+  expect(within(dialog).getByTestId("prices-status")).toBe(status);
+  expect(status).toBeEmptyDOMElement();
   expect(within(dialog).queryAllByTestId("price-skeleton")).toHaveLength(0);
   expect(within(dialog).getByRole("radio", { name: "Delhivery Surface" })).toBeChecked();
 });
@@ -567,15 +599,17 @@ describe("slow prices", () => {
     expect(within(dialog).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
 
     act(() => jest.advanceTimersByTime(9999));
-    expect(within(dialog).getByTestId("prices-loading")).not.toHaveTextContent("Still waiting");
+    expect(within(dialog).getByTestId("prices-status")).not.toHaveTextContent("Still waiting");
     act(() => jest.advanceTimersByTime(1));
-    expect(within(dialog).getByTestId("prices-loading")).toHaveTextContent("Still waiting on Shiprocket…");
+    expect(within(dialog).getByTestId("prices-status")).toHaveTextContent("Still waiting on Shiprocket…");
+    // Only the status text is announced: Try again sits outside the live region.
+    expect(within(within(dialog).getByTestId("prices-status")).queryByRole("button")).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
     expect(sent().filter((a) => a.action === "courier_options")).toEqual([
       { action: "courier_options", orderId: "o1" },
       { action: "courier_options", orderId: "o1", package: PKG },
     ]);
-    expect(within(dialog).getByTestId("prices-loading")).toHaveTextContent("Getting live prices from Shiprocket");
+    expect(within(dialog).getByTestId("prices-status")).toHaveTextContent("Getting live prices from Shiprocket");
 
     await act(async () => calls.options[1].resolve(quote({ options: [option({ rate: 99 })] })));
     expect(row(1).getByText("₹99")).toBeInTheDocument();
