@@ -2,7 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { type Deps, handler } from "./index.ts";
 import { FakeDb, FakeShiprocket, FULL_PLAN, ITEM_A, ITEM_B, ORDER_ID } from "../_shared/process_fakes.ts";
 import type { ProcessPlan } from "../_shared/process.ts";
-import type { SrOrderInput } from "../_shared/shiprocket.ts";
+import type { CourierOption, SrOrderInput } from "../_shared/shiprocket.ts";
 
 const ADMIN = "11111111-1111-4111-8111-111111111111";
 const SUPER = "22222222-2222-4222-8222-222222222222";
@@ -235,10 +235,12 @@ Deno.test("retry while a live process holds the lease → 409 busy, no Shiprocke
   assertEquals(sr.calls.length, 0);
 });
 
-Deno.test("process on a non-paid order → 409 bad_state", async () => {
-  const { call } = setup({ status: "packed" });
-  const r = await call(PROCESS);
-  assertEquals([r.status, r.body.code], [409, "bad_state"]);
+Deno.test("process refuses an order that is not mid-Process: packed, or paid (stock not confirmed yet) → 409 bad_state", async () => {
+  for (const status of ["packed", "paid"]) {
+    const { call } = setup({ status });
+    const r = await call(PROCESS);
+    assertEquals([r.status, r.body.code], [409, "bad_state"], status);
+  }
 });
 
 Deno.test("all units unavailable → Shiprocket order cancelled, refund returned, no AWB", async () => {
@@ -1138,4 +1140,235 @@ Deno.test("packed_photo_remove: deletes row and file; a stuck file still succeed
   assertEquals(storageCalls.at(-1), { fn: "remove", path: "o/packed/a.jpg" });
   db.packedPhotoPaths.set(PHOTO_ID, "stuck/a.jpg");
   assertEquals((await call({ action: "packed_photo_remove", photoId: PHOTO_ID })).status, 200);
+});
+
+// ---------- confirm stock / choose shipper ----------
+
+const CONFIRM = { action: "confirm_stock", orderId: ORDER_ID };
+const PKG = { weightKg: 2.5, lengthCm: 40, breadthCm: 30, heightCm: 10 };
+const PROCESSED_ORDER = { status: "processed", process_plan: FULL_PLAN };
+const CHOOSE = { action: "choose_shipper", orderId: ORDER_ID, opKey: "op-9", package: PKG, courierId: 42, rate: 140 };
+const opt = (courierId: number, rate: number): CourierOption => ({
+  courierId,
+  courierName: `Courier ${courierId}`,
+  rate,
+  air: false,
+  etd: "Dec 05, 2026",
+  etdHours: 72,
+  etdDays: 3,
+  pickupToday: true,
+  nextPickup: null,
+  cutoff: "14:00",
+  rating: 4.5,
+  rtoPerformance: 4.5,
+  deliveryPerformance: 4.5,
+  pickupPerformance: 4.5,
+  rtoCharge: rate,
+});
+
+function withOptions(sr: FakeShiprocket) {
+  sr.options = [opt(41, 120), opt(42, 140)];
+}
+
+Deno.test("confirm_stock on an order paid before this deploy (plain paid fixture) → processed, no refund", async () => {
+  const { db, call } = setup();
+  const r = await call(CONFIRM);
+  assertEquals([r.status, r.body.ok, r.body.order.status], [200, true, "processed"]);
+  assertEquals(r.body.refundId, undefined);
+  assertEquals(db.calls[0], { fn: "online_order_confirm_stock", args: { p_order_id: ORDER_ID, p_actor: ADMIN } });
+});
+
+Deno.test("confirm_stock: nothing on the shelf → cancelled with refundId; Shiprocket order cancelled", async () => {
+  const { sr, call } = setup({}, { shippable_items: [], all_unavailable: true, refund_id: "refund-unavailable" });
+  const r = await call(CONFIRM);
+  assertEquals([r.status, r.body.order.status, r.body.refundId], [200, "cancelled", "refund-unavailable"]);
+  assertEquals(sr.methods(), ["cancel"]);
+});
+
+Deno.test("confirm_stock: a Shiprocket cancel failure comes back as problem", async () => {
+  const { sr, call } = setup({}, { shippable_items: [], all_unavailable: true, refund_id: "refund-unavailable" });
+  sr.failOnce.add("cancel");
+  const r = await call(CONFIRM);
+  assertEquals([r.status, r.body.order.status], [200, "cancelled"]);
+  assert(String(r.body.problem).includes("111"), String(r.body.problem));
+});
+
+Deno.test("confirm_stock: bad orderId → 400; refused by the DB (packed) → 409 bad_state", async () => {
+  assertEquals((await setup().call({ action: "confirm_stock", orderId: "x" })).status, 400);
+  const r = await setup({ status: "packed" }).call(CONFIRM);
+  assertEquals([r.status, r.body.code], [409, "bad_state"]);
+});
+
+Deno.test("courier_options at processed → 200 with the options, nothing written", async () => {
+  const { db, sr, call } = setup(PROCESSED_ORDER);
+  withOptions(sr);
+  const r = await call({ action: "courier_options", orderId: ORDER_ID, package: PKG });
+  assertEquals([r.status, r.body.ok], [200, true]);
+  assertEquals(r.body.package, PKG);
+  assertEquals(r.body.options.length, 2);
+  assertEquals(r.body.recommendedId, 41);
+  assertEquals(db.calls, []);
+});
+
+Deno.test("courier_options without a package uses the default guess", async () => {
+  const { call } = setup(PROCESSED_ORDER);
+  const r = await call({ action: "courier_options", orderId: ORDER_ID });
+  assertEquals(r.status, 200);
+  assert(r.body.package.weightKg > 0);
+});
+
+Deno.test("courier_options: a paid, packed or manual order → 409 bad_state, no Shiprocket call", async () => {
+  for (const o of [{}, { status: "packed" }, { ...PROCESSED_ORDER, courier: "porter" as const }]) {
+    const { sr, call } = setup(o);
+    const r = await call({ action: "courier_options", orderId: ORDER_ID });
+    assertEquals([r.status, r.body.code], [409, "bad_state"], JSON.stringify(o));
+    assertEquals(sr.calls.length, 0);
+  }
+});
+
+Deno.test("courier_options: bad package → 400 with the range message; unknown order → 404", async () => {
+  const { sr, call } = setup(PROCESSED_ORDER);
+  const r = await call({ action: "courier_options", orderId: ORDER_ID, package: { ...PKG, heightCm: 151 } });
+  assertEquals([r.status, r.body.code], [400, "invalid_request"]);
+  assert(r.body.error.includes("heightCm"), r.body.error);
+  assertEquals(sr.calls.length, 0);
+  const missing = await call({ action: "courier_options", orderId: "00000000-0000-4000-8000-0000000000ff" });
+  assertEquals([missing.status, missing.body.code], [404, "not_found"]);
+});
+
+Deno.test("choose_shipper happy path: choice saved, then booked → packed with a bill", async () => {
+  const { db, sr, call } = setup(PROCESSED_ORDER);
+  withOptions(sr);
+  const r = await call(CHOOSE);
+  assertEquals([r.status, r.body.ok, r.body.billId, r.body.order.status], [200, true, 9001, "packed"]);
+  const saved = db.calls.find((c) => c.fn === "online_order_set_choice")!;
+  assertEquals(saved.args, {
+    p_order_id: ORDER_ID,
+    p_actor: ADMIN,
+    p_package: PKG,
+    p_courier_id: 42,
+    p_rate: 140,
+  });
+  assertEquals(sr.count("assignAwb"), 1);
+});
+
+Deno.test("choose_shipper: a price that moved → 409 price_changed carrying the options; no AWB", async () => {
+  const { db, sr, call } = setup(PROCESSED_ORDER);
+  sr.options = [opt(42, 200)];
+  const r = await call(CHOOSE);
+  assertEquals([r.status, r.body.code], [409, "price_changed"]);
+  assertEquals(r.body.options, sr.options);
+  assertEquals(sr.count("assignAwb"), 0);
+  assertEquals(db.order.status, "processed");
+});
+
+Deno.test("choose_shipper: courier refusal at the AWB → 502 courier_error, order stays processing", async () => {
+  const { db, sr, call } = setup(PROCESSED_ORDER);
+  withOptions(sr);
+  sr.failOnce.add("assignAwb");
+  const r = await call(CHOOSE);
+  assertEquals([r.status, r.body.code], [502, "courier_error"]);
+  assertEquals(db.order.status, "processing");
+});
+
+Deno.test("choose_shipper: the same opKey after a lost response resumes without saving the choice again", async () => {
+  const { db, sr, call } = setup(PROCESSED_ORDER);
+  withOptions(sr);
+  sr.failOnce.add("assignAwb");
+  assertEquals((await call(CHOOSE)).status, 502);
+  const again = await call(CHOOSE);
+  assertEquals([again.status, again.body.order.status], [200, "packed"]);
+  assertEquals(db.calls.filter((c) => c.fn === "online_order_set_choice").length, 1);
+});
+
+Deno.test("choose_shipper: another opKey while one holds the order → 409 bad_state", async () => {
+  const { sr, call } = setup({
+    ...PROCESSED_ORDER,
+    status: "processing",
+    op_key: "op-1",
+    op_action: "process",
+    op_lease_until: new Date(Date.now() + 60_000).toISOString(),
+  });
+  const r = await call(CHOOSE);
+  assertEquals([r.status, r.body.code], [409, "bad_state"]);
+  assertEquals(sr.calls.length, 0);
+});
+
+Deno.test("choose_shipper: a paid, packed or manual order → 409 bad_state", async () => {
+  for (const o of [{}, { status: "packed" }, { ...PROCESSED_ORDER, courier: "self" as const }]) {
+    const { sr, call } = setup(o);
+    const r = await call(CHOOSE);
+    assertEquals([r.status, r.body.code], [409, "bad_state"], JSON.stringify(o));
+    assertEquals(sr.calls.length, 0);
+  }
+});
+
+Deno.test("choose_shipper: bad input → 400 before any DB write", async () => {
+  const bad: Record<string, unknown>[] = [
+    { package: { ...PKG, heightCm: 151 } },
+    { package: undefined },
+    { courierId: 0 },
+    { courierId: 1.5 },
+    { courierId: "42" },
+    { rate: 0 },
+    { rate: -5 },
+    { rate: "140" },
+    { rate: null },
+    { opKey: "" },
+  ];
+  for (const over of bad) {
+    const { db, call } = setup(PROCESSED_ORDER);
+    const r = await call({ ...CHOOSE, ...over });
+    assertEquals([r.status, r.body.code], [400, "invalid_request"], JSON.stringify(over));
+    assertEquals(db.calls, []);
+  }
+});
+
+const CHOOSE_MANUAL = { action: "choose_manual", orderId: ORDER_ID, courier: "porter", fare: 250 };
+
+Deno.test("choose_manual porter with a fare: packed; Shiprocket order from payment cancelled", async () => {
+  const { db, sr, call } = setup(PROCESSED_ORDER);
+  const r = await call(CHOOSE_MANUAL);
+  assertEquals([r.status, r.body.ok, r.body.order.status, r.body.order.courier], [200, true, "packed", "porter"]);
+  assertEquals(db.calls[0], {
+    fn: "online_order_choose_manual",
+    args: { p_order_id: ORDER_ID, p_actor: ADMIN, p_courier: "porter", p_fare: 250 },
+  });
+  assertEquals(sr.methods(), ["cancel"]);
+});
+
+Deno.test("choose_manual self without a fare passes null; a failed Shiprocket cancel comes back as problem", async () => {
+  const { db, sr, call } = setup(PROCESSED_ORDER);
+  sr.failOnce.add("cancel");
+  const r = await call({ ...CHOOSE_MANUAL, courier: "self", fare: undefined });
+  assertEquals(r.status, 200);
+  assertEquals(db.calls[0].args.p_fare, null);
+  assert(String(r.body.problem).includes("111"), String(r.body.problem));
+});
+
+Deno.test("choose_manual with a carrier and number: packed first, then the number is saved", async () => {
+  const { db, call } = setup(PROCESSED_ORDER);
+  const r = await call({ ...CHOOSE_MANUAL, carrier: "India Post", trackingNumber: "EE123" });
+  assertEquals(r.status, 200);
+  assertEquals(db.fns(), ["online_order_choose_manual", "online_order_set_manual_tracking"]);
+  assertEquals([r.body.order.courier_name, r.body.order.manual_tracking_number], ["India Post", "EE123"]);
+});
+
+Deno.test("choose_manual: bad courier / fare / tracking → 400 before any DB call; DB refusal → 409 bad_state", async () => {
+  const bad: Record<string, unknown>[] = [
+    { courier: "dhl" },
+    { courier: undefined },
+    { fare: -1 },
+    { fare: 100001 },
+    { fare: "250" },
+    { trackingNumber: "bad;value" },
+  ];
+  for (const over of bad) {
+    const { db, call } = setup(PROCESSED_ORDER);
+    const r = await call({ ...CHOOSE_MANUAL, ...over });
+    assertEquals([r.status, r.body.code], [400, "invalid_request"], JSON.stringify(over));
+    assertEquals(db.calls, []);
+  }
+  const paid = await setup().call(CHOOSE_MANUAL);
+  assertEquals([paid.status, paid.body.code], [409, "bad_state"]);
 });

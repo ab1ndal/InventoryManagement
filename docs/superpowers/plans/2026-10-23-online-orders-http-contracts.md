@@ -86,8 +86,29 @@ Reads: direct table selects (admin RLS) on `orders`, `order_items`, `order_event
 
 ### POST `admin-order-action`
 Req: `{ action: "set_availability", orderId, itemId, availableQty }`
-   | `{ action: "process", orderId, opKey }`           // ship orders only; a pickup order → 409 bad_state
-   | `{ action: "manual_process", orderId, courier: "porter"|"self" }`
+   | `{ action: "confirm_stock", orderId }`
+     // ship order, paid with no courier chosen: the shelf check → processed (refundId when units were
+     // unavailable) or cancelled (nothing available; refundId). Works for orders paid before this change too.
+     // Shiprocket order made at payment is cancelled best effort when cancelled; a failure comes back as
+     // `problem` (and stays on orders.problem). No opKey: a repeat returns the stored result. Other status → 409 bad_state.
+   | `{ action: "courier_options", orderId, package?: { weightKg, lengthCm, breadthCm, heightCm } }`
+     // processed, no courier chosen, else 409 bad_state. Nothing is written. Package: weight 0.1–30 kg with one
+     // decimal, sides whole cm 1–150 (else 400 with the reason); omitted → the saved package, else a category guess.
+     // 200 `{ ok, package, chargeableKg, options: [courier rows], recommendedId, optionsError, porter, walletBalance,
+     // shippingPaid, flags }`. A failed courier list is `optionsError` with 200 (Porter / own delivery stay usable).
+   | `{ action: "choose_shipper", orderId, opKey, package, courierId, rate }`
+     // processed, no courier chosen: saves package + courier + the price shown, re-checks the price, books → packed
+     // (billId). courierId positive integer, rate number > 0. The same opKey after a lost response resumes the
+     // booking (order in processing with that key) without saving the choice again. If the price moved by more than ₹10
+     // or the courier dropped out: 409 `price_changed` with `options` (the fresh list), order back at processed.
+     // A courier refusal at the AWB call → 502 courier_error and the order stays processing (Retry / Send back).
+     // Other status, or another key holding the order → 409 bad_state.
+   | `{ action: "choose_manual", orderId, courier: "porter"|"self", fare?, carrier?, trackingNumber? }`
+     // processed, no courier chosen → packed by Porter or the shop's own delivery. fare null/absent or 0–100000.
+     // Shiprocket order from payment cancelled best effort (`problem` on failure). carrier / trackingNumber saved after,
+     // as for manual_process. Other status → 409 bad_state; bad courier / fare / tracking → 400.
+   | `{ action: "process", orderId, opKey }`           // Retry / legacy: ship orders only; the UI sends choose_shipper instead. From paid → 409 bad_state; a pickup order → 409 bad_state
+   | `{ action: "manual_process", orderId, courier: "porter"|"self" }`   // legacy; the UI sends choose_manual
      // Porter or the shop's own delivery: paid ship order (shelf checked, no AWB) → processed with that courier
      // (refundId when units were unavailable) or cancelled (nothing available; refundId). Any other courier → 400.
      // The Shiprocket order made at payment is cancelled best effort; a failure is left on orders.problem.
@@ -127,7 +148,7 @@ Req: `{ action: "set_availability", orderId, itemId, availableQty }`
    | `{ action: "return_preview", returnId, items: [{ itemId, receivedUnits, restockUnits }] }`   // every item of the return listed once, same rules as receive
    | `{ action: "return_receive", returnId, items: [{ itemId, receivedUnits, restockUnits }], note? }`
    | `{ action: "return_cancel", returnId, note }`
-Res 200: `{ ok: true, order: <orders row>, refundId?: string, billId?: number }`
+Res 200: `{ ok: true, order: <orders row>, refundId?: string, billId?: number, problem?: string }`
 - `order.returns`: every order response carries the order's returns, each `{ ...order_returns columns, items: [order_return_items rows], photos: [{ id, uploaded_at }] }`. Photo paths are never sent; staff view a photo through `return_photo_view`.
 - `return_open` → also `returnId`.
 - `return_photo_url` → `{ ok, uploadUrl, path, token }` (no `order`): the browser PUTs the file to `uploadUrl` (signed upload URL on the private `order-returns` bucket), then calls `return_photo_add` with `path`. The path is built by the server (`<order_id>/<return_id>/<uuid>.<ext>`).
@@ -136,7 +157,7 @@ Res 200: `{ ok: true, order: <orders row>, refundId?: string, billId?: number }`
 - `return_preview` → `{ ok, preview: { credit_part, gateway_part, shipping, total } }` (no `order`).
 - `return_receive` → also `status` (`refunded` | `rejected`), `refund`, and `refundId` when a refund was created.
 - `return_cancel`, `mark_delivered` → just the order.
-Errors: 400 `invalid_request` (bad/missing field; `note` blank, `parcelLost` / `manualCancelConfirmed` not boolean; return actions: bad `reason`, `contactedAt` / `deliveredAt` not an ISO timestamp with zone, `items` empty or listing an item twice, `units` not a positive integer, `receivedUnits` / `restockUnits` not non-negative integers or restock above received, `contentType` not an allowed image type, `trackingUrl` not an https:// link), 403 `forbidden` (`manualCancelConfirmed: true` from a non-superadmin, `set_live`, or `mark_delivered` of a non-Porter order, from an admin), 404 `not_found` (unknown `returnId` on add-photo / receive / cancel, unknown `photoId`), 409 `busy` (another staff action holds the order), 409 `bad_state`, 502 `courier_error` (order left in `processing` with `process_error`; Retry resumes).
+Errors: 400 `invalid_request` (bad/missing field; `note` blank, `parcelLost` / `manualCancelConfirmed` not boolean; return actions: bad `reason`, `contactedAt` / `deliveredAt` not an ISO timestamp with zone, `items` empty or listing an item twice, `units` not a positive integer, `receivedUnits` / `restockUnits` not non-negative integers or restock above received, `contentType` not an allowed image type, `trackingUrl` not an https:// link), 403 `forbidden` (`manualCancelConfirmed: true` from a non-superadmin, `set_live`, or `mark_delivered` of a non-Porter order, from an admin), 404 `not_found` (unknown `returnId` on add-photo / receive / cancel, unknown `photoId`), 409 `busy` (another staff action holds the order), 409 `bad_state`, 409 `price_changed` (choose_shipper, with `options`), 502 `courier_error` (order left in `processing` with `process_error`; Retry resumes).
 
 `cancel` on an order that is already `cancelled` (e.g. by a rebook that refunded everything) → 200 with the order and no `refundId`.
 
