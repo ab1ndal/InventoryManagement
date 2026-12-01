@@ -127,12 +127,12 @@ Req: `{ action: "set_availability", orderId, itemId, availableQty }`
      // sent on crossing into shipped carries the number.
    | `{ action: "mark_ready", orderId }`               // pickup: paid (shelf checked) → ready_for_pickup (billId) or cancelled (nothing available; refundId)
    | `{ action: "mark_collected", orderId }`           // pickup: ready_for_pickup → delivered (delivered_at = now)
-   | `{ action: "cancel", orderId, opKey, reason }`    // paid, ready_for_pickup, or processed / packed on a manual order
+   | `{ action: "cancel", orderId, opKey, reason }`    // paid, processed (stock confirmed, no shipper booked), ready_for_pickup, or packed on a manual order
    | `{ action: "retry", orderId }`              // re-runs failed job(s) / resumes process
    | `{ action: "rto_received", orderId }`
    | `{ action: "set_live", live: boolean }`     // superadmin only; flips storefront_settings
    | `{ action: "send_back", orderId, opKey, manualCancelConfirmed?: boolean }`
-     // stalled Process (processing, op 'process', lease expired) → paid; opKey must differ from the Process key
+     // stalled Process (processing, op 'process', lease expired) → processed (plan kept; paid only when it has no plan); opKey must differ from the Process key
    | `{ action: "rebook", orderId, opKey, parcelLost: boolean, note: string, manualCancelConfirmed?: boolean }`
      // packed / shipped / out_for_delivery → paid (re-send) or cancelled (nothing left; refundId returned)
    | `{ action: "release_op", orderId, opKey }`

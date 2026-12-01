@@ -13,9 +13,9 @@
  *   manual_tracking  {orderId, carrier?, trackingNumber?}  manual order: carrier name and its tracking number (empty clears)
  *   mark_ready       {orderId}                   store pickup: paid (shelf checked) → ready_for_pickup | cancelled
  *   mark_collected   {orderId}                   store pickup: ready_for_pickup → delivered
- *   cancel           {orderId, opKey, reason}    paid, ready_for_pickup (store pickup), or processed / packed (manual)
+ *   cancel           {orderId, opKey, reason}    paid, processed (stock confirmed, no shipper booked), ready_for_pickup (store pickup), or packed (manual)
  *   retry            {orderId}                   re-run failed jobs / resume Process
- *   send_back        {orderId, opKey, manualCancelConfirmed?}                  stalled Process → paid
+ *   send_back        {orderId, opKey, manualCancelConfirmed?}                  stalled Choose / Process → processed (paid only when it has no plan)
  *   rebook           {orderId, opKey, parcelLost, note, manualCancelConfirmed?} packed/shipped → paid | cancelled
  *   release_op       {orderId, opKey}            abandon a send_back / rebook whose booking was not cancelled
  *   rto_received     {orderId}
