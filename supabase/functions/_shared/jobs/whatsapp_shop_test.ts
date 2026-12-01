@@ -1,9 +1,5 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import {
-  handle,
-  sendShopWhatsApp,
-  type ShopAlertDeps,
-} from "./whatsapp_shop.ts";
+import { handle, sendShopWhatsApp, type ShopAlertDeps } from "./whatsapp_shop.ts";
 import { handlerFor } from "./index.ts";
 import type { OrderJob } from "./types.ts";
 import { FakeStore, item, order } from "../pay_testing.ts";
@@ -62,9 +58,7 @@ function recorder(route: Route = okRoute) {
       body = JSON.parse(body);
     } else if (body instanceof FormData) {
       for (const [k, v] of body.entries()) {
-        text += `${k}=${
-          typeof v === "string" ? v : `${v.name}:${await v.text()}`
-        };`;
+        text += `${k}=${typeof v === "string" ? v : `${v.name}:${await v.text()}`};`;
       }
     }
     calls.push({
@@ -235,14 +229,8 @@ Deno.test("whatsapp_shop: not configured → no fetch, no throw", async () => {
 Deno.test("whatsapp_shop: photo service 500, network error or timeout → throws (retry), nothing sent to Meta", async () => {
   const routes: Route[] = [
     (u) => u === PHOTO_URL ? jsonResponse(500, { error: "boom" }) : okRoute(u),
-    (u) =>
-      u === PHOTO_URL
-        ? Promise.reject(new TypeError("network down"))
-        : okRoute(u),
-    (u) =>
-      u === PHOTO_URL
-        ? Promise.reject(new DOMException("signal timed out", "TimeoutError"))
-        : okRoute(u),
+    (u) => u === PHOTO_URL ? Promise.reject(new TypeError("network down")) : okRoute(u),
+    (u) => u === PHOTO_URL ? Promise.reject(new DOMException("signal timed out", "TimeoutError")) : okRoute(u),
   ];
   for (const r of routes) {
     const { deps, calls, job } = setup({}, r);
@@ -254,10 +242,7 @@ Deno.test("whatsapp_shop: photo service 500, network error or timeout → throws
 Deno.test("whatsapp_shop: Meta 500 → throws; Meta 400 → logs whatsapp_shop_failed and returns failed_permanent", async () => {
   const a = setup(
     {},
-    (u) =>
-      u.endsWith("/messages")
-        ? jsonResponse(500, { error: { code: 1, message: "down" } })
-        : okRoute(u),
+    (u) => u.endsWith("/messages") ? jsonResponse(500, { error: { code: 1, message: "down" } }) : okRoute(u),
   );
   await assertRejects(() => sendShopWhatsApp(a.deps, a.job));
   assertEquals(a.store.callsTo("online_order_log_event"), []);
@@ -320,4 +305,14 @@ Deno.test("whatsapp_shop: missing order throws", async () => {
 
 Deno.test("whatsapp_shop: run-jobs dispatches the kind to this handler", () => {
   assertEquals(handlerFor("whatsapp_shop"), handle);
+});
+
+Deno.test("whatsapp_shop: photo service 200 that is not a JPEG (SPA HTML) → throws, nothing sent to Meta", async () => {
+  const html: Route = (u) =>
+    u === PHOTO_URL
+      ? new Response("<!doctype html>", { status: 200, headers: { "content-type": "text/html" } })
+      : okRoute(u);
+  const { deps, calls, job } = setup({}, html);
+  await assertRejects(() => sendShopWhatsApp(deps, job), Error, "text/html");
+  assertEquals(calls.length, 1);
 });

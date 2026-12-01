@@ -12,13 +12,7 @@
 // At-least-once: a retry after a send whose finish was lost repeats the alert.
 import type { JobContext, OrderJob, WhatsAppEnv } from "./types.ts";
 import { createStore, errorMessage, logEvent, type Store } from "../context.ts";
-import {
-  type AlertItem,
-  MAX_TILES,
-  pickPhoto,
-  templateParams,
-  tileLabels,
-} from "../shopAlert.ts";
+import { type AlertItem, MAX_TILES, pickPhoto, templateParams, tileLabels } from "../shopAlert.ts";
 import { type WhatsAppClient, WhatsAppError } from "../whatsapp.ts";
 
 const PHOTO_TIMEOUT_MS = 30_000;
@@ -52,10 +46,14 @@ async function composePhoto(
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     throw new Error(
-      `order-photo for ${orderRef} failed with HTTP ${res.status}: ${
-        detail.slice(0, 200)
-      }`,
+      `order-photo for ${orderRef} failed with HTTP ${res.status}: ${detail.slice(0, 200)}`,
     );
+  }
+  // A wrong ORDER_PHOTO_URL can hit the storefront SPA rewrite and get 200 HTML; never upload that.
+  const type = res.headers.get("content-type") ?? "";
+  if (!type.startsWith("image/jpeg")) {
+    await res.body?.cancel();
+    throw new Error(`order-photo for ${orderRef} returned ${type || "no content-type"}, not image/jpeg`);
   }
   return new Uint8Array(await res.arrayBuffer());
 }
