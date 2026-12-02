@@ -18,7 +18,7 @@ export const PROMO_MESSAGES = [
   // ends 2026-11-30 in the discounts table. Remove this line when the code ends.
   { text: `${HOME_OFFER.headline} · use code ${HOME_OFFER.code}` },
   { text: "Delivery across India · free above ₹5,000" },
-  { text: "Diwali Glam is live — shop festive picks", to: "/collections/diwali" },
+  { text: "Shaadi Shimmer is live — shop festive picks", to: "/collections/diwali" },
   { text: "Seen a look you love? We'll make it for you", to: "/customize" },
   { text: "Plus sizes up to 6XL — hard to find, stocked here" },
 ];
@@ -26,7 +26,7 @@ export const PROMO_MESSAGES = [
 // Desktop category row and mobile drawer. `highlight` marks the seasonal tab.
 // Category links open category collections (lib/collections.js).
 export const NAV_LINKS = [
-  { label: "Diwali Glam", to: "/collections/diwali", highlight: true },
+  { label: "Shaadi Shimmer", to: "/collections/diwali", highlight: true },
   { label: "Sarees", to: "/collections/sarees" },
   { label: "Lehengas", to: "/collections/lehengas" },
   { label: "Suits", to: "/collections/suits" },

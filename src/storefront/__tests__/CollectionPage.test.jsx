@@ -57,7 +57,7 @@ describe("CollectionPage", () => {
   it("renders a product-list collection as a filterable shop scoped to its products", () => {
     renderAt("diwali");
     const ids = getCollection("diwali").productIds;
-    expect(screen.getByTestId("shop-page")).toHaveTextContent(`Diwali Glam||${ids.join(",")}`);
+    expect(screen.getByTestId("shop-page")).toHaveTextContent(`Shaadi Shimmer||${ids.join(",")}`);
   });
 
   it("renders a category collection as a filterable shop scoped to its categories", () => {

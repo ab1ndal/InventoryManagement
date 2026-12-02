@@ -18,9 +18,9 @@ export const HERO_TAGLINE = "Family-run in Ghaziabad since 2017";
 export const HERO_SLIDES = [
   {
     id: "diwali",
-    headline: "Diwali Glam",
-    subline: "Handpicked festive pieces for the season of lights.",
-    cta: "Discover the glam",
+    headline: "Shaadi Shimmer",
+    subline: "Handpicked festive pieces for the wedding season.",
+    cta: "Discover the shimmer",
     href: "/collections/diwali",
     images: [{ url: "/hero/diwali-desktop.webp", mobileUrl: "/hero/diwali-mobile.webp" }],
   },
