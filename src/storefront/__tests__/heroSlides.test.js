@@ -50,7 +50,7 @@ describe("hero slides config", () => {
     expect(getCollection("plus-size").sizes).toEqual(["3XL|46", "4XL|48", "5XL|50", "6XL|52", "7XL|54", "8XL|56", "9XL|58", "10XL|60"]);
   });
 
-  it("leads with the Diwali Glam", () => {
+  it("leads with the Shaadi Shimmer", () => {
     expect(HERO_SLIDES[0].href).toBe("/collections/diwali");
   });
 

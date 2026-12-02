@@ -68,7 +68,7 @@ describe("StorefrontFooter — shop links", () => {
     renderFooter();
     expect(screen.getByRole("link", { name: "Sarees" })).toHaveAttribute("href", "/collections/sarees");
     expect(screen.getByRole("link", { name: "Suits" })).toHaveAttribute("href", "/collections/suits");
-    expect(screen.getByRole("link", { name: "Diwali Glam" })).toHaveAttribute("href", "/collections/diwali");
+    expect(screen.getByRole("link", { name: "Shaadi Shimmer" })).toHaveAttribute("href", "/collections/diwali");
     expect(screen.queryByRole("link", { name: /dupattas/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /salwar suits/i })).not.toBeInTheDocument();
   });
@@ -89,7 +89,7 @@ describe("StorefrontFooter — shop links", () => {
     const column = (name) => screen.getByRole("heading", { name }).closest("div");
     expect(column("Shop")).toHaveTextContent("Sarees");
     expect(column("Shop")).not.toHaveTextContent("Custom Tailoring");
-    expect(column("Explore")).toHaveTextContent("Diwali Glam");
+    expect(column("Explore")).toHaveTextContent("Shaadi Shimmer");
     expect(column("Explore")).toHaveTextContent("Custom Tailoring");
     expect(column("Explore")).toHaveTextContent("Collections");
   });

@@ -11,7 +11,7 @@ jest.mock("../components/ProductCard", () => (props) => (
 function renderRail(props) {
   return render(
     <MemoryRouter>
-      <ProductRail title="Diwali Glam" viewAllHref="/collections/diwali" {...props} />
+      <ProductRail title="Shaadi Shimmer" viewAllHref="/collections/diwali" {...props} />
     </MemoryRouter>
   );
 }
@@ -25,7 +25,7 @@ describe("ProductRail", () => {
         { productid: "BC2", name: "Two" },
       ],
     });
-    expect(screen.getByRole("heading", { name: "Diwali Glam" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Shaadi Shimmer" })).toBeInTheDocument();
     expect(screen.getAllByTestId("product-card").map((c) => c.textContent)).toEqual(["One", "Two"]);
     expect(screen.getByRole("link", { name: /view all/i })).toHaveAttribute("href", "/collections/diwali");
   });

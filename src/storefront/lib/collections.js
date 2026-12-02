@@ -22,10 +22,10 @@ const DIWALI_PRODUCT_IDS = [
 export const COLLECTIONS = [
   {
     slug: "diwali",
-    title: "Diwali Glam",
-    subtitle: "Handpicked festive pieces for Diwali",
-    seoTitle: "Diwali Ethnic Wear",
-    description: "Handpicked festive sarees, lehengas, suits and more for Diwali, from Bindal's Creation in Ghaziabad. Shop online or visit our store at Sihani Gate Market.",
+    title: "Shaadi Shimmer",
+    subtitle: "Handpicked festive pieces for the wedding season",
+    seoTitle: "Wedding Season Ethnic Wear",
+    description: "Handpicked sarees, lehengas, suits and more for the wedding season, from Bindal's Creation in Ghaziabad. Shop online or visit our store at Sihani Gate Market.",
     productIds: DIWALI_PRODUCT_IDS,
   },
   // Header category pages. Raw categories are grouped into the few labels
