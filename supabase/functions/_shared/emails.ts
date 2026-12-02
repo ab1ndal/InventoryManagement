@@ -1,13 +1,24 @@
 /**
- * Plain-text order emails (plan Task 12, spec §6). Pure: data in, message out.
+ * Order emails (plan Task 12, spec §6). Pure: data in, message out. Plain text,
+ * except the delivered thank-you, which also has an HTML part.
  * Wording is plain and short, matching the site's tone. No GST lines: the
  * shop is a composition dealer (Bill of Supply).
  */
 
-export type EmailItem = { name: string; productId: string; size: string | null; color: string | null; qty: number; status: string };
+export type EmailItem = {
+  name: string;
+  productId: string;
+  size: string | null;
+  color: string | null;
+  qty: number;
+  status: string;
+  /** Product photo for the thank-you email; only that email looks it up. */
+  photoUrl?: string | null;
+};
 
 export type EmailOrder = {
   orderRef: string;
+  status: string;
   fulfilment: "ship" | "pickup";
   contactName: string;
   contactPhone: string;
@@ -28,12 +39,19 @@ export type EmailOrder = {
   leftoverVoucher: { code: string; value: number } | null;
 };
 
-export type Email = { subject: string; text: string };
+export type Email = { subject: string; text: string; html?: string };
 
 export const SHOP_NAME = "Bindals Creation";
 export const SHOP_ADDRESS = "58 Sihani Gate Market, Near Durga Bhabhi Chowk, Ghaziabad, UP 201001";
 const SHOP_DOMAIN = "bindalscreations.com";
 const SHOP_WEBSITE = `www.${SHOP_DOMAIN}`;
+// Same links as src/storefront/lib/siteConfig.js and the Contact page; keep them in step.
+// Google does not allow asking only happy customers for a review, or giving anything for one,
+// so the thank-you email asks everyone and ties no reward to it.
+export const GOOGLE_REVIEW_URL = "https://g.page/r/CayP03i6bmA3EBE/review";
+const INSTAGRAM_HANDLE = "bindals_creation_shop";
+const WHATSAPP_URL = "https://wa.me/919810873280";
+const RETURNS_POLICY_PATH = "/policies/returns";
 
 const inr = (n: number) =>
   "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 });
@@ -199,19 +217,124 @@ export function readyForPickup(o: EmailOrder, siteUrl: string): Email {
   return { subject: customerSubject(`order ${o.orderRef} is ready for pickup`), text };
 }
 
+/** "Piyush ji": the respectful way a shopkeeper greets a customer. No name, no "ji". */
+function nameJi(contactName: string): string | null {
+  const first = contactName.trim().split(/\s+/)[0];
+  return first ? `${first} ji` : null;
+}
+
+/** Thank-you copy shared by the text and HTML parts, so the two never say different things. */
+function thankYouCopy(o: EmailOrder) {
+  const who = nameJi(o.contactName);
+  return {
+    who,
+    // Every customer subject starts with the order number, which the shopper (and we) search by.
+    subject: customerSubject(
+      `order ${o.orderRef} ${o.fulfilment === "pickup" ? "collected" : "delivered"}: thank you${who ? `, ${who}` : ""}`,
+    ),
+    greeting: who ? `Namaste ${who},` : "Namaste,",
+    opening: o.fulfilment === "pickup"
+      ? `Thank you for collecting your order ${o.orderRef}. We hope you love it as much as we loved packing it for you.`
+      : `Your order ${o.orderRef} has reached you. We hope you love it as much as we loved packing it for you.`,
+    family:
+      "We're a family shop in Ghaziabad, here since 2017, and every order from our website still makes our day. Aapka bahut bahut shukriya for trusting us.",
+    // Links differ between the parts (a bare URL in text, an anchor in HTML), so they are passed in.
+    showUs: (instagram: string) =>
+      `Wear it, love it, and show us! Reply with a photo, or tag ${instagram} on Instagram. We'd love to see it on you.`,
+    // Owner wording 2026-12-02: promises only what the published returns policy says.
+    help: (whatsapp: string, policy: string) =>
+      `If anything isn't right, reply to this email or ${whatsapp} with your order number. ` +
+      `Unused pieces with tags can be returned within 7 days of delivery. ${policy}`,
+    review:
+      "One small request: if you enjoyed shopping with us, a Google review helps other families find a shop they can trust.",
+    // Owner 2026-12-02: signed by the shop, as customers know it.
+    signOff: ["With love,", "Bindal's Creation"],
+  };
+}
+
+/** Items that reached the shopper: an out-of-stock line was refunded, never sent. */
+const receivedItems = (o: EmailOrder) => o.items.filter((i) => i.status !== "unavailable" && i.status !== "refunded");
+
+const esc = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/**
+ * The delivered email is the thank-you: the last email of an order, so the one that is remembered.
+ * It asks for one thing (a Google review) and shows what they bought. Links are kept few (review,
+ * WhatsApp, returns policy): mail from a free Gmail address with many links reads as marketing.
+ */
 export function delivered(o: EmailOrder, siteUrl: string): Email {
-  const pickup = o.fulfilment === "pickup";
+  const c = thankYouCopy(o);
+  const items = receivedItems(o);
   const text = [
-    `Hi ${firstName(o.contactName)},`,
+    c.greeting,
     "",
-    pickup
-      ? `You've collected your order ${o.orderRef}. We hope you love it.`
-      : `Your order ${o.orderRef} has been delivered. We hope you love it.`,
-    "If anything isn't right, reply to this email or WhatsApp us.",
+    c.opening,
     "",
-    `Shop again: ${siteUrl}`,
+    ...items.map(itemLine),
+    "",
+    c.family,
+    "",
+    c.showUs(`@${INSTAGRAM_HANDLE}`),
+    "",
+    c.help(`WhatsApp us (${WHATSAPP_URL})`, `Returns & exchange policy: ${siteUrl}${RETURNS_POLICY_PATH}`),
+    "",
+    c.review,
+    `Leave a review: ${GOOGLE_REVIEW_URL}`,
+    "",
+    ...c.signOff,
     "",
     ...customerFooter(),
   ].join("\n");
-  return { subject: customerSubject(`order ${o.orderRef} ${pickup ? "collected" : "delivered"}`), text };
+
+  const p = (body: string, extra = "") =>
+    `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#44403C;${extra}">${body}</p>`;
+  const link = (href: string, label: string) =>
+    `<a href="${esc(href)}" style="color:#92400E;text-decoration:underline;">${esc(label)}</a>`;
+  const itemCards = items.map((i) => {
+    const variant = [i.size, i.color].filter((x) => x && String(x).trim()).join(", ");
+    const photo = i.photoUrl
+      ? `<img src="${esc(i.photoUrl)}" width="120" alt="${esc(i.name)}" style="display:block;width:120px;height:auto;border-radius:6px;border:0;">`
+      : "";
+    return `<tr>
+<td width="132" valign="top" style="padding:0 12px 16px 0;">${photo}</td>
+<td valign="top" style="padding:0 0 16px;font-size:15px;line-height:1.5;color:#1C1917;">
+<strong>${esc(i.name)}</strong>${variant ? `<br><span style="color:#78716C;">${esc(variant)}</span>` : ""}
+</td></tr>`;
+  }).join("\n");
+  const footer = customerFooter().filter((l) => l !== "").map(esc).join("<br>");
+
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.subject)}</title></head>
+<body style="margin:0;padding:0;background:#FAFAF9;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAFAF9;">
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFFFF;border:1px solid #D6D3D1;border-radius:10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+<tr><td style="padding:28px 24px 8px;">
+<p style="margin:0 0 4px;font-family:Georgia,'Times New Roman',serif;font-size:14px;letter-spacing:2px;text-transform:uppercase;color:#A16207;">${esc(SHOP_NAME)}</p>
+<h1 style="margin:0 0 20px;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.25;font-weight:normal;color:#1C1917;">Thank you${c.who ? `, ${esc(c.who)}` : ""}</h1>
+${p(esc(c.greeting))}
+${p(esc(c.opening))}
+</td></tr>
+${items.length ? `<tr><td style="padding:0 24px 8px;"><table role="presentation" cellpadding="0" cellspacing="0">${itemCards}</table></td></tr>` : ""}
+<tr><td style="padding:0 24px;">
+${p(esc(c.family))}
+${p(esc(c.showUs("@" + INSTAGRAM_HANDLE)))}
+${p(c.help(link(WHATSAPP_URL, "WhatsApp us"), link(siteUrl + RETURNS_POLICY_PATH, "Returns & exchange policy")))}
+</td></tr>
+<tr><td style="padding:8px 24px 8px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAFAF9;border-radius:8px;">
+<tr><td style="padding:20px;text-align:center;">
+${p(esc(c.review), "margin-bottom:16px;")}
+<a href="${esc(GOOGLE_REVIEW_URL)}" style="display:inline-block;background:#A16207;color:#FFFFFF;text-decoration:none;font-size:16px;font-weight:bold;padding:12px 24px;border-radius:6px;">Leave a Google review</a>
+</td></tr></table>
+</td></tr>
+<tr><td style="padding:20px 24px 28px;">
+${p(c.signOff.map(esc).join("<br>"), "margin-bottom:0;color:#1C1917;")}
+</td></tr>
+</table>
+<p style="max-width:560px;margin:16px auto 0;font-family:Arial,sans-serif;font-size:12px;line-height:1.5;color:#78716C;text-align:center;">${footer}</p>
+</td></tr></table>
+</body></html>`;
+  return { subject: c.subject, text, html };
 }

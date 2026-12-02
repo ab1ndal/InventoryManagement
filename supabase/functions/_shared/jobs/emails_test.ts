@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { sendOrderEmail } from "./emails.ts";
+import { emailPhotoUrl, pickPhoto, sendOrderEmail } from "./emails.ts";
 import type { JobContext, OrderJob } from "./types.ts";
 import { FakeStore, item, order } from "../pay_testing.ts";
 
@@ -8,13 +8,13 @@ function setup(over: Parameters<typeof order>[0] = {}, mailerResult: unknown = {
   const o = order({ id: "o-1", ...over });
   store.orders.push(o);
   store.items.set("o-1", [item()]);
-  const sent: { to: string; subject: string; text: string }[] = [];
+  const sent: { to: string; subject: string; text: string; html?: string }[] = [];
   const ctx = {
     db: null,
     cashfree: null,
     shiprocket: null,
     mailer: {
-      send: (m: { to: string; subject: string; text: string }) => (sent.push(m), Promise.resolve(mailerResult)),
+      send: (m: { to: string; subject: string; text: string; html?: string }) => (sent.push(m), Promise.resolve(mailerResult)),
     },
     env: { siteUrl: "https://www.bindalscreations.com", shopEmail: "shop@example.com" },
   } as unknown as JobContext;
@@ -89,4 +89,57 @@ Deno.test("email jobs: manual shipped email needs no AWB; points at /track, for 
     assertEquals(a.sent[0].text.includes(`with ${courierName}`), withCourier);
     assertEquals(/shiprocket|AWB|WhatsApp/.test(a.sent[0].text), false);
   }
+});
+
+Deno.test("email jobs: shipped is dropped once the journey has ended; delivered still sends", async () => {
+  for (const status of ["delivered", "rto", "rto_received"]) {
+    const { store, ctx, sent, job } = setup({ status, courier: "porter", courier_name: "Porter" });
+    await sendOrderEmail(ctx, store, job("email_shipped:manual"));
+    assertEquals(sent, [], status);
+  }
+  const { store, ctx, sent, job } = setup({ status: "delivered", courier: "porter", courier_name: "Porter" });
+  await sendOrderEmail(ctx, store, job("email_shipped:manual"));
+  await sendOrderEmail(ctx, store, job("email_delivered"));
+  assertEquals(sent.map((m) => m.subject), ["Bindals Creation: order WEB-000001 delivered: thank you, Asha ji"]);
+});
+
+Deno.test("email jobs: shipped still sends while the parcel is out", async () => {
+  for (const status of ["shipped", "out_for_delivery"]) {
+    const { store, ctx, sent, job } = setup({ status, courier: "porter", courier_name: "Porter" });
+    await sendOrderEmail(ctx, store, job("email_shipped:manual"));
+    assertEquals(sent.length, 1, status);
+  }
+});
+
+Deno.test("email jobs: thank-you shows the bought colour's photo, else the first, as an HTML part", async () => {
+  const BUCKET = "https://abc.supabase.co/storage/v1/object/public/mockups";
+  const { store, ctx, sent, job } = setup({ status: "delivered" });
+  store.items.set("o-1", [item({ productid: "BC25001", color: "Red" }), item({ id: "i-2", productid: "BC25009", color: "Blue" })]);
+  store.photos = [
+    { productid: "BC25001", imageurl: `${BUCKET}/p1/green.webp`, productcolor: "Green" },
+    { productid: "BC25001", imageurl: `${BUCKET}/p1/red.webp`, productcolor: "red" },
+    { productid: "BC25009", imageurl: `${BUCKET}/p9/first.webp`, productcolor: null },
+  ];
+  await sendOrderEmail(ctx, store, job("email_delivered"));
+  assertStringIncludes(sent[0].html!, "https://www.bindalscreations.com/images/p1/red_600.webp");
+  assertStringIncludes(sent[0].html!, "https://www.bindalscreations.com/images/p9/first_600.webp");
+  assertEquals(sent[0].html!.includes("green"), false);
+});
+
+Deno.test("emailPhotoUrl: bucket files go through the site at 600px; other URLs unchanged", () => {
+  assertEquals(
+    emailPhotoUrl("https://abc.supabase.co/storage/v1/object/public/mockups/a/b.webp", "https://www.bindalscreations.com"),
+    "https://www.bindalscreations.com/images/a/b_600.webp",
+  );
+  assertEquals(emailPhotoUrl("https://example.com/x.jpg", "https://s"), "https://example.com/x.jpg");
+});
+
+Deno.test("pickPhoto: exact colour, else a close shade (same family), else untagged, never another colour", () => {
+  const fam = new Map([["Cream", ["White/Cream"]], ["Off White", ["White/Cream"]], ["Lavender", ["Purple"]]]);
+  const row = (productcolor: string | null, f: string) => ({ productid: "P", imageurl: f, productcolor });
+  assertEquals(pickPhoto([row("Lavender", "lav"), row("cream", "cr")], fam, "P", "Cream"), "cr");
+  assertEquals(pickPhoto([row("Lavender", "lav"), row("Off White", "ow")], fam, "P", "Cream"), "ow");
+  assertEquals(pickPhoto([row("Lavender", "lav"), row(null, "plain")], fam, "P", "Cream"), "plain");
+  assertEquals(pickPhoto([row("Lavender", "lav")], fam, "P", "Cream"), null);
+  assertEquals(pickPhoto([row("Lavender", "lav")], fam, "Q", "Lavender"), null, "other product's photos never used");
 });
