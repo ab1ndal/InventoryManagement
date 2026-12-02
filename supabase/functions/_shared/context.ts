@@ -155,6 +155,8 @@ export type OrderRow = {
   created_at: string;
 };
 
+export type ProductPhotoRow = { productid: string; imageurl: string; productcolor: string | null };
+
 export type OrderItemRow = {
   id: string;
   line_no: number;
@@ -193,6 +195,10 @@ export type Store = {
   orderById(id: string): Promise<OrderRow | null>;
   orderItems(orderId: string): Promise<OrderItemRow[]>;
   voucherValue(code: string): Promise<number | null>;
+  /** productimages rows of these products, each product's in display order. */
+  productPhotos(productIds: string[]): Promise<ProductPhotoRow[]>;
+  /** Colour families (colors.families) by colour code, for these codes. */
+  colorFamilies(codes: string[]): Promise<Map<string, string[]>>;
   /** R10: a retried create-order issues a fresh token (only its hash is stored). */
   setAccessTokenHash(orderId: string, hash: string): Promise<void>;
   /** Failed order-status lookups in the last hour for this key (R10 rate limit). */
@@ -299,6 +305,27 @@ export function createStore(db: SupabaseClient): Store {
     async voucherValue(code) {
       const row = check(await db.from("vouchers").select("value").eq("voucher_id", code).maybeSingle(), "voucher");
       return row ? Number(row.value) : null;
+    },
+
+    async productPhotos(productIds) {
+      if (productIds.length === 0) return [];
+      return check(
+        await db
+          .from("productimages")
+          .select("productid, imageurl, productcolor")
+          .in("productid", productIds)
+          .order("displayorder"),
+        "productimages",
+      ) as unknown as ProductPhotoRow[];
+    },
+
+    async colorFamilies(codes) {
+      if (codes.length === 0) return new Map();
+      const rows = check(
+        await db.from("colors").select("code, families").in("code", codes),
+        "colors",
+      ) as unknown as { code: string; families: string[] | null }[];
+      return new Map(rows.map((r) => [r.code, r.families ?? []]));
     },
 
     async setAccessTokenHash(orderId, hash) {

@@ -12,6 +12,7 @@ import {
 const SITE = "https://www.bindalscreations.com";
 const o: EmailOrder = {
   orderRef: "WEB-000042",
+  status: "delivered",
   fulfilment: "ship",
   contactName: "Asha Gupta",
   contactPhone: "+919876543210",
@@ -78,7 +79,39 @@ Deno.test("shipped: AWB and tracking link; delivered", () => {
   assertStringIncludes(m.text, "https://shiprocket.co/tracking/AWB123");
   assertStringIncludes(m.text, `${SITE}/track?order=WEB-000042`);
   assert(!m.text.includes("/order/"), "no tokenless order-page link");
-  assertEquals(delivered(o, SITE).subject, "Bindals Creation: order WEB-000042 delivered");
+});
+
+Deno.test("delivered: a thank-you with what they received, one review ask, no discount", () => {
+  const m = delivered({ ...o, items: [{ ...o.items[0], photoUrl: `${SITE}/images/p/a_600.webp` }, o.items[1]] }, SITE);
+  assertEquals(m.subject, "Bindals Creation: order WEB-000042 delivered: thank you, Asha ji");
+  for (const part of [m.text, m.html!]) {
+    assertStringIncludes(part, "Namaste Asha ji,");
+    assertStringIncludes(part, "Aapka bahut bahut shukriya");
+    assertStringIncludes(part, part === m.text ? "With love,\nBindal's Creation" : "With love,<br>Bindal's Creation");
+    assert(!part.includes("instagram.com"), "Instagram as a handle, not a link (fewer links)");
+    assert(!part.includes("See what's new"), "no shop-again link");
+    assertStringIncludes(part, "Your order WEB-000042 has reached you.");
+    assertStringIncludes(part, "Silk Kurti");
+    assert(!part.includes("Lehenga"), "an out-of-stock line never reached them");
+    assertStringIncludes(part, "https://g.page/r/CayP03i6bmA3EBE/review");
+    assertStringIncludes(part, "@bindals_creation_shop");
+    assertStringIncludes(part, "https://wa.me/919810873280");
+    assertStringIncludes(part, "with your order number. Unused pieces with tags can be returned within 7 days of delivery.");
+    assertStringIncludes(part, `${SITE}/policies/returns`);
+    assert(!part.includes("the fit included"), "no promise beyond the returns policy");
+    assertStringIncludes(part, "58 Sihani Gate Market");
+    assert(!/discount|% off|coupon/i.test(part), "no reward tied to the review (Google rules)");
+    assert(!/GST/i.test(part), "composition dealer: no GST");
+  }
+  assertStringIncludes(m.html!, `<img src="${SITE}/images/p/a_600.webp"`);
+  assertStringIncludes(m.html!, ">Leave a Google review</a>");
+});
+
+Deno.test("delivered: pickup wording; names are escaped in HTML", () => {
+  const m = delivered({ ...o, fulfilment: "pickup", contactName: "<b>Ria</b> Shah" }, SITE);
+  assertStringIncludes(m.text, "Thank you for collecting your order WEB-000042.");
+  assertStringIncludes(m.html!, "&lt;b&gt;Ria&lt;/b&gt;");
+  assert(!m.html!.includes("<b>Ria"), "shopper-typed name is not markup");
 });
 
 Deno.test("shipped: Porter is picked up for delivery, follows on /track; Shiprocket without an AWB throws", () => {
@@ -134,8 +167,11 @@ Deno.test("store pickup: ready email has the shop address and the order number; 
   assertStringIncludes(m.text, `${SITE}/track?order=WEB-000042`);
   assert(!m.text.includes("/order/"), "no tokenless order-page link");
   const d = delivered(pickup, SITE);
-  assertEquals(d.subject, "Bindals Creation: order WEB-000042 collected");
-  assertStringIncludes(d.text, "You've collected your order WEB-000042.");
+  assertEquals(d.subject, "Bindals Creation: order WEB-000042 collected: thank you, Asha ji");
+  const nameless = delivered({ ...o, contactName: " " }, SITE);
+  assertStringIncludes(nameless.text, "Namaste,");
+  assert(!nameless.text.includes(" ji"), "no lone ji without a name");
+  assertStringIncludes(d.text, "Thank you for collecting your order WEB-000042.");
 });
 
 Deno.test("customer emails say who is writing and why; the shop's own alert does not", () => {

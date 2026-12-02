@@ -1,6 +1,6 @@
 /** Test doubles for the Pay slice (Store, Cashfree, Shiprocket, deps). No network, no database. */
 
-import type { AppDeps, AppEnv, OrderItemRow, OrderRow, Store, VariantRow } from "./context.ts";
+import type { AppDeps, AppEnv, OrderItemRow, OrderRow, ProductPhotoRow, Store, VariantRow } from "./context.ts";
 import { DbError } from "./context.ts";
 import {
   type CashfreeClient,
@@ -111,6 +111,8 @@ export class FakeStore implements Store {
   orders: OrderRow[] = [];
   items = new Map<string, OrderItemRow[]>();
   vouchers = new Map<string, number>();
+  photos: ProductPhotoRow[] = [];
+  families = new Map<string, string[]>();
   tokenHashes = new Map<string, string>();
   statusFailures = new Map<string, number>();
   calls: RpcCall[] = [];
@@ -157,6 +159,12 @@ export class FakeStore implements Store {
   }
   voucherValue(code: string) {
     return Promise.resolve(this.vouchers.get(code) ?? null);
+  }
+  productPhotos(productIds: string[]) {
+    return Promise.resolve(this.photos.filter((p) => productIds.includes(p.productid)));
+  }
+  colorFamilies(codes: string[]) {
+    return Promise.resolve(new Map([...this.families].filter(([c]) => codes.includes(c))));
   }
   setAccessTokenHash(orderId: string, hash: string) {
     this.tokenHashes.set(orderId, hash);
