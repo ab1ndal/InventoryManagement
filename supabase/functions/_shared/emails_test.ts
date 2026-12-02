@@ -86,7 +86,7 @@ Deno.test("delivered: a thank-you with what they received, one review ask, no di
   assertEquals(m.subject, "Bindals Creation: order WEB-000042 delivered: thank you, Asha ji");
   for (const part of [m.text, m.html!]) {
     assertStringIncludes(part, "Namaste Asha ji,");
-    assertStringIncludes(part, "Aapka bahut bahut shukriya");
+    assertStringIncludes(part, "Thank you so much for trusting us.");
     assertStringIncludes(part, part === m.text ? "With love,\nBindal's Creation" : "With love,<br>Bindal's Creation");
     assert(!part.includes("instagram.com"), "Instagram as a handle, not a link (fewer links)");
     assert(!part.includes("See what's new"), "no shop-again link");

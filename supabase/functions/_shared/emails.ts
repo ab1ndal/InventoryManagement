@@ -237,7 +237,7 @@ function thankYouCopy(o: EmailOrder) {
       ? `Thank you for collecting your order ${o.orderRef}. We hope you love it as much as we loved packing it for you.`
       : `Your order ${o.orderRef} has reached you. We hope you love it as much as we loved packing it for you.`,
     family:
-      "We're a family shop in Ghaziabad, here since 2017, and every order from our website still makes our day. Aapka bahut bahut shukriya for trusting us.",
+      "We're a family shop in Ghaziabad, here since 2017, and every order from our website still makes our day. Thank you so much for trusting us.",
     // Links differ between the parts (a bare URL in text, an anchor in HTML), so they are passed in.
     showUs: (instagram: string) =>
       `Wear it, love it, and show us! Reply with a photo, or tag ${instagram} on Instagram. We'd love to see it on you.`,
