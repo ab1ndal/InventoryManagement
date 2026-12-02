@@ -1,7 +1,7 @@
 // Home page hero slides, shown in this order.
 //
 // Each image is either { productid } (the product's first photo, resolved at
-// runtime) or { url } (a static file, e.g. "/hero/diwali-desktop.webp" in
+// runtime) or { url } (a static file, e.g. "/hero/wedding-desktop.webp" in
 // /public), optionally with a portrait { mobileUrl } served below md. Several
 // images render side by side on a gold/cream backdrop on desktop; a slide
 // with a single image renders it full-bleed, which is what a banner wants.
@@ -22,7 +22,9 @@ export const HERO_SLIDES = [
     subline: "Handpicked festive pieces for the wedding season.",
     cta: "Discover the shimmer",
     href: "/collections/diwali",
-    images: [{ url: "/hero/diwali-desktop.webp", mobileUrl: "/hero/diwali-mobile.webp" }],
+    // Wedding banner since 2026-12-01; the Diwali banner is kept in
+    // assets/hero-archive/diwali for next Diwali.
+    images: [{ url: "/hero/wedding-desktop.webp", mobileUrl: "/hero/wedding-mobile.webp" }],
   },
   // Second on purpose (owner 2026-10-25): made-to-order tailoring is a key
   // differentiator.

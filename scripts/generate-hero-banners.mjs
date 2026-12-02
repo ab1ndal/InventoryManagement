@@ -97,6 +97,21 @@ radiant, confident, smiling, wearing the magenta suit with dupatta from referenc
   },
 };
 
+// Owner 2026-12-01: Diwali Glam became Shaadi Shimmer (same collection). The
+// diwali banner files stay in public/hero for next Diwali.
+SLIDES.wedding = {
+  refs: ["BC253019", "BC251981"],
+  scene: `SETTING: an Indian wedding evening in the lawn of a heritage palace hotel. A mandap draped in
+ivory and blush silk, cascades of white jasmine, roses and marigold strings, brass urlis with floating
+flowers, hundreds of warm fairy lights and hanging crystal lanterns creating soft shimmering golden bokeh,
+rose petals on the marble floor. Two women attending the wedding: one wears the red velvet lehenga
+(reference 1), the other the magenta silk saree (reference 2). One laughs while adjusting her dupatta,
+the other walks towards camera with her pallu displayed. No diyas, no festival decor: this is a wedding.`,
+  mobileScene: `SETTING: Indian wedding evening at a heritage palace lawn, ivory and blush silk mandap drapes,
+jasmine and rose garlands, warm fairy lights and crystal lanterns making soft golden shimmering bokeh. The
+woman wears the red velvet lehenga from reference 1, dupatta draped over one arm.`,
+  mobileRefs: ["BC253019"],
+};
 // Owner 2026-10-25: customization (made-to-order tailoring) is a key
 // differentiator, so it gets the second slide. A still life, no people: a
 // first version with a customer wearing the same lehenga as the dress form
