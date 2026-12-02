@@ -51,7 +51,6 @@ const SHOP_WEBSITE = `www.${SHOP_DOMAIN}`;
 export const GOOGLE_REVIEW_URL = "https://g.page/r/CayP03i6bmA3EBE/review";
 const INSTAGRAM_HANDLE = "bindals_creation_shop";
 const WHATSAPP_URL = "https://wa.me/919810873280";
-const RETURNS_POLICY_PATH = "/policies/returns";
 
 const inr = (n: number) =>
   "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 });
@@ -242,9 +241,10 @@ function thankYouCopy(o: EmailOrder) {
     showUs: (instagram: string) =>
       `Wear it, love it, and show us! Reply with a photo, or tag ${instagram} on Instagram. We'd love to see it on you.`,
     // Owner wording 2026-12-02: promises only what the published returns policy says.
-    help: (whatsapp: string, policy: string) =>
+    // No policy link (owner 2026-12-02).
+    help: (whatsapp: string) =>
       `If anything isn't right, reply to this email or ${whatsapp} with your order number. ` +
-      `Unused pieces with tags can be returned within 7 days of delivery. ${policy}`,
+      "Unused pieces with tags can be returned within 7 days of delivery.",
     review:
       "One small request: if you enjoyed shopping with us, a Google review helps other families find a shop they can trust.",
     // Owner 2026-12-02: signed by the shop, as customers know it.
@@ -277,7 +277,7 @@ export function delivered(o: EmailOrder, siteUrl: string): Email {
     "",
     c.showUs(`@${INSTAGRAM_HANDLE}`),
     "",
-    c.help(`WhatsApp us (${WHATSAPP_URL})`, `Returns & exchange policy: ${siteUrl}${RETURNS_POLICY_PATH}`),
+    c.help(`WhatsApp us (${WHATSAPP_URL})`),
     "",
     c.review,
     `Leave a review: ${GOOGLE_REVIEW_URL}`,
@@ -320,7 +320,7 @@ ${items.length ? `<tr><td style="padding:0 24px 8px;"><table role="presentation"
 <tr><td style="padding:0 24px;">
 ${p(esc(c.family))}
 ${p(esc(c.showUs("@" + INSTAGRAM_HANDLE)))}
-${p(c.help(link(WHATSAPP_URL, "WhatsApp us"), link(siteUrl + RETURNS_POLICY_PATH, "Returns & exchange policy")))}
+${p(c.help(link(WHATSAPP_URL, "WhatsApp us")))}
 </td></tr>
 <tr><td style="padding:8px 24px 8px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAFAF9;border-radius:8px;">

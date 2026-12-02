@@ -97,7 +97,7 @@ Deno.test("delivered: a thank-you with what they received, one review ask, no di
     assertStringIncludes(part, "@bindals_creation_shop");
     assertStringIncludes(part, "https://wa.me/919810873280");
     assertStringIncludes(part, "with your order number. Unused pieces with tags can be returned within 7 days of delivery.");
-    assertStringIncludes(part, `${SITE}/policies/returns`);
+    assert(!part.includes("/policies/returns"), "no policy link (owner)");
     assert(!part.includes("the fit included"), "no promise beyond the returns policy");
     assertStringIncludes(part, "58 Sihani Gate Market");
     assert(!/discount|% off|coupon/i.test(part), "no reward tied to the review (Google rules)");
