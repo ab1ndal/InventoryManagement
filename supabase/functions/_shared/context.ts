@@ -169,6 +169,8 @@ export type OrderItemRow = {
   paid_value: number;
   status: string;
   refunded_qty: number;
+  /** This sale took the last unit of that size and colour; null when not known. */
+  last_piece: boolean | null;
 };
 
 export type VariantRow = {
@@ -288,7 +290,7 @@ export function createStore(db: SupabaseClient): Store {
       const rows = check(
         await db
           .from("order_items")
-          .select("id, line_no, product_name, productid, size, color, qty, unit_price, paid_value, status, refunded_qty")
+          .select("id, line_no, product_name, productid, size, color, qty, unit_price, paid_value, status, refunded_qty, last_piece")
           .eq("order_id", orderId)
           .order("line_no"),
         "order_items",

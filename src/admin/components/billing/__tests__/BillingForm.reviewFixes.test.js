@@ -108,6 +108,13 @@ test("a new bill cannot be saved when discounts fail to load, and Retry recovers
   expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 });
 
+test("the shop's discount list leaves out single-use online gift codes", async () => {
+  render(<BillingForm open onOpenChange={() => {}} />);
+  await waitFor(() => expect(saveDraft()).toBeEnabled());
+  const list = discountCalls().find((c) => !c.filters.some(([op]) => op === "in"));
+  expect(list.filters).toEqual([["eq", "active", true], ["eq", "single_use", false]]);
+});
+
 test("a saved discount that has since been switched off keeps its terms on the bill", async () => {
   mockDb.bill = { ...baseBill, applied_codes: ["OLD10"] };
   mockDb.savedDiscounts = [{ id: 1, code: "OLD10", type: "percentage", value: 10, active: false }];

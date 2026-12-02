@@ -143,3 +143,29 @@ Deno.test("pickPhoto: exact colour, else a close shade (same family), else untag
   assertEquals(pickPhoto([row("Lavender", "lav")], fam, "P", "Cream"), null);
   assertEquals(pickPhoto([row("Lavender", "lav")], fam, "Q", "Lavender"), null, "other product's photos never used");
 });
+
+Deno.test("email jobs: thank-you issues the one-use gift code and shows it; last piece flows through", async () => {
+  const { store, ctx, sent, job } = setup({ status: "delivered" });
+  store.impls.online_order_gift_code = () => ({ code: "ASHA-7K3Q", valid_till: "2027-01-31" });
+  store.items.set("o-1", [item({ last_piece: true })]);
+  await sendOrderEmail(ctx, store, job("email_delivered"));
+  assertEquals(store.callsTo("online_order_gift_code"), [{ p_order_id: "o-1" }]);
+  assertStringIncludes(sent[0].text, "A gift from us\nASHA-7K3Q\n");
+  assertStringIncludes(sent[0].text, "valid till 31 January 2027.");
+  assertStringIncludes(sent[0].html!, ">ASHA-7K3Q</p>");
+  assertStringIncludes(sent[0].text, "(the last one we had in this size and colour)");
+});
+
+Deno.test("email jobs: no shopper email → no gift code issued; a failing gift code throws to retry", async () => {
+  const a = setup({ status: "delivered", contact_email: null });
+  a.store.impls.online_order_gift_code = () => ({ code: "X", valid_till: "2027-01-31" });
+  await sendOrderEmail(a.ctx, a.store, a.job("email_delivered"));
+  assertEquals(a.store.callsTo("online_order_gift_code"), []);
+  assertEquals(a.sent, []);
+  const b = setup({ status: "delivered" });
+  b.store.impls.online_order_gift_code = () => {
+    throw new Error("db down");
+  };
+  await assertRejects(() => sendOrderEmail(b.ctx, b.store, b.job("email_delivered")), Error, "db down");
+  assertEquals(b.sent, []);
+});

@@ -88,7 +88,7 @@ export async function loadEmailOrder(store: Store, orderId: string): Promise<Ema
     contactPhone: o.contact_phone,
     contactEmail: o.contact_email?.trim() || null,
     address: o.address ?? {},
-    items: items.map((i) => ({ name: i.product_name, productId: i.productid, size: i.size, color: i.color, qty: i.qty, status: i.status })),
+    items: items.map((i) => ({ name: i.product_name, productId: i.productid, size: i.size, color: i.color, qty: i.qty, status: i.status, lastPiece: i.last_piece })),
     subtotal: o.subtotal,
     promoDiscount: o.promo_discount,
     shipping: o.shipping,
@@ -128,10 +128,17 @@ export async function sendOrderEmail(ctx: JobContext, store: Store, job: OrderJo
       to = order.contactEmail;
       mail = shipped(order, site);
       break;
-    case "email_delivered":
+    case "email_delivered": {
       to = order.contactEmail;
-      mail = delivered(await withPhotos(store, order, site), site);
+      // A code is issued only when there is someone to send it to. The function is idempotent, so a
+      // retried job sends the same code; if it throws, run-jobs retries the whole email.
+      const gift = to
+        ? await store.rpc<{ code: string; valid_till: string }>("online_order_gift_code", { p_order_id: job.order_id })
+        : null;
+      const withGift = gift ? { ...order, gift: { code: gift.code, validTill: gift.valid_till } } : order;
+      mail = delivered(await withPhotos(store, withGift, site), site);
       break;
+    }
     case "email_ready_for_pickup":
       to = order.contactEmail;
       mail = readyForPickup(order, site);
