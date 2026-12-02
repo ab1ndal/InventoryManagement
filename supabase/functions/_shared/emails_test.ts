@@ -88,7 +88,6 @@ Deno.test("delivered: a thank-you with what they received, one review ask, no di
     assertStringIncludes(part, "Namaste Asha ji,");
     assertStringIncludes(part, "Thank you so much for trusting us.");
     assertStringIncludes(part, part === m.text ? "With love,\nBindal's Creation" : "With love,<br>Bindal's Creation");
-    assert(!part.includes("instagram.com"), "Instagram as a handle, not a link (fewer links)");
     assert(!part.includes("See what's new"), "no shop-again link");
     assertStringIncludes(part, "Your order WEB-000042 has reached you.");
     assertStringIncludes(part, "Silk Kurti");
@@ -105,6 +104,46 @@ Deno.test("delivered: a thank-you with what they received, one review ask, no di
   }
   assertStringIncludes(m.html!, `<img src="${SITE}/images/p/a_600.webp"`);
   assertStringIncludes(m.html!, ">Leave a Google review</a>");
+  assert(!m.text.includes("instagram.com"), "plain text keeps the handle only (fewer bare URLs)");
+  assertEquals(m.html!.match(/instagram\.com[^"]*/g), ["instagram.com/bindals_creation_shop/"]);
+  assertStringIncludes(m.html!, `<a href="https://www.instagram.com/bindals_creation_shop/" style="color:#92400E;text-decoration:underline;">@bindals_creation_shop</a>`);
+  assert(!/A gift from us/.test(m.text + m.html!), "no gift box without a code");
+  assert(!/last one we had/i.test(m.text + m.html!), "no last-piece line unless known true");
+});
+
+Deno.test("delivered: one-use gift box after the family line, before Instagram, apart from the review", () => {
+  const m = delivered({ ...o, gift: { code: "ASHA-7K3Q", validTill: "2027-01-31" } }, SITE);
+  const body = "10% off your next order of ₹5,000 or more on bindalscreations.com. " +
+    "Use it yourself or gift it to someone special. One use only, valid till 31 January 2027.";
+  assertStringIncludes(m.text, "Thank you so much for trusting us.\n\nA gift from us\nASHA-7K3Q\n" + body + "\n\nWear it, love it");
+  const start = m.html!.indexOf("A gift from us");
+  const end = m.html!.indexOf("</table>", start);
+  assert(start > m.html!.indexOf("Thank you so much for trusting us.") && end < m.html!.indexOf("Wear it, love it"));
+  const box = m.html!.slice(start, end);
+  assertStringIncludes(box, ">ASHA-7K3Q</p>");
+  assertStringIncludes(box, "letter-spacing:4px");
+  assertStringIncludes(box, body);
+  assert(!/<a\b|href=/.test(box), "the site is named, not linked");
+  assert(!/review/i.test(box), "no reward tied to the review (Google rules)");
+  assert(!/review/i.test(m.text.slice(m.text.indexOf("A gift from us"), m.text.indexOf("Wear it"))));
+  assertEquals(delivered({ ...o, gift: { code: "X-1", validTill: "2027-03-05" } }, SITE).text.includes("valid till 5 March 2027."), true);
+  assertThrows(() => delivered({ ...o, gift: { code: "X-1", validTill: "2027-13-01" } }, SITE), Error, "bad valid-till");
+  const none = delivered({ ...o, gift: null }, SITE);
+  assert(!/A gift from us|% off/.test(none.text + none.html!), "no box when no code");
+});
+
+Deno.test("delivered: last-piece line only for items known to be the last one", () => {
+  const items = [
+    { ...o.items[0], lastPiece: true },
+    { name: "Saree", productId: "BC25003", size: null, color: "Blue", qty: 1, status: "ordered", lastPiece: false },
+    { name: "Dupatta", productId: "BC25004", size: null, color: "Pink", qty: 1, status: "ordered", lastPiece: null },
+  ];
+  const m = delivered({ ...o, items }, SITE);
+  assertStringIncludes(m.text, "- Silk Kurti (M, Red) x 2, code BC25001 (the last one we had in this size and colour)\n- Saree");
+  assertEquals(m.text.match(/last one we had/g)?.length, 1);
+  assertStringIncludes(m.html!, `<span style="color:#78716C;">M, Red</span><br><span style="font-size:13px;color:#A16207;">The last one we had in this size and colour</span>`);
+  assertEquals(m.html!.match(/last one we had/g)?.length, 1);
+  assert(!orderConfirmed({ ...o, items }, SITE).text.includes("last one"), "thank-you email only");
 });
 
 Deno.test("delivered: pickup wording; names are escaped in HTML", () => {

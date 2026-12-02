@@ -56,7 +56,8 @@ export const DISCOUNT_COLUMNS =
 export const loadActiveDiscounts = () =>
   shared(
     "discounts",
-    () => supabase.from("discounts").select(DISCOUNT_COLUMNS).eq("active", true),
+    // Single-use gift codes are online-only (only checkout enforces one use) and would flood this list.
+    () => supabase.from("discounts").select(DISCOUNT_COLUMNS).eq("active", true).eq("single_use", false),
     DISCOUNTS_FRESH_FOR_MS,
   );
 

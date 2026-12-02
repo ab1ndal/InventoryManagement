@@ -97,6 +97,7 @@ export function item(over: Partial<OrderItemRow> = {}): OrderItemRow {
     paid_value: 1000,
     status: "ordered",
     refunded_qty: 0,
+    last_piece: null,
     ...over,
   };
 }

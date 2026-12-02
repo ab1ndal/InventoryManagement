@@ -14,6 +14,8 @@ export type EmailItem = {
   status: string;
   /** Product photo for the thank-you email; only that email looks it up. */
   photoUrl?: string | null;
+  /** This sale took the last unit of that size and colour; only the thank-you email says so. */
+  lastPiece?: boolean | null;
 };
 
 export type EmailOrder = {
@@ -37,6 +39,8 @@ export type EmailOrder = {
   /** A manual delivery's carrier tracking number, typed by staff (never a Shiprocket AWB). */
   trackingNumber: string | null;
   leftoverVoucher: { code: string; value: number } | null;
+  /** One-use code for the thank-you email (online_order_gift_code); validTill is an IST date, YYYY-MM-DD. */
+  gift?: { code: string; validTill: string } | null;
 };
 
 export type Email = { subject: string; text: string; html?: string };
@@ -50,6 +54,7 @@ const SHOP_WEBSITE = `www.${SHOP_DOMAIN}`;
 // so the thank-you email asks everyone and ties no reward to it.
 export const GOOGLE_REVIEW_URL = "https://g.page/r/CayP03i6bmA3EBE/review";
 const INSTAGRAM_HANDLE = "bindals_creation_shop";
+const INSTAGRAM_URL = `https://www.instagram.com/${INSTAGRAM_HANDLE}/`;
 const WHATSAPP_URL = "https://wa.me/919810873280";
 
 const inr = (n: number) =>
@@ -222,6 +227,19 @@ function nameJi(contactName: string): string | null {
   return first ? `${first} ji` : null;
 }
 
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+/** "2027-01-31" → "31 January 2027". Read from the string itself: a Date would shift it to UTC. */
+function longDate(ymd: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
+  if (!m || !month) throw new Error(`gift code: bad valid-till date ${ymd}`);
+  return `${Number(m[3])} ${month} ${m[1]}`;
+}
+
 /** Thank-you copy shared by the text and HTML parts, so the two never say different things. */
 function thankYouCopy(o: EmailOrder) {
   const who = nameJi(o.contactName);
@@ -240,6 +258,17 @@ function thankYouCopy(o: EmailOrder) {
     // Links differ between the parts (a bare URL in text, an anchor in HTML), so they are passed in.
     showUs: (instagram: string) =>
       `Wear it, love it, and show us! Reply with a photo, or tag ${instagram} on Instagram. We'd love to see it on you.`,
+    // The gift is for everyone and sits apart from the review ask: Google forbids rewarding reviews.
+    // The site is named, not linked (owner 2026-12-02: few links in mail from a Gmail address).
+    gift: o.gift
+      ? {
+        heading: "A gift from us",
+        code: o.gift.code,
+        body: `10% off your next order of ₹5,000 or more on ${SHOP_DOMAIN}. ` +
+          `Use it yourself or gift it to someone special. One use only, valid till ${longDate(o.gift.validTill)}.`,
+      }
+      : null,
+    lastPiece: "The last one we had in this size and colour",
     // Owner wording 2026-12-02: promises only what the published returns policy says.
     // No policy link (owner 2026-12-02).
     help: (whatsapp: string) =>
@@ -260,10 +289,12 @@ const esc = (s: string) =>
 
 /**
  * The delivered email is the thank-you: the last email of an order, so the one that is remembered.
- * It asks for one thing (a Google review) and shows what they bought. Links are kept few (review,
- * WhatsApp, returns policy): mail from a free Gmail address with many links reads as marketing.
+ * It asks for one thing (a Google review) and shows what they bought, plus a one-use gift code when
+ * one was issued, never tied to the review. Links are kept few (review, WhatsApp, Instagram): mail
+ * from a free Gmail address with many links reads as marketing.
  */
-export function delivered(o: EmailOrder, siteUrl: string): Email {
+// siteUrl kept for the same signature as the other customer emails; the thank-you links no site page.
+export function delivered(o: EmailOrder, _siteUrl: string): Email {
   const c = thankYouCopy(o);
   const items = receivedItems(o);
   const text = [
@@ -271,10 +302,11 @@ export function delivered(o: EmailOrder, siteUrl: string): Email {
     "",
     c.opening,
     "",
-    ...items.map(itemLine),
+    ...items.map((i) => itemLine(i) + (i.lastPiece === true ? ` (${c.lastPiece.toLowerCase()})` : "")),
     "",
     c.family,
     "",
+    ...(c.gift ? [c.gift.heading, c.gift.code, c.gift.body, ""] : []),
     c.showUs(`@${INSTAGRAM_HANDLE}`),
     "",
     c.help(`WhatsApp us (${WHATSAPP_URL})`),
@@ -299,9 +331,19 @@ export function delivered(o: EmailOrder, siteUrl: string): Email {
     return `<tr>
 <td width="132" valign="top" style="padding:0 12px 16px 0;">${photo}</td>
 <td valign="top" style="padding:0 0 16px;font-size:15px;line-height:1.5;color:#1C1917;">
-<strong>${esc(i.name)}</strong>${variant ? `<br><span style="color:#78716C;">${esc(variant)}</span>` : ""}
+<strong>${esc(i.name)}</strong>${variant ? `<br><span style="color:#78716C;">${esc(variant)}</span>` : ""}${
+      i.lastPiece === true ? `<br><span style="font-size:13px;color:#A16207;">${esc(c.lastPiece)}</span>` : ""
+    }
 </td></tr>`;
   }).join("\n");
+  const giftBox = c.gift
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border:2px dashed #D6B26E;border-radius:8px;background:#FFFBEB;">
+<tr><td style="padding:20px;text-align:center;">
+<p style="margin:0 0 8px;font-family:Georgia,'Times New Roman',serif;font-size:20px;color:#1C1917;">${esc(c.gift.heading)}</p>
+<p style="margin:0 0 12px;font-family:'Courier New',Courier,monospace;font-size:24px;font-weight:bold;letter-spacing:4px;color:#92400E;">${esc(c.gift.code)}</p>
+${p(esc(c.gift.body), "margin-bottom:0;font-size:15px;")}
+</td></tr></table>`
+    : "";
   const footer = customerFooter().filter((l) => l !== "").map(esc).join("<br>");
 
   const html = `<!doctype html>
@@ -319,7 +361,8 @@ ${p(esc(c.opening))}
 ${items.length ? `<tr><td style="padding:0 24px 8px;"><table role="presentation" cellpadding="0" cellspacing="0">${itemCards}</table></td></tr>` : ""}
 <tr><td style="padding:0 24px;">
 ${p(esc(c.family))}
-${p(esc(c.showUs("@" + INSTAGRAM_HANDLE)))}
+${giftBox}
+${p(c.showUs(link(INSTAGRAM_URL, "@" + INSTAGRAM_HANDLE)))}
 ${p(c.help(link(WHATSAPP_URL, "WhatsApp us")))}
 </td></tr>
 <tr><td style="padding:8px 24px 8px;">
