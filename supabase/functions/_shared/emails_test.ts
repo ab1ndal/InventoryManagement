@@ -220,9 +220,9 @@ Deno.test("customer emails say who is writing and why; the shop's own alert does
   for (const m of [orderConfirmed(o, SITE), shipped(shippedOrder, SITE), readyForPickup(pickup, SITE), delivered(o, SITE)]) {
     assert(m.subject.startsWith("Bindals Creation: order WEB-000042"), m.subject);
     assertStringIncludes(m.text, `- Bindals Creation\n${SHOP_ADDRESS}\nwww.bindalscreations.com`);
-    assertStringIncludes(m.text, "You're getting this email because you placed an order at bindalscreations.com.");
+    assertStringIncludes(m.text, "You are getting this email because you placed an order at bindalscreations.com.");
   }
-  assertEquals(shopNewOrder(o, SITE).text.includes("You're getting this email"), false);
+  assertEquals(shopNewOrder(o, SITE).text.includes("You are getting this email"), false);
 });
 
 Deno.test("orderConfirmed: opens by naming the shop and its town", () => {
