@@ -249,6 +249,7 @@ function thankYouCopy(o: EmailOrder) {
     subject: customerSubject(
       `order ${o.orderRef} ${o.fulfilment === "pickup" ? "collected" : "delivered"}: thank you${who ? `, ${who}` : ""}`,
     ),
+    // Text part only: the HTML part's heading already says "Thank you, <name> ji" (owner 2026-12-02).
     greeting: who ? `Namaste ${who},` : "Namaste,",
     opening: o.fulfilment === "pickup"
       ? `Thank you for collecting your order ${o.orderRef}. We hope you love it as much as we loved packing it for you.`
@@ -355,7 +356,7 @@ ${p(esc(c.gift.body), "margin-bottom:0;font-size:15px;")}
 <tr><td style="padding:28px 24px 8px;">
 <p style="margin:0 0 4px;font-family:Georgia,'Times New Roman',serif;font-size:14px;letter-spacing:2px;text-transform:uppercase;color:#A16207;">${esc(SHOP_NAME)}</p>
 <h1 style="margin:0 0 20px;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.25;font-weight:normal;color:#1C1917;">Thank you${c.who ? `, ${esc(c.who)}` : ""}</h1>
-${p(esc(c.greeting))}
+${p("Namaste,")}
 ${p(esc(c.opening))}
 </td></tr>
 ${items.length ? `<tr><td style="padding:0 24px 8px;"><table role="presentation" cellpadding="0" cellspacing="0">${itemCards}</table></td></tr>` : ""}

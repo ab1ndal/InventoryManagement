@@ -85,7 +85,7 @@ Deno.test("delivered: a thank-you with what they received, one review ask, no di
   const m = delivered({ ...o, items: [{ ...o.items[0], photoUrl: `${SITE}/images/p/a_600.webp` }, o.items[1]] }, SITE);
   assertEquals(m.subject, "Bindals Creation: order WEB-000042 delivered: thank you, Asha ji");
   for (const part of [m.text, m.html!]) {
-    assertStringIncludes(part, "Namaste Asha ji,");
+    assertStringIncludes(part, part === m.text ? "Namaste Asha ji," : "Thank you, Asha ji</h1>");
     assertStringIncludes(part, "Thank you so much for trusting us.");
     assertStringIncludes(part, part === m.text ? "With love,\nBindal's Creation" : "With love,<br>Bindal's Creation");
     assert(!part.includes("See what's new"), "no shop-again link");
@@ -104,6 +104,8 @@ Deno.test("delivered: a thank-you with what they received, one review ask, no di
   }
   assertStringIncludes(m.html!, `<img src="${SITE}/images/p/a_600.webp"`);
   assertStringIncludes(m.html!, ">Leave a Google review</a>");
+  assertEquals(m.html!.match(/Asha/g)?.length, 2, "HTML names her in the heading only (plus the <title>)");
+  assertStringIncludes(m.html!, ">Namaste,</p>");
   assert(!m.text.includes("instagram.com"), "plain text keeps the handle only (fewer bare URLs)");
   assertEquals(m.html!.match(/instagram\.com[^"]*/g), ["instagram.com/bindals_creation_shop/"]);
   assertStringIncludes(m.html!, `<a href="https://www.instagram.com/bindals_creation_shop/" style="color:#92400E;text-decoration:underline;">@bindals_creation_shop</a>`);
