@@ -221,7 +221,7 @@ export function readyForPickup(o: EmailOrder, siteUrl: string): Email {
   return { subject: customerSubject(`order ${o.orderRef} is ready for pickup`), text };
 }
 
-/** "Piyush ji": the respectful way a shopkeeper greets a customer. No name, no "ji". */
+/** "Asha ji": the respectful way a shopkeeper greets a customer. No name, no "ji". */
 function nameJi(contactName: string): string | null {
   const first = contactName.trim().split(/\s+/)[0];
   return first ? `${first} ji` : null;

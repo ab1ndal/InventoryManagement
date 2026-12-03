@@ -168,14 +168,14 @@ begin
   end;
   assert (select gift_code from public.orders where id = r.order_id) is null, 'no code on refusal';
 
-  p := pg_temp.delivered('piyush kumar');
+  p := pg_temp.delivered('asha gupta');
   j := public.online_order_gift_code(p);
-  assert j ->> 'code' ~ '^PIYUSH-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$', j::text;
+  assert j ->> 'code' ~ '^ASHA-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$', j::text;
   assert j ->> 'valid_till' = to_char(v_today + 60, 'YYYY-MM-DD'), j::text;
   j2 := public.online_order_gift_code(p);
   assert j2 = j, 'second call returns the same code: ' || j2::text;
   assert (select gift_code from public.orders where id = p) = j ->> 'code', 'order keeps the code';
-  assert (select count(*) from public.discounts where code like 'PIYUSH-%') = 1, 'one discount row';
+  assert (select count(*) from public.discounts where code like 'ASHA-%') = 1, 'one discount row';
   assert (select count(*) from public.order_events where order_id = p and kind = 'gift_code'
             and from_status = 'delivered' and to_status = 'delivered' and data ->> 'code' = j ->> 'code') = 1,
     'one gift_code event';
