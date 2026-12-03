@@ -107,7 +107,7 @@ export function customerFooter(): string[] {
     SHOP_ADDRESS,
     SHOP_WEBSITE,
     "",
-    `You're getting this email because you placed an order at ${SHOP_DOMAIN}.`,
+    `You are getting this email because you placed an order at ${SHOP_DOMAIN}.`,
   ];
 }
 
@@ -255,10 +255,10 @@ function thankYouCopy(o: EmailOrder) {
       ? `Thank you for collecting your order ${o.orderRef}. We hope you love it as much as we loved packing it for you.`
       : `Your order ${o.orderRef} has reached you. We hope you love it as much as we loved packing it for you.`,
     family:
-      "We're a family shop in Ghaziabad, here since 2017, and every order from our website still makes our day. Thank you so much for trusting us.",
+      "We are a family shop in Ghaziabad, here since 2017, and every order from our website still makes our day. Thank you so much for trusting us.",
     // Links differ between the parts (a bare URL in text, an anchor in HTML), so they are passed in.
     showUs: (instagram: string) =>
-      `Wear it, love it, and show us! Reply with a photo, or tag ${instagram} on Instagram. We'd love to see it on you.`,
+      `Wear it, love it, and show us! Reply with a photo, or tag ${instagram} on Instagram. We would love to see it on you.`,
     // The gift is for everyone and sits apart from the review ask: Google forbids rewarding reviews.
     // The site is named, not linked (owner 2026-12-02: few links in mail from a Gmail address).
     gift: o.gift
@@ -273,7 +273,7 @@ function thankYouCopy(o: EmailOrder) {
     // Owner wording 2026-12-02: promises only what the published returns policy says.
     // No policy link (owner 2026-12-02).
     help: (whatsapp: string) =>
-      `If anything isn't right, reply to this email or ${whatsapp} with your order number. ` +
+      `If anything is not right, reply to this email or ${whatsapp} with your order number. ` +
       "Unused pieces with tags can be returned within 7 days of delivery.",
     review:
       "One small request: if you enjoyed shopping with us, a Google review helps other families find a shop they can trust.",
