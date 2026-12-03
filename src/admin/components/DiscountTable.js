@@ -115,7 +115,8 @@ export default function DiscountTable({ onEdit, refresh }) {
         end_date,
         active,
         rules,
-        storefront_redeemable
+        storefront_redeemable,
+        single_use
       `);
 
     if (!error) {
@@ -155,18 +156,24 @@ export default function DiscountTable({ onEdit, refresh }) {
                     Web
                   </span>
                 )}
+                {d.single_use && (
+                  <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">
+                    Single use
+                  </span>
+                )}
               </td>
               <td className="px-2 py-1 text-center">
                 {discountTypeLabels[d.type] || d.type}
               </td>
               <td className="px-2 py-1 text-center">
-                {formatINR(d.value)}
+                {d.type === "percentage" ? `${d.value ?? 0}%` : formatINR(d.value)}
               </td>
               <td className="px-2 py-1 text-center">
                 {formatINR(d.min_total)}
               </td>
               <td className="px-2 py-1 text-center">
-                {formatINR(d.max_discount)}
+                {/* Empty means no cap; ₹0 would read as "nothing off". */}
+                {d.max_discount == null ? "—" : formatINR(d.max_discount)}
               </td>
               <td className="px-2 py-1 text-center">{d.category ? (categoryMap[d.category] || d.category) : "—"}</td>
               <td className="px-2 py-1 text-center">

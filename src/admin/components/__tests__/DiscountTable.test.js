@@ -120,3 +120,18 @@ test("a delete the database refuses is shown and leaves the dialog open", async 
   await waitFor(() => expect(mockToasts).toContain("Could not delete DIWALI10"));
   expect(screen.getByRole("dialog")).toBeInTheDocument();
 });
+
+test("a percentage code shows as %, an empty cap as a dash, and a gift code as single use", async () => {
+  mockDb.discounts = [
+    code({ code: "ASHA-7K3Q", value: 10, min_total: 5000, max_discount: null, single_use: true, storefront_redeemable: true }),
+    code({ id: 6, code: "WEB500", type: "flat", value: 500, max_discount: 0 }),
+  ];
+  render(<DiscountTable onEdit={() => {}} refresh={0} />);
+  const gift = (await screen.findByText("ASHA-7K3Q")).closest("tr");
+  expect(within(gift).getByText("10%")).toBeInTheDocument();
+  expect(within(gift).getByText("Single use")).toBeInTheDocument();
+  expect(within(gift).queryByText("₹0")).toBeNull(); // no cap reads as a dash, not "₹0"
+  const flat = screen.getByText("WEB500").closest("tr");
+  expect(within(flat).getByText("₹500")).toBeInTheDocument();
+  expect(within(flat).queryByText("Single use")).toBeNull();
+});

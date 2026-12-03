@@ -1,7 +1,7 @@
 -- Thank-you gift code + "last piece" flag for online orders.
 -- After an online order is delivered (a store-pickup order also ends as 'delivered' when
 -- collected, see migration_online_orders_pickup.sql), the shop emails the customer a personal
--- one-time code like PIYUSH-7K3Q: 10% off, minimum order ₹5,000, no cap, website checkout only,
+-- one-time code like ASHA-7K3Q: 10% off, minimum order ₹5,000, no cap, website checkout only,
 -- usable ONCE in total (by the customer or a friend), valid 60 days. The email may also say an
 -- item was the last piece, so each order line records whether its sale took the last unit(s).
 -- Run after migration_order_item_customer_title.sql. Idempotent; no BEGIN/COMMIT.
