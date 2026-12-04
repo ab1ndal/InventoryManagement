@@ -279,7 +279,7 @@ begin
   assert pg_temp.credit(c) = 200, 'credit stays debited';
   assert (select count(*) from public.store_credit_ledger where customerid = c and reason = 'spent') = 1, 'spent ledger row';
   assert (select array_agg(kind order by kind) from public.order_jobs where order_id = r.order_id)
-         = array['email_confirmed', 'email_shop', 'shiprocket_create'], 'jobs enqueued';
+         = array['email_confirmed', 'email_shop'], 'jobs enqueued (Shiprocket order is made at booking)';
   assert (select identity_verified from public.orders where id = r.order_id), 'verified identity';
 end $$;
 rollback;

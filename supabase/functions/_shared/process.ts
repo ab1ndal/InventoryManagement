@@ -493,11 +493,11 @@ async function mustGetOrder(db: OrdersDb, orderId: string): Promise<OrderRow> {
 }
 
 /**
- * Creates the Shiprocket order once. Skips when sr_order_id is stored, when the order
- * is a store pickup (Retry calls this for any paid order without one) or a manual
- * delivery, or when the order is no longer shippable (cancelled before the job ran). A Shiprocket failure
- * is recorded as sr_create_failed and rethrown as CourierError so the job retries.
- * `opKey` (Process running it inline) fences the checkpoints; the job passes none.
+ * Creates the Shiprocket order once, when Process books a Shiprocket courier (orders paid
+ * since migration_online_orders_sr_at_booking.sql have none until then). Skips when
+ * sr_order_id is stored, when the order is a store pickup or a manual delivery, or when it is
+ * no longer shippable. A Shiprocket failure is recorded as sr_create_failed and rethrown as
+ * CourierError. `opKey` (Process) fences the checkpoints.
  */
 export async function ensureSrOrder(deps: ShipDeps, orderId: string, opKey?: string): Promise<EnsureResult> {
   const fence = opKey ? { p_op_key: opKey } : {};
@@ -713,7 +713,7 @@ async function processOrder(
     }
 
     if (!o.sr_order_id) {
-      // shiprocket_create job hasn't succeeded yet: run it inline.
+      // Orders get their Shiprocket order here, at booking (older ones got it at payment).
       await renew("sr_create");
       await ensureSrOrder(deps, orderId, opKey);
       o = await mustGetOrder(db, orderId);
@@ -892,7 +892,8 @@ type ConfirmStockResult = {
 };
 
 /**
- * Best effort cancel of the Shiprocket order made at payment, when nothing will be booked on it
+ * Best effort cancel of a Shiprocket order made at payment (orders paid before
+ * migration_online_orders_sr_at_booking.sql), when nothing will be booked on it
  * (Porter / own delivery, or nothing left to ship). A failure is left on orders.problem for a
  * dashboard cancel; it never blocks the DB change already made.
  */
@@ -1430,14 +1431,14 @@ export type RetryOutcome =
   | (
     & { jobsReset: number }
     & (
-      | { kind: "ok"; srCreated: EnsureResult | null }
+      | { kind: "ok" }
       | ProcessOutcome
     )
   );
 
 /**
  * Admin Retry: makes failed jobs due now, then resumes an interrupted Process with
- * its stored op key, or creates the missing Shiprocket order for a paid order.
+ * its stored op key. A paid order has no Shiprocket order yet by design (it is made at booking).
  */
 export async function runRetry(deps: ShipDeps, orderId: string, actor: string, now: () => Date): Promise<RetryOutcome> {
   const o = await deps.db.getOrder(orderId);
@@ -1449,15 +1450,5 @@ export async function runRetry(deps: ShipDeps, orderId: string, actor: string, n
     if (o.op_lease_until && Date.parse(o.op_lease_until) > now().getTime()) return { kind: "busy", jobsReset };
     return { jobsReset, ...(await runProcess(deps, orderId, actor, o.op_key)) };
   }
-  if (o.status === "paid" && !o.sr_order_id) {
-    try {
-      return { kind: "ok", jobsReset, srCreated: await ensureSrOrder(deps, orderId) };
-    } catch (err) {
-      if (err instanceof CourierError) {
-        return { kind: "courier_error", jobsReset, step: err.step, message: err.message };
-      }
-      throw err;
-    }
-  }
-  return { kind: "ok", jobsReset, srCreated: null };
+  return { kind: "ok", jobsReset };
 }

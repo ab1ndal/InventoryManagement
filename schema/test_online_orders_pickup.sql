@@ -190,7 +190,7 @@ begin
   assert pg_temp.jobs(p) = array['email_confirmed', 'email_shop'], 'pickup jobs: ' || pg_temp.jobs(p)::text;
   select * into r from pg_temp.mk_order(jsonb_build_array(jsonb_build_object('v', v, 'qty', 1)));
   perform pg_temp.pay(r.order_ref);
-  assert 'shiprocket_create' = any (pg_temp.jobs(r.order_id)), 'ship order still books Shiprocket';
+  assert pg_temp.jobs(r.order_id) = array['email_confirmed', 'email_shop'], 'ship order: same jobs, Shiprocket order made at booking';
   assert (public._order_public_json((select o from public.orders o where id = p))) ->> 'fulfilment' = 'pickup',
     'public json exposes fulfilment';
 end $$;

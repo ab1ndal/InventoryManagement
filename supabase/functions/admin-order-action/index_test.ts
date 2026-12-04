@@ -301,21 +301,14 @@ Deno.test("cancel while processing → 409 busy; missing reason → 400", async 
   assertEquals(noReason.status, 400);
 });
 
-Deno.test("retry on a paid order whose create job failed: resets jobs and creates inline", async () => {
+Deno.test("retry on a paid order: resets jobs, never creates a Shiprocket order (made at booking)", async () => {
   const { db, sr, call } = setup({ sr_order_id: null, sr_shipment_id: null });
   db.jobsReset = 1;
   const r = await call({ action: "retry", orderId: ORDER_ID });
   assertEquals(r.status, 200);
-  assertEquals(db.fns().slice(0, 1), ["online_job_retry"]);
-  assertEquals(sr.methods(), ["createOrder"]);
-  assertEquals(r.body.order.sr_order_id, "111");
-});
-
-Deno.test("retry: inline create fails → 502 courier_error", async () => {
-  const { sr, call } = setup({ sr_order_id: null, sr_shipment_id: null });
-  sr.failOnce.add("createOrder");
-  const r = await call({ action: "retry", orderId: ORDER_ID });
-  assertEquals([r.status, r.body.code], [502, "courier_error"]);
+  assertEquals(db.fns(), ["online_job_retry"]);
+  assertEquals(sr.methods(), []);
+  assertEquals(r.body.order.sr_order_id, null);
 });
 
 Deno.test("rto_received → refund id", async () => {
@@ -1028,7 +1021,7 @@ Deno.test("Porter order: process / rebook refused (no Shiprocket); retry never c
   assertEquals([sr.methods(), db.order.status], [[], "shipped"]);
 });
 
-Deno.test("manual order: ensureSrOrder skips it even while paid (Process raced the shiprocket_create job)", async () => {
+Deno.test("manual order: retry never creates a Shiprocket order, even while paid", async () => {
   for (const courier of ["porter", "self"] as const) {
     const { sr, call } = setup({ courier, sr_order_id: null, sr_shipment_id: null });
     assertEquals((await call({ action: "retry", orderId: ORDER_ID })).status, 200);
