@@ -4,6 +4,7 @@
 // Imports carry .js extensions for Node's ESM loader (see customers.js).
 import { decodeZCodeToPrice, encodePriceToZCode } from "../../utility/zCode.js";
 import { sortVariantsBySizeColor } from "../../utility/sortVariants.js";
+import { logActivityWith } from "./activity.js";
 
 export class ProductInputError extends Error {
   constructor(message) {
@@ -231,4 +232,49 @@ export async function nearProducts(client, { code: rawCode, mrp, color, inStock 
     .slice(0, NEAR_RESULTS);
 
   return { written, written_matches: writtenMatches, near };
+}
+
+const UNIQUE_VIOLATION = "23505";
+const DRAFT_PRODUCT_TRIES = 5;
+
+// Highest numeric suffix used under a year prefix, with InventoryPage.getNextProductId's
+// arithmetic: the RPC returns e.g. 25999 for "BC25999", so the year digits are cut off.
+async function productSuffixNow(client, prefix) {
+  const { data: maxNum, error } = await client.rpc("get_max_product_suffix", { p_prefix: prefix });
+  if (error) throw error;
+  const yearDigits = prefix.slice(2);
+  const maxStr = maxNum ? String(maxNum) : "";
+  return maxStr.startsWith(yearDigits) ? parseInt(maxStr.slice(yearDigits.length) || "0", 10) : 0;
+}
+
+/**
+ * Creates a product with only an id and category (prices 0), for the phone "Add item"
+ * screen: staff photograph a piece before anyone prices it. DB triggers fill name,
+ * display_title and the mockups row. The id is the year's next BC code; if the desktop
+ * takes the same code at the same moment (unique violation), the next one is tried, up
+ * to 5 times. Returns the new productid.
+ */
+export async function createDraftProduct(client, { categoryid, now = new Date() } = {}) {
+  if (!categoryid) throw new ProductInputError("Category is required");
+  const prefix = `BC${String(now.getFullYear()).slice(-2)}`;
+  let lastTried = 0;
+  for (let attempt = 1; attempt <= DRAFT_PRODUCT_TRIES; attempt++) {
+    const suffix = Math.max((await productSuffixNow(client, prefix)) + 1, lastTried + 1);
+    lastTried = suffix;
+    const productid = `${prefix}${String(suffix).padStart(3, "0")}`;
+    const { error } = await client
+      .from("products")
+      .insert({ productid, categoryid, purchaseprice: 0, retailprice: 0 });
+    if (!error) {
+      await logActivityWith(client, {
+        action: "create",
+        entityType: "product",
+        entityId: productid,
+        summary: `Created product ${productid} from phone (photos only)`,
+      });
+      return productid;
+    }
+    if (error.code !== UNIQUE_VIOLATION) throw error;
+  }
+  throw new Error(`Could not get a free product code after ${DRAFT_PRODUCT_TRIES} tries; please try again`);
 }
