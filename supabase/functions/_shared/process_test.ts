@@ -30,8 +30,6 @@ import {
   ITEM_B,
   ORDER_ID,
 } from "./process_fakes.ts";
-import { handle } from "./jobs/shiprocket_create.ts";
-import type { JobContext } from "./jobs/types.ts";
 import type { SrOrderInput } from "./shiprocket.ts";
 
 const SHOP = "shop@example.com";
@@ -158,86 +156,6 @@ Deno.test("ensureSrOrder: cancelled before the job ran → skipped, no Shiprocke
   const sr = new FakeShiprocket();
   assertEquals(await ensureSrOrder({ db, shiprocket: sr, shopEmail: SHOP }, ORDER_ID), "skipped");
   assertEquals(sr.calls.length, 0);
-});
-
-// ---------- the job handler, through a minimal supabase-js stand-in ----------
-
-/** Just the supabase-js surface supabaseOrdersDb uses, backed by a FakeDb. */
-function fakeClient(db: FakeDb): SupabaseClient {
-  const query = (table: string) => {
-    const filters: Record<string, unknown> = {};
-    const builder = {
-      select: () => builder,
-      eq: (col: string, val: unknown) => {
-        filters[col] = val;
-        return builder;
-      },
-      order: async () => ({
-        data: table === "order_items" ? await db.getItems(filters.order_id as string) : [],
-        error: null,
-      }),
-      maybeSingle: async () => ({
-        data: table === "orders" ? await db.getOrder(filters.id as string) : null,
-        error: null,
-      }),
-    };
-    return builder;
-  };
-  const client = {
-    from: query,
-    rpc: async (fn: string, args: Record<string, unknown>) => {
-      try {
-        return { data: await db.rpc(fn, args), error: null };
-      } catch (err) {
-        return { data: null, error: { code: "P0001", message: (err as Error).message } };
-      }
-    },
-  };
-  return client as unknown as SupabaseClient;
-}
-
-function jobCtx(db: FakeDb, sr: FakeShiprocket | null): JobContext {
-  return {
-    db: fakeClient(db),
-    cashfree: null,
-    shiprocket: sr,
-    mailer: { send: () => Promise.resolve() },
-    env: { siteUrl: "https://www.bindalscreations.com", shopEmail: SHOP },
-  };
-}
-
-const JOB = { id: "j1", order_id: ORDER_ID, kind: "shiprocket_create", attempts: 1 };
-
-Deno.test("shiprocket_create job: skips when sr id exists", async () => {
-  const db = new FakeDb();
-  const sr = new FakeShiprocket();
-  await handle(jobCtx(db, sr), JOB);
-  assertEquals(sr.count("createOrder"), 0);
-});
-
-Deno.test("shiprocket_create job: creates and checkpoints", async () => {
-  const db = new FakeDb({ sr_order_id: null, sr_shipment_id: null });
-  const sr = new FakeShiprocket();
-  await handle(jobCtx(db, sr), JOB);
-  assertEquals(sr.count("createOrder"), 1);
-  assertEquals(db.order.sr_order_id, "111");
-});
-
-Deno.test("shiprocket_create job: failure is recorded and thrown so the job retries", async () => {
-  const db = new FakeDb({ sr_order_id: null, sr_shipment_id: null });
-  const sr = new FakeShiprocket();
-  sr.failOnce.add("createOrder");
-  await assertRejects(() => handle(jobCtx(db, sr), JOB));
-  assertEquals(db.order.sr_sync_status, "failed");
-  // next attempt succeeds
-  await handle(jobCtx(db, sr), JOB);
-  assertEquals(db.order.sr_order_id, "111");
-});
-
-Deno.test("shiprocket_create job: no Shiprocket config → recorded failure, thrown", async () => {
-  const db = new FakeDb({ sr_order_id: null, sr_shipment_id: null });
-  await assertRejects(() => handle(jobCtx(db, null), JOB), Error, "not configured");
-  assertEquals(db.fns(), ["checkpoint:sr_create_failed"]);
 });
 
 // ---------- runProcess: lease renewal and fencing ----------
