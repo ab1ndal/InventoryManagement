@@ -1,0 +1,175 @@
+import React, { useEffect, useRef } from "react";
+import { Camera, Images, Plus, X } from "lucide-react";
+import { Button } from "../../components/ui/button";
+
+let nextId = 0;
+const newId = (kind) => `${kind}-${++nextId}`;
+
+export function newPhotoGroup() {
+  return { id: newId("group"), color: null, photos: [] };
+}
+
+/** Photos in screen order, each with its group's colour: what gets uploaded. */
+export function flattenPhotoGroups(groups) {
+  return groups.flatMap((g) => g.photos.map((p) => ({ id: p.id, file: p.file, color: g.color })));
+}
+
+const pickerClass =
+  "flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-primary px-3 text-base font-medium text-primary active:bg-primary/10";
+
+/**
+ * Photos grouped by colour. Each group has an optional colour, "Take photo" (camera, one
+ * at a time) and "From gallery" (several), and a thumbnail grid with remove.
+ * `groups` is owned by the parent; `onChange` receives the next array.
+ */
+export default function PhotoStep({ groups, onChange, colors = [], disabled = false }) {
+  // Object URLs for thumbnails, revoked when a photo is removed or the step unmounts.
+  const urls = useRef(new Map());
+  useEffect(() => {
+    const map = urls.current;
+    return () => {
+      map.forEach((url) => URL.revokeObjectURL(url));
+      map.clear();
+    };
+  }, []);
+  const previewOf = (photo) => {
+    if (!urls.current.has(photo.id)) urls.current.set(photo.id, URL.createObjectURL(photo.file));
+    return urls.current.get(photo.id);
+  };
+
+  const updateGroup = (groupId, change) =>
+    onChange(groups.map((g) => (g.id === groupId ? { ...g, ...change(g) } : g)));
+
+  const addFiles = (groupId, fileList) => {
+    const files = Array.from(fileList ?? []);
+    if (files.length === 0) return;
+    updateGroup(groupId, (g) => ({ photos: [...g.photos, ...files.map((file) => ({ id: newId("photo"), file }))] }));
+  };
+
+  const forgetPreview = (photoId) => {
+    const url = urls.current.get(photoId);
+    if (url) URL.revokeObjectURL(url);
+    urls.current.delete(photoId);
+  };
+
+  const removePhoto = (groupId, photoId) => {
+    forgetPreview(photoId);
+    updateGroup(groupId, (g) => ({ photos: g.photos.filter((p) => p.id !== photoId) }));
+  };
+
+  const removeGroup = (groupId) => {
+    groups.find((g) => g.id === groupId)?.photos.forEach((p) => forgetPreview(p.id));
+    onChange(groups.filter((g) => g.id !== groupId));
+  };
+
+  return (
+    <div className="space-y-4">
+      {groups.map((group, index) => {
+        const n = index + 1;
+        return (
+          <fieldset
+            key={group.id}
+            disabled={disabled}
+            data-testid="photo-group"
+            className="space-y-3 rounded-xl border bg-white p-3"
+          >
+            <div className="flex items-end gap-2">
+              <label className="flex-1 text-sm font-medium text-gray-700">
+                Colour {groups.length > 1 ? n : ""}
+                <select
+                  aria-label={`Colour for group ${n}`}
+                  className="mt-1 block h-12 w-full rounded-lg border bg-white px-3 text-base"
+                  value={group.color ?? ""}
+                  onChange={(e) => updateGroup(group.id, () => ({ color: e.target.value || null }))}
+                >
+                  <option value="">No colour</option>
+                  {colors.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {groups.length > 1 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-12 px-3 text-base text-red-700"
+                  onClick={() => removeGroup(group.id)}
+                >
+                  Remove colour
+                </Button>
+              )}
+            </div>
+
+            <div className="flex gap-2">
+              <label className={pickerClass}>
+                <Camera className="size-5" aria-hidden="true" />
+                Take photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  aria-label={`Take photo for group ${n}`}
+                  className="sr-only"
+                  onChange={(e) => {
+                    addFiles(group.id, e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <label className={pickerClass}>
+                <Images className="size-5" aria-hidden="true" />
+                From gallery
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  aria-label={`From gallery for group ${n}`}
+                  className="sr-only"
+                  onChange={(e) => {
+                    addFiles(group.id, e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+
+            {group.photos.length === 0 ? (
+              <p className="text-sm text-gray-500">No photos yet</p>
+            ) : (
+              <ul className="grid grid-cols-3 gap-2">
+                {group.photos.map((photo, i) => (
+                  <li key={photo.id} className="relative aspect-square overflow-hidden rounded-lg bg-gray-100">
+                    <img src={previewOf(photo)} alt={`Photo ${i + 1}`} className="size-full object-cover" />
+                    <button
+                      type="button"
+                      aria-label={`Remove photo ${i + 1}`}
+                      className="absolute right-0 top-0 flex size-12 items-start justify-end p-1"
+                      onClick={() => removePhoto(group.id, photo.id)}
+                    >
+                      <span className="flex size-7 items-center justify-center rounded-full bg-black/60 text-white">
+                        <X className="size-4" aria-hidden="true" />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </fieldset>
+        );
+      })}
+
+      <Button
+        type="button"
+        variant="outline"
+        className="h-12 w-full text-base"
+        disabled={disabled}
+        onClick={() => onChange([...groups, newPhotoGroup()])}
+      >
+        <Plus className="size-5" aria-hidden="true" />
+        Add another colour
+      </Button>
+    </div>
+  );
+}
