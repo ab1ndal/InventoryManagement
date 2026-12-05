@@ -22,7 +22,32 @@ function clientWith({ claimError = null, profile }) {
 }
 
 describe("hasAdminAccess", () => {
-  beforeEach(() => jest.spyOn(console, "warn").mockImplementation(() => {}));
+  beforeEach(() => {
+    sessionStorage.clear();
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  it("claims only once per tab for an admin already let in", async () => {
+    const client = clientWith({ profile: { data: { role: "admin", is_active: true }, error: null } });
+    await hasAdminAccess(client, "u1");
+    await hasAdminAccess(client, "u1");
+    expect(client.calls.filter((c) => c === "claim_admin_invite")).toHaveLength(1);
+  });
+
+  it("claims again for someone refused, even after an earlier claim in this tab", async () => {
+    const admin = clientWith({ profile: { data: { role: "admin", is_active: true }, error: null } });
+    await hasAdminAccess(admin, "u1");
+    const refused = clientWith({ profile: { data: { role: "customer", is_active: true }, error: null } });
+    await expect(hasAdminAccess(refused, "u1")).resolves.toBe(false);
+    expect(refused.calls).toEqual(["profile", "claim_admin_invite", "profile"]);
+  });
+
+  it("tries the claim again next time when it failed", async () => {
+    const client = clientWith({ claimError: { message: "down" }, profile: { data: { role: "admin", is_active: true }, error: null } });
+    await hasAdminAccess(client, "u1");
+    await hasAdminAccess(client, "u1");
+    expect(client.calls.filter((c) => c === "claim_admin_invite")).toHaveLength(2);
+  });
   afterEach(() => jest.restoreAllMocks());
 
   it("claims a pending invite before reading the role, so a first sign-in gets in", async () => {

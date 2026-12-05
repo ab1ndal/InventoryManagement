@@ -16,6 +16,9 @@ import { useToast } from "../../components/hooks/use-toast";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { Loader2 } from "lucide-react";
+import { fetchAllRowsParallel } from "../lib/fetchAllRows";
+
+const NO_CATEGORIES = [];
 
 const ProductTable = forwardRef(
   (
@@ -36,11 +39,15 @@ const ProductTable = forwardRef(
     const [currentPage, setCurrentPage] = useState(0);
     const [inputPage, setInputPage] = useState("1");
     const rowsPerPage = 15;
+    // Categories arrive after the first product read. Only a category filter uses them, so
+    // without one their arrival must not start the whole product read again.
+    const categoriesForFilter = debouncedFilters.category ? categories : NO_CATEGORIES;
     const [products, setProducts] = useState([]);
     const [variants, setVariants] = useState([]);
     const [filteredProductIds, setFilteredProductIds] = useState([]);
     const [loading, setLoading] = useState(false);
     const keyCache = useRef(new Map());
+    const idsLoaded = useRef(false);
 
     useImperativeHandle(ref, () => ({
       addProductToTable,
@@ -60,8 +67,8 @@ const ProductTable = forwardRef(
     const fetchMatchingProductIds = useCallback(async () => {
       // Build a reusable filtered query builder — filters are pushed to the DB,
       // but we still batch with .range() to respect PostgREST's max_rows cap.
-      const buildProductQuery = () => {
-        let q = supabase.from("products_admin").select("productid").order("productid");
+      const buildProductQuery = (selectOptions) => {
+        let q = supabase.from("products_admin").select("productid", selectOptions).order("productid");
         if (debouncedFilters.productid)
           q = q.ilike("productid", `%${debouncedFilters.productid}%`);
         if (debouncedFilters.fabric)
@@ -82,7 +89,7 @@ const ProductTable = forwardRef(
         if (debouncedFilters.discountPriceMax !== "")
           q = q.lte("purchaseprice", Number(debouncedFilters.discountPriceMax) / 1.3);
         if (debouncedFilters.category) {
-          const matchingCatIds = categories
+          const matchingCatIds = categoriesForFilter
             .filter((cat) =>
               cat.name.toLowerCase().includes(debouncedFilters.category.toLowerCase())
             )
@@ -96,23 +103,15 @@ const ProductTable = forwardRef(
         return q;
       };
 
-      const baseQuery = buildProductQuery();
-      if (baseQuery === null) return [];
+      // Probe once for the "no category matches" case; each page builds its own fresh query.
+      if (buildProductQuery() === null) return [];
+      // Paged reads stay under PostgREST's max_rows cap; all pages, and the variant and photo
+      // reads below, are requested together rather than one after another.
+      const productIdsRead = fetchAllRowsParallel(buildProductQuery);
+      let variantIdsRead = null;
+      let photoIdsRead = null;
 
-      // Batch through all matching products to stay under PostgREST's max_rows cap
-      const batchSize = 1000;
-      const allIds = new Set();
-      let from = 0;
-      let done = false;
-      while (!done) {
-        const { data, error } = await baseQuery.range(from, from + batchSize - 1);
-        if (error || !data) break;
-        for (const p of data) allIds.add(p.productid);
-        if (data.length < batchSize) done = true;
-        else from += batchSize;
-      }
-
-      // Variant-level filters (size, color, stock) — also batched
+      // Variant-level filters (size, color, stock)
       const hasText = (s) => typeof s === "string" && s.trim() !== "";
       const isNumberSet = (v) => v !== "" && v != null;
 
@@ -129,8 +128,12 @@ const ProductTable = forwardRef(
         const stockMinNumber = toNumberOrNull(debouncedFilters.stockMin);
         const stockMaxNumber = toNumberOrNull(debouncedFilters.stockMax);
 
-        const buildVarQuery = () => {
-          let q = supabase.from("productsizecolors").select("productid").order("productid");
+        const buildVarQuery = (selectOptions) => {
+          let q = supabase
+            .from("productsizecolors")
+            .select("productid", selectOptions)
+            .order("productid")
+            .order("variantid");
           if (debouncedFilters.size)
             q = q.ilike("size", `%${debouncedFilters.size}%`);
           if (debouncedFilters.color) {
@@ -149,49 +152,41 @@ const ProductTable = forwardRef(
           return q;
         };
 
-        const varQuery = buildVarQuery();
-        const matchingFromVariants = new Set();
-        let vFrom = 0;
-        let vDone = false;
-        while (!vDone) {
-          const { data: variantMatches, error: varError } = await varQuery.range(
-            vFrom,
-            vFrom + batchSize - 1
-          );
-          if (varError || !variantMatches) break;
-          for (const v of variantMatches) matchingFromVariants.add(v.productid);
-          if (variantMatches.length < batchSize) vDone = true;
-          else vFrom += batchSize;
-        }
-
-        for (const id of Array.from(allIds)) {
-          if (!matchingFromVariants.has(id)) allIds.delete(id);
-        }
+        variantIdsRead = fetchAllRowsParallel(buildVarQuery);
       }
 
       // Only photographed products are live, so those are the titles worth filling first.
       if (debouncedFilters.needsTitle) {
-        const withPhoto = new Set();
-        let imgFrom = 0;
-        let imgDone = false;
-        while (!imgDone) {
-          const { data: images, error: imgError } = await supabase
+        photoIdsRead = fetchAllRowsParallel((selectOptions) =>
+          supabase
             .from("productimages")
-            .select("productid")
+            .select("productid", selectOptions)
             .order("productid")
-            .range(imgFrom, imgFrom + batchSize - 1);
-          if (imgError || !images) break;
-          for (const i of images) withPhoto.add(i.productid);
-          if (images.length < batchSize) imgDone = true;
-          else imgFrom += batchSize;
+            .order("imageid")
+        );
+      }
+
+      const [productRows, variantRows, photoRows] = await Promise.all([
+        productIdsRead,
+        variantIdsRead,
+        photoIdsRead,
+      ]);
+      const allIds = new Set(productRows.map((p) => p.productid));
+      if (variantRows) {
+        const matchingFromVariants = new Set(variantRows.map((v) => v.productid));
+        for (const id of Array.from(allIds)) {
+          if (!matchingFromVariants.has(id)) allIds.delete(id);
         }
+      }
+      if (photoRows) {
+        const withPhoto = new Set(photoRows.map((i) => i.productid));
         for (const id of Array.from(allIds)) {
           if (!withPhoto.has(id)) allIds.delete(id);
         }
       }
 
       return Array.from(allIds);
-    }, [debouncedFilters, categories]);
+    }, [debouncedFilters, categoriesForFilter]);
 
     const fetchPaginatedProducts = useCallback(
       async (productIds, page = 0) => {
@@ -227,21 +222,26 @@ const ProductTable = forwardRef(
     );
 
     useEffect(() => {
-      const loadFilteredPaginated = async () => {
+      // Only finds the matching ids: the effect below loads the page for them, so that page is
+      // read once rather than here and again when the ids change.
+      const loadMatchingIds = async () => {
         setLoading(true);
-        const matchingIds = await fetchMatchingProductIds();
-        setFilteredProductIds(matchingIds);
-        setCurrentPage(0);
-        const { products: pageProducts, variants: pageVariants } =
-          await fetchPaginatedProducts(matchingIds, 0);
-        setProducts(pageProducts);
-        setVariants(pageVariants);
-        setLoading(false);
+        try {
+          const matchingIds = await fetchMatchingProductIds();
+          setFilteredProductIds(matchingIds);
+          setCurrentPage(0);
+          idsLoaded.current = true;
+        } catch (err) {
+          console.error("[ProductTable] product read failed:", err.message);
+          setLoading(false);
+        }
       };
-      loadFilteredPaginated();
-    }, [debouncedFilters, refreshFlag, fetchMatchingProductIds, fetchPaginatedProducts]);
+      loadMatchingIds();
+    }, [debouncedFilters, refreshFlag, fetchMatchingProductIds]);
 
     useEffect(() => {
+      // Before the first id read there is no page to show yet; the spinner stays up.
+      if (!idsLoaded.current) return;
       const loadPage = async () => {
         setLoading(true);
         const { products: pageProducts, variants: pageVariants } =
@@ -250,7 +250,7 @@ const ProductTable = forwardRef(
         setVariants(pageVariants);
         setLoading(false);
       };
-      if (filteredProductIds.length > 0) loadPage();
+      loadPage();
     }, [currentPage, filteredProductIds, fetchPaginatedProducts]);
 
     useEffect(() => {

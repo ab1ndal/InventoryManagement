@@ -62,37 +62,35 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
   }, [filters]);
 
   const fetchCustomers = async () => {
-    // 1. Fetch customers with referrer join
-    let customersData;
-    try {
-      customersData = await fetchAllRows(() =>
+    // 1. Customers with referrer join, and 2. aggregation data from bills (only finalized, not
+    //    cancelled), fetched side by side: neither needs the other. Aggregate in JS.
+    const [customersResult, billsResult] = await Promise.allSettled([
+      fetchAllRows(() =>
         supabase
           .from("customers")
           .select("*, referred_by_data:referred_by(first_name, last_name)")
           .order("created_at", { ascending: false })
           .order("customerid", { ascending: false }),
-      );
-    } catch (custErr) {
-      console.error("Error fetching customers:", custErr.message);
-      return;
-    }
-
-    // 2. Fetch aggregation data from bills: only finalized, not cancelled.
-    //    Aggregate in JS (small dataset, no RPC needed).
-    let billsData;
-    try {
-      billsData = await fetchAllRows(() =>
+      ),
+      fetchAllRows(() =>
         onlyLiveSales(
           supabase
             .from("bills")
             .select("customerid, totalamount, exchange_credit_used, orderdate, paymentstatus, finalized"),
         ).order("billid"),
-      );
-    } catch (billsErr) {
-      console.error("Error fetching bills for aggregation:", billsErr.message);
+      ),
+    ]);
+    if (customersResult.status === "rejected") {
+      console.error("Error fetching customers:", customersResult.reason.message);
+      return;
+    }
+    const customersData = customersResult.value;
+    if (billsResult.status === "rejected") {
+      console.error("Error fetching bills for aggregation:", billsResult.reason.message);
       setCustomers(customersData || []);
       return;
     }
+    const billsData = billsResult.value;
 
     // 3. Aggregate per customer: sum(totalamount - exchange_credit_used), max(orderdate)
     //    total_spend = full goods value minus exchange credit (which is not real money spent)
