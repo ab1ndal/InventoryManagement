@@ -19,9 +19,12 @@ Waiting, nothing to do:
 - First real courier lookup by `tracking-sweeper`, about 09:17 UTC on 2026-11-05.
 
 Claude, next:
-- [ ] 2026-12-05 gift code cap (owner approved): migration_gift_code_cap.sql APPLIED to prod + recorded in _migrations.
-      Still to do: deploy `run-jobs` (email now says "up to ₹1,000"; needs owner OK, auto-mode blocked it), then merge PR #245.
-      Until deployed, the email omits the cap while new codes are capped.
+- [x] 2026-12-05 gift code cap LIVE: migration applied + recorded, PR #245 merged, run-jobs v40 deployed.
+      GET500 header promo removed (PR #246, live-checked).
+- [ ] 2026-12-05 Admin latency (code-only, measured from US): Inventory 8.2 s = 12 sequential products_admin pages
+      then 4 productsizecolors pages (fetch pages in parallel, variants alongside); every page ~1-2 s of
+      claim_admin_invite + profiles (twice on superadmin routes) + order badge queries before content (run invite
+      claim once at sign-in, role once, badges non-blocking); Customers loads customers then bills (parallel).
 - [ ] 2026-12-05 Dashboard speed (owner approved migration): one RPC returning the period's bills + items with
       cost_price + salesperson ids as jsonb (security invoker; costs via variant_costs, which is is_admin()-filtered),
       replacing ~10 sequential requests (~8.6 s). Keep component logic unchanged. Same PR: no blank cards on
