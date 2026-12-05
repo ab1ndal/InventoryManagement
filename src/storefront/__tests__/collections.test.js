@@ -114,7 +114,7 @@ describe("collections config", () => {
       expect(vercel.redirects).toContainEqual({
         source: `/collections/${slug}`,
         destination: "/collections/shaadi",
-        permanent: true,
+        statusCode: 301,
       });
     });
     expect(getCollection("shaadi")).not.toBeNull();

@@ -22,8 +22,8 @@
     }
   ],
   "redirects": [
-    { "source": "/collections/groom", "destination": "/collections/shaadi", "permanent": true },
-    { "source": "/collections/wedding-guest", "destination": "/collections/shaadi", "permanent": true }
+    { "source": "/collections/groom", "destination": "/collections/shaadi", "statusCode": 301 },
+    { "source": "/collections/wedding-guest", "destination": "/collections/shaadi", "statusCode": 301 }
   ],
   "rewrites": [
     {
