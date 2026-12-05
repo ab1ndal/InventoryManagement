@@ -1,7 +1,7 @@
 // What each public URL means to a crawler: title, text, links and structured data.
 // Content comes from the same modules the React pages use, so the two cannot drift apart.
 
-import { COLLECTIONS, getCollection } from "../storefront/lib/collections";
+import { COLLECTIONS, getCollection, segmentsFilter } from "../storefront/lib/collections";
 import { HERO_SLIDES } from "../storefront/lib/heroSlides";
 import { CATEGORY_RAILS, RAIL_SIZE, railHref } from "../storefront/lib/homeRails";
 import {
@@ -401,6 +401,7 @@ async function allProductsPage(rest) {
 function collectionQuery(collection) {
   if (collection.productIds) return `select=${LIST_FIELDS}&productid=in.(${collection.productIds.join(",")})`;
   if (collection.categoryIds) return `select=${LIST_FIELDS}&categoryid=in.(${collection.categoryIds.join(",")})`;
+  if (collection.segments) return `select=${LIST_FIELDS}&or=(${segmentsFilter(collection.segments)})`;
   // Size lives on variant rows, so this matches them the way the shop page does. Codes hold "|".
   const sizes = collection.sizes.map((s) => `"${s}"`).join(",");
   return `select=${LIST_FIELDS},match:productsizecolors!inner(productid)&match.size=in.(${encodeURIComponent(sizes)})`;
