@@ -19,7 +19,10 @@ NEXT 1: Wedding function collections (owner 2026-12-05).
   exact config objects, competitor notes, owner questions (8 vs 6 pages, bhaat/mayra wording, Mehendi colours,
   engagement price floor). Needs one generic optional `colors` field (reuses RPC p_color_codes, no migration). Watch
   200-id cap on segment pages. Old slugs 301 -> /collections/shaadi. Stock/photo gaps: GAPS.md same folder.
-- Show owner page list + names for approval BEFORE building. Then: replace/redirect #248 slugs (groom,
+- OWNER APPROVED 2026-12-05 (build next session): 8 pages, names as proposed (Rishta Pakka, Genda Phool Haldi,
+  Mehendi Masti, Sangeet Sitaare, Mama Ka Bhaat [word = Bhaat only], Dhoom Dhaam Shaadi, Rangeen Raat, Nayi Naveli);
+  Mehendi = green + bright (pink, orange, yellow, multi/printed); engagement women's floor = 5,000. Build per
+  PROPOSAL.md config objects + generic `colors` field, via one background agent PR; review, merge, verify live. Then: replace/redirect #248 slugs (groom,
   wedding-guest), add home "Wedding season" band + links inside Shaadi Shimmer (owner chose both), keep men's 3-pc
   suits on guest-type pages. Fix: CollectionPage segment query failure shows "coming soon" instead of an error.
 
