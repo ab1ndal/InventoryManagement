@@ -19,6 +19,15 @@ Waiting, nothing to do:
 - First real courier lookup by `tracking-sweeper`, about 09:17 UTC on 2026-11-05.
 
 Claude, next:
+- [ ] 2026-12-05 gift code cap (owner approved): migration_gift_code_cap.sql APPLIED to prod + recorded in _migrations.
+      Still to do: deploy `run-jobs` (email now says "up to ₹1,000"; needs owner OK, auto-mode blocked it), then merge PR #245.
+      Until deployed, the email omits the cap while new codes are capped.
+- [ ] 2026-12-05 Dashboard speed (owner approved migration): one RPC returning the period's bills + items with
+      cost_price + salesperson ids as jsonb (security invoker; costs via variant_costs, which is is_admin()-filtered),
+      replacing ~10 sequential requests (~8.6 s). Keep component logic unchanged. Same PR: no blank cards on
+      "Add FY", stop margin line at current month, partial-month marker, "Unassigned" salesperson row,
+      "bills entered up to <date>". Audit notes in this session's chat; profile script approach in memory
+      reference_admin_screenshot_tour.
 - [x] Transactional bill save, step 1: `bill_save` live and unused since PR #171 (2026-11-05). Rolled-back
       production run 2026-11-08 09:46 IST: 114 pass, 0 fail; afterwards no fixtures, counter FY26 BoS still 395, max
       billid 440 (the run used up about 25 bill ids, so the next bill id jumps; bill numbers unaffected). Plan in the owner's private audit folder.
