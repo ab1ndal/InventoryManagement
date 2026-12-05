@@ -6,14 +6,14 @@ reference facts still needed.
 ## ▶ PICKUP (written 2026-12-05, resume here)
 
 In flight (agent PRs; owner OK: review then merge one at a time, verify live after each):
-- [ ] PR #249 home rails in-stock only: conflicted with #248; agent asked to merge origin/main in (no force-push). Review, merge, check home rails live.
+- [x] PR #249 merged (f5be0de); live check of home rails still to do.
 - [ ] Admin speed PR (branch perf/admin-page-loads): Inventory parallel pages, claim_admin_invite once, role once, non-blocking order badges, Customers parallel. Check auth guard still denies non-admins before merge.
-- [ ] Dashboard PR (branch perf/dashboard-period-rpc): ship order = dry-run schema/migration_dashboard_period.sql on prod (begin/rollback) → apply + _migrations row → merge. Also drops salesperson table + clarity fixes.
-- [ ] Live check of #247 (Vouchers tab gone, review line in bill WhatsApp) and #248 (/collections/groom, /collections/wedding-guest render with products).
+- [x] Dashboard PR #250: migration dry-run OK, applied + recorded, merged (efec1fb). Live check of /admin/dashboard load time still to do.
+- [ ] Live: #247 Vouchers link gone (verified). Still check review line in bill WhatsApp and #248 (/collections/groom, /collections/wedding-guest render with products).
 - [ ] Clean up agent worktrees under .claude/worktrees/ and merged local branches.
 
 Follow-ups found 2026-12-05:
-- [ ] Wedding pages: not linked from home or top nav (nav full at 768px); owner to decide home link. Wedding Guest includes S3P (men's 3-pc suits) per plan; confirm with owner.
+- [ ] Wedding pages: owner 2026-12-05 wants BOTH a home page "Wedding season" band and links inside Shaadi Shimmer (nav full at 768px). Wedding Guest keeps S3P men's suits (owner 2026-12-05). Live check of wedding pages inconclusive (crawler title empty); verify in browser.
 - [ ] CollectionPage segment query failure shows "coming soon" instead of an error (PR #248).
 - [ ] Merchant Center: 8 products with image_link_internal_error_fallback (not disapproved). Recheck ~2026-12-12; ?v=2 in src/seoRender/feed.js feedItem only if stuck.
 - [ ] Refactor audit (private: ~/dev/BindalsCreation/audits/2026-12-05-refactor/REPORT.md). Recommended next PR = items 1-3:
