@@ -7,6 +7,8 @@ const mockCustomers = [
 ];
 // Plain functions: CRA resetMocks wipes jest.fn implementations between tests.
 let mockUpdates = [];
+let mockStartedReads = [];
+let mockHeldCustomerReads = null;
 
 const mockChain = (table) => {
   let op = "select";
@@ -26,7 +28,13 @@ const mockChain = (table) => {
         mockUpdates.push({ table, payload, ids });
         return resolve({ data: ids.map((id) => ({ customerid: id })), error: null });
       }
-      return resolve({ data: table === "customers" ? mockCustomers : [], error: null });
+      mockStartedReads.push(table);
+      const result = { data: table === "customers" ? mockCustomers : [], error: null };
+      if (table === "customers" && mockHeldCustomerReads) {
+        mockHeldCustomerReads.push(() => resolve(result));
+        return undefined;
+      }
+      return resolve(result);
     },
   };
   return chain;
@@ -43,6 +51,17 @@ jest.mock("sonner", () => ({ toast: { success: () => {}, error: () => {}, warnin
 
 beforeEach(() => {
   mockUpdates = [];
+  mockStartedReads = [];
+  mockHeldCustomerReads = null;
+});
+
+test("loads bills alongside customers instead of after them", async () => {
+  mockHeldCustomerReads = [];
+  render(<CustomerTable />);
+  await waitFor(() => expect(mockStartedReads).toContain("bills"));
+  expect(screen.queryByText("Asha")).not.toBeInTheDocument();
+  mockHeldCustomerReads.forEach((release) => release());
+  expect(await screen.findByText("Asha")).toBeInTheDocument();
 });
 
 test("shows community status with human labels", async () => {
