@@ -19,6 +19,7 @@ import { formatDate } from "../../utility/dateFormat";
 import { formatINR } from "../../utility/formatCurrency";
 import { logActivity } from "../../lib/activityLog";
 import { money, customerName } from "../../utility/activitySummary";
+import { GOOGLE_REVIEW_URL } from "../../storefront/lib/siteConfig";
 
 const ROWS_PER_PAGE = 50;
 
@@ -179,7 +180,8 @@ export default function BillTable({ onEdit }) {
       const message =
         `Hi ${customerName || "there"}, here is your bill #${bill_number || billId} from Bindals Creation.\n` +
         `Amount: ₹${amount}` +
-        (shareUrl ? `\nView bill: ${shareUrl}` : "");
+        (shareUrl ? `\nView bill: ${shareUrl}` : "") +
+        `\n\nThank you for shopping with us. If you liked your experience, please leave us a Google review: ${GOOGLE_REVIEW_URL}`;
       const waUrl = `https://wa.me/${customerPhone}?text=${encodeURIComponent(message)}`;
 
       if (waWindow) waWindow.location.href = waUrl;
