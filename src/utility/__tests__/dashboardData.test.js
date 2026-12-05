@@ -10,7 +10,6 @@ import {
   badgeFor,
   aggregateMonthlySeries,
   aggregateCategories,
-  aggregateSalespersons,
   aggregateDiscounts,
   buildFyTotals,
   buildSeasonalSeries,
@@ -166,27 +165,6 @@ describe("aggregateCategories", () => {
     expect(rows[0]).toMatchObject({ category: "Saree", revenue: 1500, cost: 700 });
     expect(rows[0].margin).toBeCloseTo(((1500 - 700) / 1500) * 100, 3);
     expect(rows[2]).toMatchObject({ category: "Others", revenue: 200, cost: 0 });
-  });
-});
-
-describe("aggregateSalespersons", () => {
-  const items = [
-    { billid: 1, salesperson_id: 10, total: 600 },
-    { billid: 1, salesperson_id: 10, total: 400 }, // same bill, same person
-    { billid: 2, salesperson_id: 10, total: 1000 },
-    { billid: 3, salesperson_id: 20, total: 300 },
-    { billid: 4, salesperson_id: null, total: 999 }, // unattributed -> skipped
-  ];
-  const byId = { 10: "Asha", 20: "Bina" };
-  test("sums revenue, counts distinct bills, computes AOV, ranks desc", () => {
-    const rows = aggregateSalespersons(items, byId);
-    expect(rows[0]).toEqual({ rank: 1, salespersonId: 10, name: "Asha", bills: 2, revenue: 2000, aov: 1000 });
-    expect(rows[1]).toEqual({ rank: 2, salespersonId: 20, name: "Bina", bills: 1, revenue: 300, aov: 300 });
-    expect(rows).toHaveLength(2); // null salesperson excluded
-  });
-  test("falls back to #id when name missing", () => {
-    const rows = aggregateSalespersons([{ billid: 9, salesperson_id: 77, total: 5 }], {});
-    expect(rows[0].name).toBe("#77");
   });
 });
 

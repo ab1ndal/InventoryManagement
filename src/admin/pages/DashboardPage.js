@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
 import { toast } from "sonner";
+import { formatDate } from "../../utility/dateFormat";
 import {
   buildFyList,
   getFinancialYearStart,
@@ -12,12 +13,9 @@ import DashboardFilters from "../components/dashboard/DashboardFilters";
 import KpiCards from "../components/dashboard/KpiCards";
 import RevenueChart from "../components/dashboard/RevenueChart";
 import CategoryBreakdown from "../components/dashboard/CategoryBreakdown";
-import SalespersonTable from "../components/dashboard/SalespersonTable";
 import DiscountTable from "../components/dashboard/DiscountTable";
 import HistoricalTrends from "../components/dashboard/HistoricalTrends";
 import FiguresDidNotLoad from "../components/FiguresDidNotLoad";
-import { fetchInChunks } from "../lib/fetchInChunks";
-import { fetchAllRows } from "../lib/fetchAllRows";
 import { onlyLiveSales } from "../lib/billStatus";
 
 const EMPTY = { bills: [], items: [] };
@@ -27,76 +25,12 @@ const iso = (d) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
-async function fetchPeriod({ start, end }) {
-  const bills = await fetchAllRows(() =>
-    onlyLiveSales(
-      supabase
-        .from("bills")
-        .select("billid, net_amount, payment_amount, orderdate, applied_codes")
-    )
-      .gte("orderdate", iso(start))
-      .lt("orderdate", iso(end))
-      .order("billid")
-  );
-
-  if (bills.length === 0) return { bills: [], items: [] };
-
-  const billIds = bills.map((b) => b.billid);
-
-  const rawItems = await fetchAllRows(() =>
-    supabase
-      .from("bill_items")
-      .select("billid, product_code, variantid, quantity, total, discount_total, salesperson_id, category")
-      .in("billid", billIds)
-      .order("bill_item_id")
-  );
-
-  const billSalespersonRows = await fetchAllRows(() =>
-    supabase.from("bill_salespersons").select("billid, salesperson_id").in("billid", billIds).order("billid").order("salesperson_id")
-  );
-  const billSalespersonsMap = {};
-  for (const r of billSalespersonRows) {
-    (billSalespersonsMap[r.billid] ||= []).push(r.salesperson_id);
-  }
-
-  const manualCodes = [...new Set(
-    rawItems.filter((i) => i.product_code?.startsWith("BCX")).map((i) => i.product_code)
-  )];
-  const variantIds = [...new Set(
-    rawItems.filter((i) => !i.product_code?.startsWith("BCX") && i.variantid).map((i) => i.variantid)
-  )];
-
-  const [manualRes, variantCosts] = await Promise.all([
-    manualCodes.length > 0
-      ? supabase.from("manual_items").select("manual_item_id, purchase_price").in("manual_item_id", manualCodes)
-      : { data: [], error: null },
-    fetchInChunks(variantIds, (chunk) =>
-      supabase.from("variant_costs").select("variantid, purchaseprice").in("variantid", chunk)
-    ),
-  ]);
-  if (manualRes.error) throw manualRes.error;
-
-  const manualPriceMap = Object.fromEntries(
-    (manualRes.data || []).map((r) => [r.manual_item_id, r.purchase_price || 0])
-  );
-  const variantPriceMap = Object.fromEntries(
-    variantCosts.map((r) => [r.variantid, r.purchaseprice || 0])
-  );
-
-  const items = rawItems.map((i) => {
-    const isManual = i.product_code?.startsWith("BCX");
-    const cost_price = isManual
-      ? (manualPriceMap[i.product_code] || 0)
-      : (variantPriceMap[i.variantid] || 0);
-    return { ...i, cost_price, bill_salesperson_ids: billSalespersonsMap[i.billid] || [] };
-  });
-
-  const normalizedBills = bills.map((b) => ({
-    ...b,
-    net_amount: b.net_amount != null ? b.net_amount : (b.payment_amount || 0),
-  }));
-
-  return { bills: normalizedBills, items };
+// One call per period: schema/migration_dashboard_period.sql returns live-sale bills and their
+// items with cost_price, filtered as onlyLiveSales does.
+export async function fetchPeriod({ start, end }) {
+  const { data, error } = await supabase.rpc("dashboard_period", { p_start: iso(start), p_end: iso(end) });
+  if (error) throw error;
+  return data;
 }
 
 export default function DashboardPage() {
@@ -105,25 +39,21 @@ export default function DashboardPage() {
   const [current, setCurrent] = useState(EMPTY);
   const [prior, setPrior] = useState(EMPTY);
   const [showComparison, setShowComparison] = useState(false);
-  const [salespersonsById, setSalespersonsById] = useState({});
+  const [latestBillDate, setLatestBillDate] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
 
-  // Build FY tabs from earliest/latest finalized bill, and load salespersons (once).
+  // Build FY tabs from earliest/latest live bill (once).
   useEffect(() => {
     (async () => {
       try {
-        const [minRes, maxRes, spRes] = await Promise.all([
+        const [minRes, maxRes] = await Promise.all([
           onlyLiveSales(supabase.from("bills").select("orderdate")).order("orderdate", { ascending: true }).limit(1),
           onlyLiveSales(supabase.from("bills").select("orderdate")).order("orderdate", { ascending: false }).limit(1),
-          supabase.from("salespersons").select("salesperson_id, name"),
         ]);
         if (minRes.error) throw minRes.error;
         if (maxRes.error) throw maxRes.error;
-        if (spRes.error) throw spRes.error;
-        const map = {};
-        (spRes.data || []).forEach((s) => { map[s.salesperson_id] = s.name; });
-        setSalespersonsById(map);
+        setLatestBillDate(maxRes.data?.[0]?.orderdate ?? null);
 
         const minDate = minRes.data?.[0] ? new Date(minRes.data[0].orderdate) : new Date();
         const maxDate = maxRes.data?.[0] ? new Date(maxRes.data[0].orderdate) : new Date();
@@ -150,7 +80,7 @@ export default function DashboardPage() {
     return { cur, prior: priorYearRange(cur) };
   }, [filter]);
 
-  // Fetch both periods whenever the range changes.
+  // The current period loads on its own, so turning the comparison on keeps its figures on screen.
   useEffect(() => {
     if (!ranges) return;
     let cancelled = false;
@@ -158,13 +88,8 @@ export default function DashboardPage() {
       setLoading(true);
       setLoadFailed(false);
       try {
-        const [cur, pri] = await Promise.all([
-          fetchPeriod(ranges.cur),
-          showComparison ? fetchPeriod(ranges.prior) : Promise.resolve(EMPTY),
-        ]);
-        if (cancelled) return;
-        setCurrent(cur);
-        setPrior(pri);
+        const cur = await fetchPeriod(ranges.cur);
+        if (!cancelled) setCurrent(cur);
       } catch (e) {
         console.error(e);
         if (cancelled) return;
@@ -175,12 +100,37 @@ export default function DashboardPage() {
       }
     })();
     return () => { cancelled = true; };
+  }, [ranges]);
+
+  // Prior FY, only while the comparison is on. Until it arrives the cards show no change.
+  useEffect(() => {
+    setPrior(EMPTY);
+    if (!ranges || !showComparison) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const pri = await fetchPeriod(ranges.prior);
+        if (!cancelled) setPrior(pri);
+      } catch (e) {
+        console.error(e);
+        if (cancelled) return;
+        toast.error("Failed to load dashboard data");
+        setLoadFailed(true);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [ranges, showComparison]);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-gray-900">Sales Dashboard</h1>
+        <div>
+          <h1 className="text-xl font-semibold text-gray-900">Sales Dashboard</h1>
+          {latestBillDate && (
+            // Bills are entered from paper slips 15-30 days late, so recent months read low.
+            <p className="text-xs text-gray-500">Bills entered up to {formatDate(latestBillDate)}</p>
+          )}
+        </div>
         {filter && (
           <DashboardFilters
             fyList={fyList.filter((f) => f.startYear >= filter.startYear)}
@@ -205,7 +155,6 @@ export default function DashboardPage() {
           </div>
 
           <div className="grid grid-cols-2 gap-4">
-            <SalespersonTable current={current} salespersonsById={salespersonsById} loading={loading} />
             <DiscountTable current={current} loading={loading} />
           </div>
         </>
