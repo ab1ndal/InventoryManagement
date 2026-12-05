@@ -13,7 +13,7 @@ In flight (agent PRs; owner OK: review then merge one at a time, verify live aft
 - [ ] Clean up agent worktrees under .claude/worktrees/ and merged local branches.
 
 Follow-ups found 2026-12-05:
-- [ ] Wedding pages: owner 2026-12-05 wants BOTH a home page "Wedding season" band and links inside Shaadi Shimmer (nav full at 768px). Wedding Guest keeps S3P men's suits (owner 2026-12-05). Live check of wedding pages inconclusive (crawler title empty); verify in browser.
+- [ ] Wedding pages BY EVENT (owner 2026-12-05): Haldi & Mehendi, Sangeet, Wedding day, Reception; garment mapping in local tasks/wedding-collections-plan.md (untracked). Also wants BOTH a home page "Wedding season" band and links inside Shaadi Shimmer (nav full at 768px). Wedding Guest keeps S3P men's suits (owner 2026-12-05). Live check of wedding pages inconclusive (crawler title empty); verify in browser.
 - [ ] CollectionPage segment query failure shows "coming soon" instead of an error (PR #248).
 - [ ] Merchant Center: 8 products with image_link_internal_error_fallback (not disapproved). Recheck ~2026-12-12; ?v=2 in src/seoRender/feed.js feedItem only if stuck.
 - [ ] Refactor audit (private: ~/dev/BindalsCreation/audits/2026-12-05-refactor/REPORT.md). Recommended next PR = items 1-3:
