@@ -66,29 +66,58 @@ describe("collections config", () => {
     });
   });
 
-  it("has a groom page of sherwanis, Jodhpuri 2-pc and 3-pc suits and Indo-western", () => {
-    const { categoryGroup } = require("../lib/similarProducts");
-    const groom = getCollection("groom");
-    expect(groom.seoTitle).toMatch(/in Ghaziabad$/);
-    expect(groom.categoryIds).toEqual(["SW", "SJ-2P", "SJ-3P", "IW"]);
-    // Men stays the "More like this" group for these categories.
-    expect(categoryGroup("SW").slug).toBe("men");
+  it("ends with the eight wedding function pages, in function order, titles only", () => {
+    const { WEDDING_FUNCTION_SLUGS } = require("../lib/collections");
+    expect(WEDDING_FUNCTION_SLUGS).toEqual([
+      "engagement",
+      "haldi",
+      "mehendi",
+      "sangeet",
+      "bhaat",
+      "shaadi",
+      "cocktail-reception",
+      "nayi-dulhan",
+    ]);
+    expect(COLLECTIONS.slice(-8).map((c) => c.slug)).toEqual(WEDDING_FUNCTION_SLUGS);
+    WEDDING_FUNCTION_SLUGS.map(getCollection).forEach((c) => {
+      expect(c.subtitle).toBeUndefined();
+      expect(c.seoTitle).toMatch(/in Ghaziabad$/);
+      expect(Boolean(c.categoryIds) !== Boolean(c.segments)).toBe(true);
+    });
+    expect(getCollection("bhaat").seoTitle).toBe("Bhaat Outfits in Ghaziabad");
+    expect(JSON.stringify(getCollection("bhaat"))).not.toMatch(/mayra/i);
   });
 
-  it("has a wedding guest page of gowns from Rs 5,000, lehengas under Rs 10,000 and 3-pc suits", () => {
-    const guest = getCollection("wedding-guest");
-    expect(guest.seoTitle).toMatch(/in Ghaziabad$/);
-    expect(guest.segments).toEqual([
-      { categoryIds: ["GWN"], minPrice: 5000 },
-      { categoryIds: ["LE"], maxPrice: 10000 },
-      { categoryIds: ["S3P"] },
-    ]);
+  it("limits colours only on category pages, never on segment pages", () => {
+    const colourPages = COLLECTIONS.filter((c) => c.colors);
+    expect(colourPages.map((c) => c.slug)).toEqual(["haldi", "mehendi", "nayi-dulhan"]);
+    colourPages.forEach((c) => {
+      expect(c.categoryIds.length).toBeGreaterThan(0);
+      expect(c.segments).toBeUndefined();
+    });
+    expect(getCollection("haldi").colors).toEqual(["Yellow", "Orange"]);
+  });
+
+  it("builds the Cocktail & Reception price bands", () => {
     const { segmentsFilter } = require("../lib/collections");
-    expect(segmentsFilter(guest.segments)).toBe(
-      "and(categoryid.in.(GWN),retailprice.gte.5000)," +
-        "and(categoryid.in.(LE),retailprice.lt.10000)," +
-        "categoryid.in.(S3P)"
+    expect(segmentsFilter(getCollection("cocktail-reception").segments)).toBe(
+      "and(categoryid.in.(GWN,SA),retailprice.gte.5000)," +
+        "and(categoryid.in.(LE),retailprice.gte.10000)," +
+        "categoryid.in.(DRS,SKT-TOP,BLZ,S2P,S3P,S5P,SJ-2P,SJ-3P,IW,C-S3P,C-S5P,C-IW)"
     );
+  });
+
+  it("sends the retired groom and wedding guest pages to Shaadi for good", () => {
+    const vercel = require("../../../vercel.json");
+    ["groom", "wedding-guest"].forEach((slug) => {
+      expect(getCollection(slug)).toBeNull();
+      expect(vercel.redirects).toContainEqual({
+        source: `/collections/${slug}`,
+        destination: "/collections/shaadi",
+        permanent: true,
+      });
+    });
+    expect(getCollection("shaadi")).not.toBeNull();
   });
 
   it("has unique slugs", () => {

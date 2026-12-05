@@ -1,6 +1,7 @@
 // PLACEHOLDER collections — owner to curate slugs/titles/membership.
 // A collection resolves by explicit productIds when given, else by categoryIds,
-// and/or by variant sizes, or by price-banded category segments.
+// and/or by variant sizes, or by price-banded category segments. A category
+// collection can also be limited to colour families (`colors`).
 // Category ids come from the `categories` table (see /shop filters).
 
 // Diwali 2026 (8 Nov): provisional 50 picked by TypeSafe Jev for festive wear
@@ -86,32 +87,101 @@ export const COLLECTIONS = [
     description: "Plus size ethnic wear in 3XL and up from Bindal's Creation, Ghaziabad: every piece we stock in those sizes, in one place. Shop online or visit our store.",
     sizes: ["3XL|46", "4XL|48", "5XL|50", "6XL|52", "7XL|54", "8XL|56", "9XL|58", "10XL|60"],
   },
-  // Wedding season pages (owner 2026-12-05), from products already live.
-  // Kept after Men so Men stays the "More like this" group (first match wins).
-  // Jodhpuri 3-pc is included so it shows as its photos are approved.
-  {
-    slug: "groom",
-    title: "Groom & Wedding Menswear",
-    subtitle: "Sherwanis, Jodhpuri suits and Indo-western outfits",
-    seoTitle: "Groom Sherwanis & Wedding Menswear in Ghaziabad",
-    description: "Sherwanis, Jodhpuri suits and Indo-western outfits for the groom and family from Bindal's Creation, Ghaziabad. Shop online or visit our store.",
-    categoryIds: ["SW", "SJ-2P", "SJ-3P", "IW"],
-  },
+  // Wedding pages by function (owner 2026-12-05), in the order the functions
+  // happen. Titles only: no subtitle, and `description` is only the meta
+  // description. Kept last so the plain category pages above stay the
+  // "More like this" group (first match wins).
   // Each segment is one category set with its own price band (minPrice is
-  // inclusive, maxPrice exclusive: "under"). "Suit (3 Pc)" here is men's
-  // coat-pant-waistcoat suits.
+  // inclusive, maxPrice exclusive: "under"); "Suit (3 Pc)" is men's
+  // coat-pant-waistcoat suits. Segment pages resolve to at most
+  // MAX_SCOPED_PRODUCT_IDS products, newest first: raise a price floor before
+  // one outgrows it. `colors` (colour families) only works with
+  // `categoryIds`, never with `segments`.
   {
-    slug: "wedding-guest",
-    title: "Wedding Guest",
-    subtitle: "Gowns, lehengas and 3-piece suits",
-    seoTitle: "Wedding Guest Outfits in Ghaziabad",
-    description: "Gowns, lehengas and 3-piece suits for wedding guests from Bindal's Creation, Ghaziabad. Shop online or visit our store at Sihani Gate Market.",
+    slug: "engagement",
+    title: "Rishta Pakka",
+    seoTitle: "Engagement & Roka Outfits in Ghaziabad",
+    description: "Lehengas, gowns, sarees, Jodhpuri suits and Indo-western outfits for the roka and sagai from Bindal's Creation, Ghaziabad. Shop online or visit our store.",
     segments: [
-      { categoryIds: ["GWN"], minPrice: 5000 },
-      { categoryIds: ["LE"], maxPrice: 10000 },
-      { categoryIds: ["S3P"] },
+      { categoryIds: ["LE", "GWN", "SA"], minPrice: 5000 },
+      { categoryIds: ["ST"], minPrice: 4000 },
+      { categoryIds: ["SKT-TOP", "SJ-2P", "SJ-3P", "IW", "S3P", "BLZ", "C-IW", "C-KP"] },
     ],
   },
+  {
+    slug: "haldi",
+    title: "Genda Phool Haldi",
+    seoTitle: "Haldi Outfits in Ghaziabad",
+    description: "Yellow and marigold suits, kurtis, lehengas, sarees and kurta pajamas for the haldi from Bindal's Creation, Ghaziabad. Shop online or visit our store.",
+    categoryIds: ["ST", "RMS", "KUR", "SHR", "SKT-TOP", "LE", "SA", "KP", "SK", "NHJ", "C-KP"],
+    colors: ["Yellow", "Orange"],
+  },
+  {
+    slug: "mehendi",
+    title: "Mehendi Masti",
+    seoTitle: "Mehendi Outfits in Ghaziabad",
+    description: "Green and bright sharara suits, lehengas, gowns and kurta sets for the mehendi (mehndi) from Bindal's Creation, Ghaziabad. Shop online or visit our store.",
+    categoryIds: ["SHR", "ST", "RMS", "SKT-TOP", "LE", "GWN", "KP", "SK", "NHJ", "C-KP"],
+    colors: ["Green", "Pink", "Orange", "Multi/Printed"],
+  },
+  {
+    slug: "sangeet",
+    title: "Sangeet Sitaare",
+    seoTitle: "Sangeet Outfits in Ghaziabad",
+    description: "Lehengas, gowns, skirt-crop tops, Indo-western outfits and Nehru jackets for the sangeet from Bindal's Creation, Ghaziabad. Shop online or visit our store.",
+    categoryIds: ["LE", "SKT-TOP", "SHR", "GWN", "IW", "NHJ", "SJ-2P", "SJ-3P", "BLZ", "C-IW", "C-KP", "C-S3P", "C-S5P"],
+  },
+  {
+    slug: "bhaat",
+    title: "Mama Ka Bhaat",
+    seoTitle: "Bhaat Outfits in Ghaziabad",
+    description: "Sarees, suits, kurta pajamas, Nehru jackets and shawls for the bhaat from Bindal's Creation, Ghaziabad. Shop online or visit our store.",
+    categoryIds: ["SA", "ST", "RMS", "KP", "NHJ", "SHWL", "DPT", "C-KP", "C-S3P", "C-S5P"],
+  },
+  {
+    slug: "shaadi",
+    title: "Dhoom Dhaam Shaadi",
+    seoTitle: "Wedding Day Outfits & Sherwanis in Ghaziabad",
+    description: "Bridal lehengas, wedding sarees, sherwanis, Jodhpuri suits and kids' wear for the shaadi from Bindal's Creation, Ghaziabad. Shop online or visit our store.",
+    segments: [
+      { categoryIds: ["LE", "SA"], minPrice: 5000 },
+      { categoryIds: ["GWN"], minPrice: 7000 },
+      { categoryIds: ["ST"], minPrice: 4000 },
+      { categoryIds: ["SHR", "SW", "SJ-2P", "SJ-3P", "S3P", "GSFa", "GMala", "ACC", "C-SW", "C-S5P", "C-S3P", "C-IW", "C-KP"] },
+    ],
+  },
+  {
+    slug: "cocktail-reception",
+    title: "Rangeen Raat",
+    seoTitle: "Cocktail & Reception Outfits in Ghaziabad",
+    description: "Gowns, sequin sarees, reception lehengas, blazers and suits for the cocktail and reception from Bindal's Creation, Ghaziabad. Shop online or visit our store.",
+    segments: [
+      { categoryIds: ["GWN", "SA"], minPrice: 5000 },
+      { categoryIds: ["LE"], minPrice: 10000 },
+      { categoryIds: ["DRS", "SKT-TOP", "BLZ", "S2P", "S3P", "S5P", "SJ-2P", "SJ-3P", "IW", "C-S3P", "C-S5P", "C-IW"] },
+    ],
+  },
+  {
+    slug: "nayi-dulhan",
+    title: "Nayi Naveli",
+    seoTitle: "Bridal Trousseau & New Bride Outfits in Ghaziabad",
+    description: "Red, maroon and pink sarees, suits and lehengas for the bridal trousseau and mooh dikhai from Bindal's Creation, Ghaziabad. Shop online or visit our store.",
+    categoryIds: ["SA", "ST", "RMS", "LE"],
+    colors: ["Red", "Maroon/Wine", "Pink"],
+  },
+];
+
+// The wedding function pages above, in function order: the row of links on
+// the home page, Shaadi Shimmer and each function page.
+export const WEDDING_FUNCTION_SLUGS = [
+  "engagement",
+  "haldi",
+  "mehendi",
+  "sangeet",
+  "bhaat",
+  "shaadi",
+  "cocktail-reception",
+  "nayi-dulhan",
 ];
 
 // PostgREST `or` filter body (no outer parentheses) matching any segment.

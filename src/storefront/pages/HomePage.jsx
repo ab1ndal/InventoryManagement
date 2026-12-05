@@ -8,6 +8,7 @@ import NewArrivals from "../components/home/NewArrivals";
 import CategoryRail from "../components/home/CategoryRail";
 import TrustBar from "../components/home/TrustBar";
 import BrandStory from "../components/home/BrandStory";
+import WeddingFunctionLinks from "../components/WeddingFunctionLinks";
 import Seo from "../components/Seo";
 import { HOME_DESCRIPTION, HOME_TITLE } from "../lib/seoText";
 import { CATEGORY_RAILS } from "../lib/homeRails";
@@ -20,6 +21,7 @@ export default function HomePage() {
       <CategoryBand />
       <HeroSlider />
       <OfferBand />
+      <WeddingFunctionLinks heading="Shop by Wedding Function" />
       <DiwaliRail />
       <TailoringBand />
       <NewArrivals />

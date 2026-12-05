@@ -359,11 +359,30 @@ describe("describePage", () => {
 
   test("a price-banded collection queries each category with its own price band", async () => {
     const q = rest();
-    const page = await describePage("collections/wedding-guest", q);
+    const page = await describePage("collections/cocktail-reception", q);
     expect(q.mock.calls[0][0]).toContain(
-      "or=(and(categoryid.in.(GWN),retailprice.gte.5000),and(categoryid.in.(LE),retailprice.lt.10000),categoryid.in.(S3P))"
+      "or=(and(categoryid.in.(GWN,SA),retailprice.gte.5000),and(categoryid.in.(LE),retailprice.gte.10000),categoryid.in.(DRS,"
     );
-    expect(page.canonical).toBe("/collections/wedding-guest");
+    expect(page.canonical).toBe("/collections/cocktail-reception");
+  });
+
+  test("a colour collection looks up its families' codes, then matches variants in them", async () => {
+    const q = jest.fn((query) =>
+      Promise.resolve(
+        query.startsWith("colors?")
+          ? [{ code: "Haldi Yellow" }, { code: "Red and Yellow (Print)" }]
+          : [product]
+      )
+    );
+    const page = await describePage("collections/haldi", q);
+    expect(q).toHaveBeenCalledTimes(2);
+    expect(decodeURIComponent(q.mock.calls[0][0])).toBe('colors?select=code&families=ov.{"Yellow","Orange"}');
+    const products = q.mock.calls[1][0];
+    expect(products).toContain("match:productsizecolors!inner(productid)");
+    expect(products).toContain("&categoryid=in.(ST,RMS,KUR,");
+    expect(decodeURIComponent(products)).toContain('match.color=in.("Haldi Yellow","Red and Yellow (Print)")');
+    expect(products).not.toContain(" ");
+    expect(page.bodyHtml).toContain('href="/product/silk-saree-k7x2m"');
   });
 
   test("photos of a sold-out colour come after in-stock colours on product and listing pages", async () => {

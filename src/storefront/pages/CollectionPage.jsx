@@ -2,14 +2,30 @@ import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { supabase } from "lib/supabaseClient";
 import Seo from "../components/Seo";
-import { getCollection, segmentsFilter } from "../lib/collections";
+import LoadError from "../components/shop/LoadError";
+import WeddingFunctionLinks from "../components/WeddingFunctionLinks";
+import { WEDDING_FUNCTION_SLUGS, getCollection, segmentsFilter } from "../lib/collections";
 import { MAX_SCOPED_PRODUCT_IDS } from "../hooks/useShopFilters";
 import ShopPage from "./ShopPage";
 
 export default function CollectionPage() {
   const { slug } = useParams();
   const collection = getCollection(slug);
+  // Shaadi Shimmer and every wedding function page lead with the row of
+  // function links, so shoppers move between functions.
+  const weddingLinks =
+    slug === "diwali" || WEDDING_FUNCTION_SLUGS.includes(slug) ? (
+      <WeddingFunctionLinks currentSlug={slug} />
+    ) : null;
+  return (
+    <>
+      {weddingLinks}
+      <CollectionBody slug={slug} collection={collection} />
+    </>
+  );
+}
 
+function CollectionBody({ slug, collection }) {
   // Curated lists (Diwali), category and size collections all get the full
   // shop filters; keyed so switching collections starts fresh filters for the new
   // scope. Curated lists default to their curated order.
@@ -25,6 +41,7 @@ export default function CollectionPage() {
         scopeCategoryIds={collection.productIds ? null : collection.categoryIds}
         scopeProductIds={collection.productIds || null}
         scopeSizes={collection.sizes || null}
+        scopeColors={collection.colors || null}
       />
     );
   }
@@ -38,9 +55,11 @@ export default function CollectionPage() {
 function SegmentCollection({ collection }) {
   // undefined = loading, null = failed.
   const [productIds, setProductIds] = useState(undefined);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setProductIds(undefined);
     supabase
       .from("products")
       .select("productid")
@@ -59,10 +78,26 @@ function SegmentCollection({ collection }) {
     return () => {
       cancelled = true;
     };
-  }, [collection]);
+  }, [collection, attempt]);
 
   if (productIds === undefined) return <Seo title={collection.seoTitle} description={collection.description} />;
-  if (!productIds?.length) return <EmptyCollection collection={collection} />;
+  // A failed query must not read as an empty collection.
+  if (productIds === null) {
+    return (
+      <div className="min-h-screen bg-storefront-cream">
+        <Seo title={collection.seoTitle} description={collection.description} />
+        <div className="border-b border-storefront-border">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
+            <h1 className="font-display font-semibold text-3xl sm:text-4xl text-storefront-charcoal leading-none">
+              {collection.title}
+            </h1>
+          </div>
+        </div>
+        <LoadError message="Couldn't load products." onRetry={() => setAttempt((n) => n + 1)} />
+      </div>
+    );
+  }
+  if (!productIds.length) return <EmptyCollection collection={collection} />;
   return (
     <ShopPage
       title={collection.title}

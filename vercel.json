@@ -21,6 +21,10 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     }
   ],
+  "redirects": [
+    { "source": "/collections/groom", "destination": "/collections/shaadi", "permanent": true },
+    { "source": "/collections/wedding-guest", "destination": "/collections/shaadi", "permanent": true }
+  ],
   "rewrites": [
     {
       "source": "/images/:path*",
