@@ -23,3 +23,29 @@ test("shows skeleton text while loading", () => {
   render(<KpiCards current={current} prior={prior} loading={true} />);
   expect(screen.getByText(/loading/i)).toBeInTheDocument();
 });
+
+test("with the comparison off there is no bare 'vs prior FY' and no change badge", () => {
+  render(<KpiCards current={current} prior={prior} loading={false} showComparison={false} />);
+  expect(screen.queryByText("vs prior FY")).not.toBeInTheDocument();
+  expect(screen.queryByText("—")).not.toBeInTheDocument();
+});
+
+test("with the comparison on each card shows its change against the prior FY", () => {
+  render(<KpiCards current={current} prior={prior} loading={false} showComparison />);
+  expect(screen.getAllByText("vs prior FY")).toHaveLength(3);
+  expect(screen.getByTestId("kpi-Revenue")).toHaveTextContent("↑ 100%"); // 2000 vs 1000
+});
+
+const withMargin = (cost) => ({
+  bills: [{ billid: 1, net_amount: 1000 }],
+  items: [{ billid: 1, total: 1000, cost_price: cost, quantity: 1, discount_total: 0 }],
+});
+
+test.each([
+  [400, "bg-white"], // 60%: within target
+  [600, "bg-amber-50"], // 40%: below target
+  [1200, "bg-red-50"], // -20%: a loss
+])("gross margin card with cost %i is %s", (cost, tone) => {
+  render(<KpiCards current={withMargin(cost)} prior={prior} loading={false} showComparison={false} />);
+  expect(screen.getByTestId("kpi-Gross Margin %")).toHaveClass(tone);
+});
