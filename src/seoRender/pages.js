@@ -3,7 +3,7 @@
 
 import { COLLECTIONS, getCollection } from "../storefront/lib/collections";
 import { HERO_SLIDES } from "../storefront/lib/heroSlides";
-import { CATEGORY_RAILS, RAIL_SIZE, railHref } from "../storefront/lib/homeRails";
+import { CATEGORY_RAILS, IN_STOCK_COLUMN, IN_STOCK_EMBED, RAIL_SIZE, railHref } from "../storefront/lib/homeRails";
 import {
   GOOGLE_MAPS_URL,
   NAV_LINKS,
@@ -320,14 +320,15 @@ function heroPreloads() {
     : [{ href: url }];
 }
 
-// The same rails the app shows: newest products, then the newest in each category rail.
+// The same rails the app shows: newest in-stock products, then the newest in-stock in each category rail.
 async function homePage(rest) {
-  const newest = `products?select=${LIST_FIELDS}&order=productid.desc&limit=${RAIL_SIZE}`;
+  const inStock = `&${IN_STOCK_COLUMN}=gt.0`;
+  const newest = `products?select=${LIST_FIELDS},${IN_STOCK_EMBED}${inStock}&order=productid.desc&limit=${RAIL_SIZE}`;
   const [arrivals, ...railProducts] = await Promise.all([
     rest(newest),
     ...CATEGORY_RAILS.map(({ slug, maxPrice }) =>
       rest(
-        `products?${collectionQuery(getCollection(slug))}${maxPrice ? `&retailprice=lte.${maxPrice}` : ""}` +
+        `products?${collectionQuery(getCollection(slug), `,${IN_STOCK_EMBED}`)}${inStock}${maxPrice ? `&retailprice=lte.${maxPrice}` : ""}` +
           `&order=productid.desc&limit=${RAIL_SIZE}`
       )
     ),
@@ -398,12 +399,13 @@ async function allProductsPage(rest) {
   };
 }
 
-function collectionQuery(collection) {
-  if (collection.productIds) return `select=${LIST_FIELDS}&productid=in.(${collection.productIds.join(",")})`;
-  if (collection.categoryIds) return `select=${LIST_FIELDS}&categoryid=in.(${collection.categoryIds.join(",")})`;
+function collectionQuery(collection, extraSelect = "") {
+  const select = `select=${LIST_FIELDS}${extraSelect}`;
+  if (collection.productIds) return `${select}&productid=in.(${collection.productIds.join(",")})`;
+  if (collection.categoryIds) return `${select}&categoryid=in.(${collection.categoryIds.join(",")})`;
   // Size lives on variant rows, so this matches them the way the shop page does. Codes hold "|".
   const sizes = collection.sizes.map((s) => `"${s}"`).join(",");
-  return `select=${LIST_FIELDS},match:productsizecolors!inner(productid)&match.size=in.(${encodeURIComponent(sizes)})`;
+  return `${select},match:productsizecolors!inner(productid)&match.size=in.(${encodeURIComponent(sizes)})`;
 }
 
 async function collectionPage(slug, rest) {

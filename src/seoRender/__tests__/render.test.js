@@ -280,6 +280,11 @@ describe("describePage", () => {
     expect(queries).toHaveLength(1 + CATEGORY_RAILS.length);
     expect(queries.every((query) => query.endsWith(`&limit=${RAIL_SIZE}`))).toBe(true);
     expect(queries[0]).not.toContain("categoryid");
+    // Only pieces a customer can buy now, like the app's rails.
+    queries.forEach((query) => {
+      expect(query).toMatch(/select=[^&]*,in_stock:productsizecolors!inner\(productid\)&/);
+      expect(query).toContain("&in_stock.stock=gt.0&");
+    });
     CATEGORY_RAILS.forEach((rail, i) => {
       const query = queries[i + 1];
       expect(query).toContain("categoryid=in.(");

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "lib/supabaseClient";
-import ProductRail, { RAIL_PRODUCT_COLUMNS, RAIL_SIZE } from "./ProductRail";
+import ProductRail, { IN_STOCK_COLUMN, RAIL_PRODUCT_COLUMNS, RAIL_SIZE } from "./ProductRail";
 
 export default function NewArrivals() {
   const [products, setProducts] = useState([]);
@@ -10,6 +10,7 @@ export default function NewArrivals() {
     supabase
       .from("products")
       .select(RAIL_PRODUCT_COLUMNS)
+      .gt(IN_STOCK_COLUMN, 0)
       .order("productid", { ascending: false })
       .limit(RAIL_SIZE)
       .then(({ data }) => {
