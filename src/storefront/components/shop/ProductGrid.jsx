@@ -23,6 +23,7 @@ export default function ProductGrid({
   loadingMore,
   hasMore,
   fetchNextPage,
+  photoColors = null,
 }) {
   const sentinelRef = useRef(null);
   const autoLoad = products.length < AUTO_LOAD_LIMIT;
@@ -69,7 +70,7 @@ export default function ProductGrid({
     <>
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-5">
         {products.map((p, i) => (
-          <ProductCard key={p.productid} product={p} priority={i < 4} />
+          <ProductCard key={p.productid} product={p} priority={i < 4} photoColors={photoColors} />
         ))}
       </div>
 

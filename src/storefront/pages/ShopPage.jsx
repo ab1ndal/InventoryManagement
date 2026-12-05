@@ -98,6 +98,7 @@ export default function ShopPage({
     baseOptions,
     error,
     retry,
+    photoColors,
   } = useShopFilters({ scopeCategoryIds, scopeProductIds, scopeSizes, scopeColors });
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -187,6 +188,7 @@ export default function ShopPage({
               loadingMore={loadingMore}
               hasMore={hasMore}
               fetchNextPage={fetchNextPage}
+              photoColors={photoColors}
             />
           )}
         </div>

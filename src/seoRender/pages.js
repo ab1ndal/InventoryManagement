@@ -35,7 +35,7 @@ import {
 } from "../storefront/pages/allProductsContent";
 import { DELIVERY_ESTIMATE, RETURNS_BADGE } from "../storefront/lib/deliveryEstimate";
 import { compareSizes, formatSize } from "../storefront/lib/sizes";
-import { orderImagesByStock } from "../storefront/lib/stock";
+import { orderImagesByColour, orderImagesByStock } from "../storefront/lib/stock";
 import { FREE_SHIPPING_THRESHOLD } from "../storefront/lib/freeShipping";
 import { categoryAudience } from "./audience";
 import { SITE_NAME, SITE_URL, esc } from "./html";
@@ -133,18 +133,19 @@ const sortedImages = (product) =>
     product.productsizecolors
   );
 
-function firstImage(product, width) {
-  const [first] = sortedImages(product);
+// `colours`: on a colour collection, a photo in one of its codes comes first, as on the app's cards.
+function firstImage(product, width, colours = null) {
+  const [first] = orderImagesByColour(sortedImages(product), colours);
   return first ? imageUrl(first.imageurl, { width }) : null;
 }
 
 const rupees = (n) => `₹${Number(n).toLocaleString("en-IN")}`;
 
-function productList(products) {
+function productList(products, colours = null) {
   if (!products.length) return "";
   const cards = products.map((p) => {
-    const src = firstImage(p, 150);
-    const alt = productImageAlt(p.name, sortedImages(p)[0]?.productcolor);
+    const src = firstImage(p, 150, colours);
+    const alt = productImageAlt(p.name, orderImagesByColour(sortedImages(p), colours)[0]?.productcolor);
     const img = src ? `<img src="${esc(src)}" alt="${esc(alt)}" width="150" loading="lazy"/>` : "";
     return `<li><a href="${esc(productPath(p))}">${img}${esc(p.name)}</a> ${esc(rupees(p.retailprice))}</li>`;
   });
@@ -442,7 +443,7 @@ async function collectionPage(slug, rest) {
     title: collection.seoTitle,
     description: collection.description,
     canonical: path,
-    bodyHtml: frame(`<h1>${esc(collection.title)}</h1>${productList(products)}`),
+    bodyHtml: frame(`<h1>${esc(collection.title)}</h1>${productList(products, colorCodes)}`),
     jsonLd: [
       breadcrumbs(["Home", "/"], ["Collections", "/collections"], [collection.title, path]),
       ...(products.length ? [itemList(products)] : []),

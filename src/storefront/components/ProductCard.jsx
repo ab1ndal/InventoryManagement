@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Heart, ChevronLeft, ChevronRight } from "lucide-react";
 import { getProductImagePaths, imageColor } from "../lib/productImage";
 import { productImageAlt } from "../lib/seoText";
-import { isSoldOut } from "../lib/stock";
+import { isSoldOut, orderImagesByColour } from "../lib/stock";
 import { productPath } from "../lib/productPath";
 import { useWishlist } from "../context/WishlistContext";
 import BlurFillImage from "./BlurFillImage";
@@ -45,7 +45,8 @@ function stockBadge(variants) {
   return isSoldOut(variants) ? { label: "Sold out", soldOut: true } : null;
 }
 
-export default function ProductCard({ product, priority = false }) {
+// `photoColors`: colour codes the list is filtered by; a photo in one of them leads the carousel.
+export default function ProductCard({ product, priority = false, photoColors = null }) {
   const [images, setImages] = useState([]); // storage object paths
   const [index, setIndex] = useState(0);
   const touchX = useRef(null);
@@ -55,12 +56,14 @@ export default function ProductCard({ product, priority = false }) {
   useEffect(() => {
     let active = true;
     getProductImagePaths(product.productid).then((paths) => {
-      if (active && paths.length) setImages(paths);
+      if (!active || !paths.length) return;
+      setImages(orderImagesByColour(paths, photoColors, imageColor));
+      setIndex(0);
     });
     return () => {
       active = false;
     };
-  }, [product.productid]);
+  }, [product.productid, photoColors]);
 
   const count = images.length;
   const hasCarousel = count > 1;

@@ -367,11 +367,13 @@ describe("describePage", () => {
   });
 
   test("a colour collection looks up its families' codes, then matches variants in them", async () => {
+    const green = { imageurl: IMG.replace("a.webp", "green.webp"), displayorder: 0, productcolor: "Green" };
+    const yellow = { imageurl: IMG.replace("a.webp", "yellow.webp"), displayorder: 1, productcolor: "Haldi Yellow" };
     const q = jest.fn((query) =>
       Promise.resolve(
         query.startsWith("colors?")
           ? [{ code: "Haldi Yellow" }, { code: "Red and Yellow (Print)" }]
-          : [product]
+          : [{ ...product, productimages: [green, yellow] }]
       )
     );
     const page = await describePage("collections/haldi", q);
@@ -383,6 +385,9 @@ describe("describePage", () => {
     expect(decodeURIComponent(products)).toContain('match.color=in.("Haldi Yellow","Red and Yellow (Print)")');
     expect(products).not.toContain(" ");
     expect(page.bodyHtml).toContain('href="/product/silk-saree-k7x2m"');
+    // The listed photo is the one in the page's colour, not the first one.
+    expect(page.bodyHtml).toContain("/images/BC1/yellow_150.webp");
+    expect(page.bodyHtml).not.toContain("/images/BC1/green_150.webp");
   });
 
   test("photos of a sold-out colour come after in-stock colours on product and listing pages", async () => {

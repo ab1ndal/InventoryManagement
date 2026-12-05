@@ -466,6 +466,14 @@ export default function useShopFilters({
     }
   }, [setFilters]);
 
+  // Colour codes the list is filtered by (the shopper's pick, else the page's colours), so each card can
+  // lead with a photo in a matching colour. Null until the colour map is in, or when no colour applies.
+  const photoColors = useMemo(() => {
+    const families = filters.colors.length ? filters.colors : scopeColors || [];
+    if (!families.length || !optionsReady) return null;
+    return colorCodesFor(families, colorIndexRef.current.familyToCodes);
+  }, [filters, scopeColors, optionsReady]);
+
   const activeCount =
     filters.categories.length +
     filters.colors.length +
@@ -501,5 +509,6 @@ export default function useShopFilters({
     baseOptions,
     error,
     retry,
+    photoColors,
   };
 }
