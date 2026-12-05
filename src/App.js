@@ -32,7 +32,6 @@ import { lazyWithReload } from "lib/lazyWithReload";
 const AdminLayout = lazy(() => import("./admin/components/AdminLayout"));
 const InventoryPage = lazy(() => import("./admin/pages/InventoryPage"));
 const BillingPage = lazy(() => import("./admin/pages/BillingPage"));
-const VoucherPage = lazy(() => import("./admin/pages/VoucherPage"));
 const DiscountPage = lazy(() => import("./admin/pages/DiscountPage"));
 const ExchangePage = lazy(() => import("./admin/pages/ExchangePage"));
 const CustomersPage = lazy(() => import("./admin/pages/CustomersPage"));
@@ -126,7 +125,6 @@ function App() {
               <Route path="bills" element={<BillingPage />} />
               <Route path="online-orders" element={<OnlineOrdersPage />} />
               <Route path="online-orders/:orderId" element={<OnlineOrdersPage />} />
-              <Route path="vouchers" element={<VoucherPage />} />
               <Route path="discounts" element={<DiscountPage />} />
               <Route path="exchanges" element={<ExchangePage />} />
               <Route path="mockups" element={<MockupPage />} />
