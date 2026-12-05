@@ -14,9 +14,6 @@ export const HOME_OFFER = {
 // (internal route) or `href` (external URL). Add a discount message only once
 // the owner confirms real terms.
 export const PROMO_MESSAGES = [
-  // Owner 2026-11-05: GET500 = flat ₹500, subtotal ₹2,000+, typed at checkout (not auto-applied),
-  // ends 2026-11-30 in the discounts table. Remove this line when the code ends.
-  { text: `${HOME_OFFER.headline} · use code ${HOME_OFFER.code}` },
   { text: "Delivery across India · free above ₹5,000" },
   { text: "Shaadi Shimmer is live — shop festive picks", to: "/collections/diwali" },
   { text: "Seen a look you love? We'll make it for you", to: "/customize" },

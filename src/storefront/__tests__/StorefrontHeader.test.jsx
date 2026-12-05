@@ -107,19 +107,17 @@ describe("StorefrontHeader promo line", () => {
   it("rotates to the next message every 4 seconds and wraps", () => {
     renderHeader();
     act(() => jest.advanceTimersByTime(4000));
-    expect(promo()).toHaveTextContent(PROMO_MESSAGES[1].text);
-    act(() => jest.advanceTimersByTime(4000));
-    expect(within(promo()).getByRole("link", { name: PROMO_MESSAGES[2].text })).toHaveAttribute(
+    expect(within(promo()).getByRole("link", { name: PROMO_MESSAGES[1].text })).toHaveAttribute(
       "href",
       "/collections/diwali"
     );
     act(() => jest.advanceTimersByTime(4000));
-    expect(within(promo()).getByRole("link", { name: PROMO_MESSAGES[3].text })).toHaveAttribute(
+    expect(within(promo()).getByRole("link", { name: PROMO_MESSAGES[2].text })).toHaveAttribute(
       "href",
       "/customize"
     );
     act(() => jest.advanceTimersByTime(4000));
-    expect(promo()).toHaveTextContent(PROMO_MESSAGES[4].text);
+    expect(promo()).toHaveTextContent(PROMO_MESSAGES[3].text);
     act(() => jest.advanceTimersByTime(4000));
     expect(promo()).toHaveTextContent(PROMO_MESSAGES[0].text);
   });
@@ -144,6 +142,10 @@ describe("StorefrontHeader promo line", () => {
     renderHeader();
     act(() => jest.advanceTimersByTime(12000));
     expect(promo()).toHaveTextContent(PROMO_MESSAGES[0].text);
+  });
+
+  it("advertises no expired code", () => {
+    expect(PROMO_MESSAGES.map(({ text }) => text).join(" ")).not.toMatch(/GET500/);
   });
 
   it("advertises a discount only with its code and minimum order", () => {
