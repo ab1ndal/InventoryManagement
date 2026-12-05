@@ -115,7 +115,7 @@ Deno.test("delivered: a thank-you with what they received, one review ask, no di
 
 Deno.test("delivered: one-use gift box after the family line, before Instagram, apart from the review", () => {
   const m = delivered({ ...o, gift: { code: "ASHA-7K3Q", validTill: "2027-01-31" } }, SITE);
-  const body = "10% off your next order of ₹5,000 or more on bindalscreations.com. " +
+  const body = "10% off, up to ₹1,000, on your next order of ₹5,000 or more on bindalscreations.com. " +
     "Use it yourself or gift it to someone special. One use only, valid till 31 January 2027.";
   assertStringIncludes(m.text, "Thank you so much for trusting us.\n\nA gift from us\nASHA-7K3Q\n" + body + "\n\nWear it, love it");
   const start = m.html!.indexOf("A gift from us");
