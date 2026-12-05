@@ -15,8 +15,10 @@ NEXT 1: Wedding function collections (owner 2026-12-05).
   Shaadi); learn from other Indian stores; playful names; EACH PAGE LIGHTWEIGHT = one config entry in
   src/storefront/lib/collections.js (categories / segments price bands / at most one shared generic colour field);
   no tables, migrations, per-page components, curated lists or new photos.
-- Research proposal (private): ~/dev/BindalsCreation/audits/2026-12-05-wedding-events/PROPOSAL.md (written by a
-  background agent; if missing or partial, redo the research). Stock/photo gaps: GAPS.md in same folder.
+- Research proposal DONE (private): ~/dev/BindalsCreation/audits/2026-12-05-wedding-events/PROPOSAL.md: 8 pages with
+  exact config objects, competitor notes, owner questions (8 vs 6 pages, bhaat/mayra wording, Mehendi colours,
+  engagement price floor). Needs one generic optional `colors` field (reuses RPC p_color_codes, no migration). Watch
+  200-id cap on segment pages. Old slugs 301 -> /collections/shaadi. Stock/photo gaps: GAPS.md same folder.
 - Show owner page list + names for approval BEFORE building. Then: replace/redirect #248 slugs (groom,
   wedding-guest), add home "Wedding season" band + links inside Shaadi Shimmer (owner chose both), keep men's 3-pc
   suits on guest-type pages. Fix: CollectionPage segment query failure shows "coming soon" instead of an error.
