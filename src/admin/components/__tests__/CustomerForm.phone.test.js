@@ -18,6 +18,8 @@ const mockChain = (table) => {
   mockOps.push(op);
   const chain = {
     select: () => chain,
+    order: () => chain,
+    range: () => chain,
     eq: (col, val) => { op.filters.push([col, val]); return chain; },
     upsert: (p) => { op.method = "upsert"; op.payload = p; return chain; },
     insert: (p) => { op.method = "insert"; op.payload = p; return chain; },

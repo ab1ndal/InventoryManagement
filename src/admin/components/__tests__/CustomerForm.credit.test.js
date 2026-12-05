@@ -19,6 +19,8 @@ const mockChain = (table) => {
   mockOps.push(op);
   const chain = {
     select: () => chain,
+    order: () => chain,
+    range: () => chain,
     eq: () => chain,
     insert: (p) => { op.method = "insert"; op.payload = p; return chain; },
     update: (p) => { op.method = "update"; op.payload = p; return chain; },
