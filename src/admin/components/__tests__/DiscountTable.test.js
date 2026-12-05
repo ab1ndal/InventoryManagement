@@ -1,5 +1,5 @@
 import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
-import DiscountTable from "../DiscountTable";
+import DiscountTable, { discountStatus } from "../DiscountTable";
 
 const mockToasts = [];
 
@@ -134,4 +134,13 @@ test("a percentage code shows as %, an empty cap as a dash, and a gift code as s
   const flat = screen.getByText("WEB500").closest("tr");
   expect(within(flat).getByText("₹500")).toBeInTheDocument();
   expect(within(flat).queryByText("Single use")).toBeNull();
+});
+
+test("a switched-on code past its end date reads Expired, not Yes", () => {
+  const today = "2026-12-05";
+  expect(discountStatus(code({ end_date: "2026-11-30T00:00:00" }), today)).toBe("Expired");
+  expect(discountStatus(code({ end_date: "2026-12-05T00:00:00" }), today)).toBe("Yes");
+  expect(discountStatus(code({ start_date: "2026-12-06T00:00:00" }), today)).toBe("Not started");
+  expect(discountStatus(code({ active: false, end_date: "2026-11-30T00:00:00" }), today)).toBe("No");
+  expect(discountStatus(code(), today)).toBe("Yes");
 });
