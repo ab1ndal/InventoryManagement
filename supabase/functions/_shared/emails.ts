@@ -265,7 +265,7 @@ function thankYouCopy(o: EmailOrder) {
       ? {
         heading: "A gift from us",
         code: o.gift.code,
-        body: `10% off your next order of ₹5,000 or more on ${SHOP_DOMAIN}. ` +
+        body: `10% off, up to ₹1,000, on your next order of ₹5,000 or more on ${SHOP_DOMAIN}. ` +
           `Use it yourself or gift it to someone special. One use only, valid till ${longDate(o.gift.validTill)}.`,
       }
       : null,
