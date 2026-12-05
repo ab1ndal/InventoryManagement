@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { useTableFilters } from "../hooks/useTableFilters";
 import { logActivity } from "../../lib/activityLog";
 import { onlyLiveSales } from "../lib/billStatus";
+import { fetchAllRows } from "../lib/fetchAllRows";
 import { customerName } from "../../utility/activitySummary";
 import { Checkbox } from "../../components/ui/checkbox";
 import {
@@ -62,23 +63,32 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
 
   const fetchCustomers = async () => {
     // 1. Fetch customers with referrer join
-    const { data: customersData, error: custErr } = await supabase
-      .from("customers")
-      .select("*, referred_by_data:referred_by(first_name, last_name)")
-      .order("created_at", { ascending: false });
-    if (custErr) {
+    let customersData;
+    try {
+      customersData = await fetchAllRows(() =>
+        supabase
+          .from("customers")
+          .select("*, referred_by_data:referred_by(first_name, last_name)")
+          .order("created_at", { ascending: false })
+          .order("customerid", { ascending: false }),
+      );
+    } catch (custErr) {
       console.error("Error fetching customers:", custErr.message);
       return;
     }
 
     // 2. Fetch aggregation data from bills: only finalized, not cancelled.
     //    Aggregate in JS (small dataset, no RPC needed).
-    const { data: billsData, error: billsErr } = await onlyLiveSales(
-      supabase
-        .from("bills")
-        .select("customerid, totalamount, exchange_credit_used, orderdate, paymentstatus, finalized"),
-    );
-    if (billsErr) {
+    let billsData;
+    try {
+      billsData = await fetchAllRows(() =>
+        onlyLiveSales(
+          supabase
+            .from("bills")
+            .select("customerid, totalamount, exchange_credit_used, orderdate, paymentstatus, finalized"),
+        ).order("billid"),
+      );
+    } catch (billsErr) {
       console.error("Error fetching bills for aggregation:", billsErr.message);
       setCustomers(customersData || []);
       return;

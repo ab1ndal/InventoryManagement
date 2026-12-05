@@ -6,6 +6,7 @@ import AttributesTab from "../components/attributes/AttributesTab";
 import AdminInvites from "../components/AdminInvites";
 import FiguresDidNotLoad from "../components/FiguresDidNotLoad";
 import { fetchInChunks } from "../lib/fetchInChunks";
+import { fetchAllRows } from "../lib/fetchAllRows";
 import { onlyLiveSales } from "../lib/billStatus";
 import {
   Table,
@@ -60,15 +61,12 @@ export function MonthlySales() {
   const fetchMonthlySales = async () => {
     setLoading(true);
     try {
-      const { data: bills, error: billsError } = await onlyLiveSales(
-        supabase.from("bills").select("billid, orderdate, net_amount, payment_amount"),
+      const bills = await fetchAllRows(() =>
+        onlyLiveSales(supabase.from("bills").select("billid, orderdate, net_amount, payment_amount")).order("billid"),
       );
-      if (billsError) throw billsError;
-
-      const { data: items, error: itemsError } = await supabase
-        .from("bill_items")
-        .select("billid, product_code, variantid, quantity");
-      if (itemsError) throw itemsError;
+      const items = await fetchAllRows(() =>
+        supabase.from("bill_items").select("billid, product_code, variantid, quantity").order("bill_item_id"),
+      );
 
       // Separate manual (BCX…) vs regular (BC…) items
       const manualCodes = [...new Set(

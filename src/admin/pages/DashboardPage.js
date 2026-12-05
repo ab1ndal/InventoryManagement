@@ -17,24 +17,10 @@ import DiscountTable from "../components/dashboard/DiscountTable";
 import HistoricalTrends from "../components/dashboard/HistoricalTrends";
 import FiguresDidNotLoad from "../components/FiguresDidNotLoad";
 import { fetchInChunks } from "../lib/fetchInChunks";
+import { fetchAllRows } from "../lib/fetchAllRows";
 import { onlyLiveSales } from "../lib/billStatus";
 
-const PAGE = 1000;
 const EMPTY = { bills: [], items: [] };
-
-// Supabase caps each response at 1000 rows. Loop with .range until a short page.
-async function fetchAllRows(makeQuery) {
-  let from = 0;
-  const out = [];
-  for (;;) {
-    const { data, error } = await makeQuery().range(from, from + PAGE - 1);
-    if (error) throw error;
-    out.push(...(data || []));
-    if (!data || data.length < PAGE) break;
-    from += PAGE;
-  }
-  return out;
-}
 
 const iso = (d) => {
   const pad = (n) => String(n).padStart(2, "0");
@@ -50,6 +36,7 @@ async function fetchPeriod({ start, end }) {
     )
       .gte("orderdate", iso(start))
       .lt("orderdate", iso(end))
+      .order("billid")
   );
 
   if (bills.length === 0) return { bills: [], items: [] };
@@ -61,10 +48,11 @@ async function fetchPeriod({ start, end }) {
       .from("bill_items")
       .select("billid, product_code, variantid, quantity, total, discount_total, salesperson_id, category")
       .in("billid", billIds)
+      .order("bill_item_id")
   );
 
   const billSalespersonRows = await fetchAllRows(() =>
-    supabase.from("bill_salespersons").select("billid, salesperson_id").in("billid", billIds)
+    supabase.from("bill_salespersons").select("billid, salesperson_id").in("billid", billIds).order("billid").order("salesperson_id")
   );
   const billSalespersonsMap = {};
   for (const r of billSalespersonRows) {
