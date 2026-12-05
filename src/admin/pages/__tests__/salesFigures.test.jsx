@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import DashboardPage from "../DashboardPage";
 import { MonthlySales } from "../AdminPage";
 
@@ -7,7 +7,19 @@ const URL_LIMIT = 640;
 // Supabase returns at most this many rows per request, without an error.
 const ROW_CAP = 1000;
 const mockVariantList = (n) => Array.from({ length: n }, (_, i) => `variant-${i}`);
-const mockDb = { costLookups: [], failCosts: false, variants: mockVariantList(700) };
+const mockDb = { costLookups: [], failCosts: false, variants: mockVariantList(700), rpcCalls: [], rpcReplies: [] };
+// The dashboard reads each period through the dashboard_period RPC (schema/test_dashboard_period.sql
+// tests its filters and costs); rpcReplies lets a test hold a reply back.
+const mockPeriod = {
+  bills: [{ billid: 1, net_amount: 7000, orderdate: "2026-06-11T10:00:00", applied_codes: [] }],
+  items: [{ billid: 1, product_code: "BC26001", variantid: "v1", quantity: 1, total: 7000, discount_total: 0, category: "Saree", cost_price: 1400 }],
+};
+const mockRpc = (fn, args) => {
+  mockDb.rpcCalls.push({ fn, ...args });
+  const next = mockDb.rpcReplies.shift();
+  if (next) return next;
+  return Promise.resolve(mockDb.failCosts ? { data: null, error: { message: "boom" } } : { data: mockPeriod, error: null });
+};
 
 // A live sale, a draft, a cancelled finalized bill and an old bill with no status. Only the
 // live sale and the old bill are sales; the filters below run as PostgREST would run them.
@@ -76,7 +88,7 @@ const mockChain = (table) => {
 };
 
 jest.mock("../../../lib/supabaseClient", () => ({
-  supabase: { from: (table) => mockChain(table) },
+  supabase: { from: (table) => mockChain(table), rpc: (fn, args) => mockRpc(fn, args) },
 }));
 
 jest.mock("sonner", () => ({ toast: { error: () => {} } }));
@@ -90,10 +102,11 @@ jest.mock("../../components/dashboard/KpiCards", () => ({ current, loading }) =>
 ));
 jest.mock("../../components/dashboard/RevenueChart", () => () => null);
 jest.mock("../../components/dashboard/CategoryBreakdown", () => () => null);
-jest.mock("../../components/dashboard/SalespersonTable", () => () => null);
 jest.mock("../../components/dashboard/DiscountTable", () => () => null);
 jest.mock("../../components/dashboard/HistoricalTrends", () => () => null);
-jest.mock("../../components/dashboard/DashboardFilters", () => () => null);
+jest.mock("../../components/dashboard/DashboardFilters", () => ({ onToggleComparison }) => (
+  <button onClick={onToggleComparison}>Compare</button>
+));
 jest.mock("../CategoriesPage", () => () => null);
 jest.mock("../SalespersonsPage", () => () => null);
 jest.mock("../../components/attributes/AttributesTab", () => () => null);
@@ -103,14 +116,38 @@ beforeEach(() => {
   mockDb.costLookups = [];
   mockDb.failCosts = false;
   mockDb.variants = mockVariantList(700);
+  mockDb.rpcCalls = [];
+  mockDb.rpcReplies = [];
 });
 
-test("the dashboard adds up costs for 700 products without one over-long request", async () => {
+test("the dashboard loads the selected FY with one dashboard_period call", async () => {
   render(<DashboardPage />);
 
   expect(await screen.findByText(/Costs 1400/)).toBeInTheDocument();
-  expect(mockDb.costLookups).toEqual([300, 300, 100]);
+  expect(mockDb.rpcCalls).toEqual([{ fn: "dashboard_period", p_start: "2026-04-01", p_end: "2027-04-01" }]);
+  expect(mockDb.costLookups).toEqual([]);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("the dashboard says up to which date bills are entered", async () => {
+  render(<DashboardPage />);
+
+  expect(await screen.findByText("Bills entered up to 11/06/2026")).toBeInTheDocument();
+});
+
+test("turning the comparison on keeps the current figures while the prior FY loads", async () => {
+  render(<DashboardPage />);
+  expect(await screen.findByText(/Costs 1400/)).toBeInTheDocument();
+
+  let releasePrior;
+  mockDb.rpcReplies.push(new Promise((resolve) => { releasePrior = resolve; }));
+  fireEvent.click(screen.getByText("Compare"));
+
+  expect(mockDb.rpcCalls[1]).toEqual({ fn: "dashboard_period", p_start: "2025-04-01", p_end: "2026-04-01" });
+  expect(screen.getByText(/Costs 1400/)).toBeInTheDocument();
+  await act(async () => releasePrior({ data: mockPeriod, error: null }));
+  expect(screen.getByText(/Costs 1400/)).toBeInTheDocument();
+  expect(mockDb.rpcCalls).toHaveLength(2);
 });
 
 test("the dashboard hides its figures and says so when they fail to load", async () => {
@@ -135,12 +172,6 @@ test("Monthly Sales says so when its figures fail, instead of showing no sales",
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Figures did not load");
   expect(screen.queryByText("No sales data found.")).not.toBeInTheDocument();
-});
-
-test("the dashboard counts live sales only, not drafts or cancelled bills", async () => {
-  render(<DashboardPage />);
-
-  expect(await screen.findByText(/Sales 7060/)).toBeInTheDocument();
 });
 
 test("Monthly Sales counts live sales only, not drafts or cancelled bills", async () => {

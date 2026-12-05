@@ -149,39 +149,6 @@ export function aggregateCategories(items) {
     .sort((a, b) => b.revenue - a.revenue);
 }
 
-export function aggregateSalespersons(items, salespersonsById = {}) {
-  const map = new Map();
-  const credit = (id, revenueShare, billid) => {
-    const row = map.get(id) || { salespersonId: id, revenue: 0, billIds: new Set() };
-    row.revenue += revenueShare;
-    row.billIds.add(billid);
-    map.set(id, row);
-  };
-  for (const i of items) {
-    if (i.salesperson_id != null) {
-      credit(i.salesperson_id, num(i.total), i.billid);
-    } else if (i.bill_salesperson_ids?.length > 0) {
-      // No item-level assignment — split this item's revenue evenly across
-      // the bill's salespersons rather than crediting one person in full.
-      const share = num(i.total) / i.bill_salesperson_ids.length;
-      for (const id of i.bill_salesperson_ids) credit(id, share, i.billid);
-    }
-  }
-  return [...map.values()]
-    .map((r) => {
-      const bills = r.billIds.size;
-      return {
-        salespersonId: r.salespersonId,
-        name: salespersonsById[r.salespersonId] || `#${r.salespersonId}`,
-        bills,
-        revenue: r.revenue,
-        aov: bills ? r.revenue / bills : 0,
-      };
-    })
-    .sort((a, b) => b.revenue - a.revenue)
-    .map((r, idx) => ({ rank: idx + 1, ...r }));
-}
-
 export function aggregateDiscounts(bills, items) {
   const hasCode = new Map(); // billid -> bool
   for (const b of bills) {
