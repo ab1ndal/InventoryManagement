@@ -3,6 +3,32 @@
 Pruned 2026-10-29. Finished work lives in git history / PRs; this file keeps only what is open plus the
 reference facts still needed.
 
+## ▶ PICKUP (written 2026-12-05, resume here)
+
+In flight (agent PRs; owner OK: review then merge one at a time, verify live after each):
+- [ ] PR #249 home rails in-stock only: conflicted with #248; agent asked to merge origin/main in (no force-push). Review, merge, check home rails live.
+- [ ] Admin speed PR (branch perf/admin-page-loads): Inventory parallel pages, claim_admin_invite once, role once, non-blocking order badges, Customers parallel. Check auth guard still denies non-admins before merge.
+- [ ] Dashboard PR (branch perf/dashboard-period-rpc): ship order = dry-run schema/migration_dashboard_period.sql on prod (begin/rollback) → apply + _migrations row → merge. Also drops salesperson table + clarity fixes.
+- [ ] Live check of #247 (Vouchers tab gone, review line in bill WhatsApp) and #248 (/collections/groom, /collections/wedding-guest render with products).
+- [ ] Clean up agent worktrees under .claude/worktrees/ and merged local branches.
+
+Follow-ups found 2026-12-05:
+- [ ] Wedding pages: not linked from home or top nav (nav full at 768px); owner to decide home link. Wedding Guest includes S3P (men's 3-pc suits) per plan; confirm with owner.
+- [ ] CollectionPage segment query failure shows "coming soon" instead of an error (PR #248).
+- [ ] Merchant Center: 8 products with image_link_internal_error_fallback (not disapproved). Recheck ~2026-12-12; ?v=2 in src/seoRender/feed.js feedItem only if stuck.
+- [ ] Refactor audit (private: ~/dev/BindalsCreation/audits/2026-12-05-refactor/REPORT.md). Recommended next PR = items 1-3:
+      1. Draft bill delete is 5 client calls (BillTable.js ~557-600), not atomic → bill_delete_draft RPC (migration).
+      2. ProductTable.js:110 paging loop breaks on error and shows a partial list silently → fetchAllRows.
+      3. Unpaged reads that will stop at 1000: CustomerForm.js:148 (customers), CategoryBand.jsx:77 (products).
+      Later: shared bill_save payload builder (app + CLI), Monthly Sales + customer spend to SQL, unused deps
+      (plotly.js, react-datepicker, web-vitals), dead Navbar.js, two toast systems, duplicated round3/normalizePhone/IST date.
+- [ ] Admin pages also: CustomerTable shows zero spend (not an error) if its bills read fails.
+- [ ] Owner/staff: shop questions S1-S3 in OWNER-QUESTIONS.md (lehenga colours, Rohit size, supplier catch-up); finish drafts FY26-000494, FY26-000498.
+
+Gotchas learned 2026-12-05: public repo, so no business figures in commits/PRs (auto-mode blocks the push); edge deploy needs
+`--use-api --import-map supabase/functions/deno.json`; merges/deploys need an explicit owner OK in chat; agent worktrees
+have no node_modules/.env (link node_modules, dummy REACT_APP_SUPABASE_* for tests).
+
 ## ▶ RIGHT NOW (2026-11-05)
 
 Nothing is broken or urgent. Newest changes are live but not all proven on real use.
