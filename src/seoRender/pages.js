@@ -399,21 +399,44 @@ async function allProductsPage(rest) {
   };
 }
 
-function collectionQuery(collection, extraSelect = "") {
+// PostgREST `in` list of quoted values: size and colour codes hold "|", spaces and brackets.
+function quotedList(values) {
+  return encodeURIComponent(values.map((v) => `"${v}"`).join(","));
+}
+
+// `colorCodes` limits a category collection with `colors` to variants in those codes
+// (see colorCodesForCollection), matched the way the shop page does.
+function collectionQuery(collection, extraSelect = "", colorCodes = null) {
   const select = `select=${LIST_FIELDS}${extraSelect}`;
   if (collection.productIds) return `${select}&productid=in.(${collection.productIds.join(",")})`;
+  if (collection.categoryIds && colorCodes)
+    return (
+      `${select},match:productsizecolors!inner(productid)` +
+      `&categoryid=in.(${collection.categoryIds.join(",")})&match.color=in.(${quotedList(colorCodes)})`
+    );
   if (collection.categoryIds) return `${select}&categoryid=in.(${collection.categoryIds.join(",")})`;
   if (collection.segments) return `${select}&or=(${segmentsFilter(collection.segments)})`;
-  // Size lives on variant rows, so this matches them the way the shop page does. Codes hold "|".
-  const sizes = collection.sizes.map((s) => `"${s}"`).join(",");
-  return `${select},match:productsizecolors!inner(productid)&match.size=in.(${encodeURIComponent(sizes)})`;
+  // Size lives on variant rows, so this matches them the way the shop page does.
+  return `${select},match:productsizecolors!inner(productid)&match.size=in.(${quotedList(collection.sizes)})`;
+}
+
+// Variants store colour codes; a code can belong to several families, so this asks which codes
+// list any of the collection's families, as the shop page's colour filter does.
+async function colorCodesForCollection(collection, rest) {
+  if (!collection.colors) return null;
+  const families = encodeURIComponent(`{${collection.colors.map((f) => `"${f}"`).join(",")}}`);
+  const rows = await rest(`colors?select=code&families=ov.${families}`);
+  return rows.map((r) => r.code);
 }
 
 async function collectionPage(slug, rest) {
   const collection = getCollection(slug);
   if (!collection) return NOT_FOUND;
   const path = `/collections/${slug}`;
-  const products = await rest(`products?${collectionQuery(collection)}&order=productid.desc&limit=${LISTED_PRODUCTS}`);
+  const colorCodes = await colorCodesForCollection(collection, rest);
+  const products = await rest(
+    `products?${collectionQuery(collection, "", colorCodes)}&order=productid.desc&limit=${LISTED_PRODUCTS}`
+  );
   return {
     status: 200,
     title: collection.seoTitle,
