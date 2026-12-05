@@ -66,6 +66,31 @@ describe("collections config", () => {
     });
   });
 
+  it("has a groom page of sherwanis, Jodhpuri 2-pc and 3-pc suits and Indo-western", () => {
+    const { categoryGroup } = require("../lib/similarProducts");
+    const groom = getCollection("groom");
+    expect(groom.seoTitle).toMatch(/in Ghaziabad$/);
+    expect(groom.categoryIds).toEqual(["SW", "SJ-2P", "SJ-3P", "IW"]);
+    // Men stays the "More like this" group for these categories.
+    expect(categoryGroup("SW").slug).toBe("men");
+  });
+
+  it("has a wedding guest page of gowns from Rs 5,000, lehengas under Rs 10,000 and 3-pc suits", () => {
+    const guest = getCollection("wedding-guest");
+    expect(guest.seoTitle).toMatch(/in Ghaziabad$/);
+    expect(guest.segments).toEqual([
+      { categoryIds: ["GWN"], minPrice: 5000 },
+      { categoryIds: ["LE"], maxPrice: 10000 },
+      { categoryIds: ["S3P"] },
+    ]);
+    const { segmentsFilter } = require("../lib/collections");
+    expect(segmentsFilter(guest.segments)).toBe(
+      "and(categoryid.in.(GWN),retailprice.gte.5000)," +
+        "and(categoryid.in.(LE),retailprice.lt.10000)," +
+        "categoryid.in.(S3P)"
+    );
+  });
+
   it("has unique slugs", () => {
     const slugs = COLLECTIONS.map((c) => c.slug);
     expect(new Set(slugs).size).toBe(slugs.length);

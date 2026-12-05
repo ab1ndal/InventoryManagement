@@ -1,6 +1,6 @@
 // PLACEHOLDER collections — owner to curate slugs/titles/membership.
 // A collection resolves by explicit productIds when given, else by categoryIds,
-// and/or by variant sizes.
+// and/or by variant sizes, or by price-banded category segments.
 // Category ids come from the `categories` table (see /shop filters).
 
 // Diwali 2026 (8 Nov): provisional 50 picked by TypeSafe Jev for festive wear
@@ -86,7 +86,45 @@ export const COLLECTIONS = [
     description: "Plus size ethnic wear in 3XL and up from Bindal's Creation, Ghaziabad: every piece we stock in those sizes, in one place. Shop online or visit our store.",
     sizes: ["3XL|46", "4XL|48", "5XL|50", "6XL|52", "7XL|54", "8XL|56", "9XL|58", "10XL|60"],
   },
+  // Wedding season pages (owner 2026-12-05), from products already live.
+  // Kept after Men so Men stays the "More like this" group (first match wins).
+  // Jodhpuri 3-pc is included so it shows as its photos are approved.
+  {
+    slug: "groom",
+    title: "Groom & Wedding Menswear",
+    subtitle: "Sherwanis, Jodhpuri suits and Indo-western outfits",
+    seoTitle: "Groom Sherwanis & Wedding Menswear in Ghaziabad",
+    description: "Sherwanis, Jodhpuri suits and Indo-western outfits for the groom and family from Bindal's Creation, Ghaziabad. Shop online or visit our store.",
+    categoryIds: ["SW", "SJ-2P", "SJ-3P", "IW"],
+  },
+  // Each segment is one category set with its own price band (minPrice is
+  // inclusive, maxPrice exclusive: "under"). "Suit (3 Pc)" here is men's
+  // coat-pant-waistcoat suits.
+  {
+    slug: "wedding-guest",
+    title: "Wedding Guest",
+    subtitle: "Gowns, lehengas and 3-piece suits",
+    seoTitle: "Wedding Guest Outfits in Ghaziabad",
+    description: "Gowns, lehengas and 3-piece suits for wedding guests from Bindal's Creation, Ghaziabad. Shop online or visit our store at Sihani Gate Market.",
+    segments: [
+      { categoryIds: ["GWN"], minPrice: 5000 },
+      { categoryIds: ["LE"], maxPrice: 10000 },
+      { categoryIds: ["S3P"] },
+    ],
+  },
 ];
+
+// PostgREST `or` filter body (no outer parentheses) matching any segment.
+export function segmentsFilter(segments) {
+  return segments
+    .map(({ categoryIds, minPrice, maxPrice }) => {
+      const parts = [`categoryid.in.(${categoryIds.join(",")})`];
+      if (minPrice != null) parts.push(`retailprice.gte.${minPrice}`);
+      if (maxPrice != null) parts.push(`retailprice.lt.${maxPrice}`);
+      return parts.length > 1 ? `and(${parts.join(",")})` : parts[0];
+    })
+    .join(",");
+}
 
 export function getCollection(slug) {
   return COLLECTIONS.find((c) => c.slug === slug) || null;

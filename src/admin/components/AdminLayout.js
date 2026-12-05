@@ -15,7 +15,6 @@ const navItems = [
   { label: "Mockups", path: "/admin/mockups" },
   { label: "Bills", path: "/admin/bills" },
   { label: "Online Orders", path: "/admin/online-orders", badge: "ordersNeedingAction" },
-  { label: "Vouchers", path: "/admin/vouchers" },
   { label: "Discounts", path: "/admin/discounts" },
   { label: "Exchanges", path: "/admin/exchanges" },
   { label: "Customers", path: "/admin/customers" },

@@ -357,6 +357,15 @@ describe("describePage", () => {
     expect(page.bodyHtml).toContain('href="/product/silk-saree-k7x2m"');
   });
 
+  test("a price-banded collection queries each category with its own price band", async () => {
+    const q = rest();
+    const page = await describePage("collections/wedding-guest", q);
+    expect(q.mock.calls[0][0]).toContain(
+      "or=(and(categoryid.in.(GWN),retailprice.gte.5000),and(categoryid.in.(LE),retailprice.lt.10000),categoryid.in.(S3P))"
+    );
+    expect(page.canonical).toBe("/collections/wedding-guest");
+  });
+
   test("photos of a sold-out colour come after in-stock colours on product and listing pages", async () => {
     const black = IMG.replace("a.webp", "black.webp");
     const green = IMG.replace("a.webp", "green.webp");

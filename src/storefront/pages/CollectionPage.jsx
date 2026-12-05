@@ -1,7 +1,9 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
+import { supabase } from "lib/supabaseClient";
 import Seo from "../components/Seo";
-import { getCollection } from "../lib/collections";
+import { getCollection, segmentsFilter } from "../lib/collections";
+import { MAX_SCOPED_PRODUCT_IDS } from "../hooks/useShopFilters";
 import ShopPage from "./ShopPage";
 
 export default function CollectionPage() {
@@ -11,6 +13,8 @@ export default function CollectionPage() {
   // Curated lists (Diwali), category and size collections all get the full
   // shop filters; keyed so switching collections starts fresh filters for the new
   // scope. Curated lists default to their curated order.
+  if (collection?.segments?.length) return <SegmentCollection key={slug} collection={collection} />;
+
   if (collection?.productIds?.length || collection?.categoryIds?.length || collection?.sizes?.length) {
     return (
       <ShopPage
@@ -26,6 +30,47 @@ export default function CollectionPage() {
   }
 
   return <EmptyCollection collection={collection} />;
+}
+
+// Price-banded segments can't be expressed as a category scope (the filter
+// RPC takes one price range for all categories), so they resolve to a product
+// list first, newest first, and then behave like a curated list.
+function SegmentCollection({ collection }) {
+  // undefined = loading, null = failed.
+  const [productIds, setProductIds] = useState(undefined);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from("products")
+      .select("productid")
+      .or(segmentsFilter(collection.segments))
+      .order("productid", { ascending: false })
+      .limit(MAX_SCOPED_PRODUCT_IDS)
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error || !data) {
+          console.error("CollectionPage: segment product query failed", { error, slug: collection.slug });
+          setProductIds(null);
+          return;
+        }
+        setProductIds(data.map((p) => p.productid));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [collection]);
+
+  if (productIds === undefined) return <Seo title={collection.seoTitle} description={collection.description} />;
+  if (!productIds?.length) return <EmptyCollection collection={collection} />;
+  return (
+    <ShopPage
+      title={collection.title}
+      seoTitle={collection.seoTitle}
+      seoDescription={collection.description}
+      scopeProductIds={productIds}
+    />
+  );
 }
 
 // Unknown slugs, and placeholder collections with no membership yet, which
