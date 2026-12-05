@@ -3,31 +3,47 @@
 Pruned 2026-10-29. Finished work lives in git history / PRs; this file keeps only what is open plus the
 reference facts still needed.
 
-## ▶ PICKUP (written 2026-12-05, resume here)
+## ▶ PICKUP (updated 2026-12-05 end of session; resume here)
 
-In flight (agent PRs; owner OK: review then merge one at a time, verify live after each):
-- [x] PR #249 merged (f5be0de); live check of home rails still to do.
-- [ ] Admin speed PR (branch perf/admin-page-loads): Inventory parallel pages, claim_admin_invite once, role once, non-blocking order badges, Customers parallel. Check auth guard still denies non-admins before merge.
-- [x] Dashboard PR #250: migration dry-run OK, applied + recorded, merged (efec1fb). Live check of /admin/dashboard load time still to do.
-- [ ] Live: #247 Vouchers link gone (verified). Still check review line in bill WhatsApp and #248 (/collections/groom, /collections/wedding-guest render with products).
-- [ ] Clean up agent worktrees under .claude/worktrees/ and merged local branches.
+Shipped and live 2026-12-05: #244 Monthly Sales paging + expired discounts, #245 gift code cap (10%, max 1,000),
+#246 GET500 promo removed, #247 Vouchers tab removed + Google review line in bill WhatsApp, #248 /collections/groom
+and /collections/wedding-guest, #249 home rails in-stock only, #250 Dashboard one RPC (migration applied + recorded)
++ clarity fixes + salesperson table removed, #251 admin page loads faster (Inventory parallel paging, guard dedupe).
 
-Follow-ups found 2026-12-05:
-- [ ] Wedding pages BY EVENT (owner 2026-12-05): Haldi & Mehendi, Sangeet, Wedding day, Reception; garment mapping in local tasks/wedding-collections-plan.md (untracked). Also wants BOTH a home page "Wedding season" band and links inside Shaadi Shimmer (nav full at 768px). Wedding Guest keeps S3P men's suits (owner 2026-12-05). Live check of wedding pages inconclusive (crawler title empty); verify in browser.
-- [ ] CollectionPage segment query failure shows "coming soon" instead of an error (PR #248).
-- [ ] Merchant Center: 8 products with image_link_internal_error_fallback (not disapproved). Recheck ~2026-12-12; ?v=2 in src/seoRender/feed.js feedItem only if stuck.
-- [ ] Refactor audit (private: ~/dev/BindalsCreation/audits/2026-12-05-refactor/REPORT.md). Recommended next PR = items 1-3:
-      1. Draft bill delete is 5 client calls (BillTable.js ~557-600), not atomic → bill_delete_draft RPC (migration).
-      2. ProductTable.js:110 paging loop breaks on error and shows a partial list silently → fetchAllRows.
-      3. Unpaged reads that will stop at 1000: CustomerForm.js:148 (customers), CategoryBand.jsx:77 (products).
-      Later: shared bill_save payload builder (app + CLI), Monthly Sales + customer spend to SQL, unused deps
-      (plotly.js, react-datepicker, web-vitals), dead Navbar.js, two toast systems, duplicated round3/normalizePhone/IST date.
-- [ ] Admin pages also: CustomerTable shows zero spend (not an error) if its bills read fails.
-- [ ] Owner/staff: shop questions S1-S3 in OWNER-QUESTIONS.md (lehenga colours, Rohit size, supplier catch-up); finish drafts FY26-000494, FY26-000498.
+NEXT 1: Wedding function collections (owner 2026-12-05).
+- Owner: shoppers buy by FUNCTION; cover all North Indian shaadi functions (not just Haldi/Mehendi/Sangeet/Cocktail/
+  Shaadi); learn from other Indian stores; playful names; EACH PAGE LIGHTWEIGHT = one config entry in
+  src/storefront/lib/collections.js (categories / segments price bands / at most one shared generic colour field);
+  no tables, migrations, per-page components, curated lists or new photos.
+- Research proposal (private): ~/dev/BindalsCreation/audits/2026-12-05-wedding-events/PROPOSAL.md (written by a
+  background agent; if missing or partial, redo the research). Stock/photo gaps: GAPS.md in same folder.
+- Show owner page list + names for approval BEFORE building. Then: replace/redirect #248 slugs (groom,
+  wedding-guest), add home "Wedding season" band + links inside Shaadi Shimmer (owner chose both), keep men's 3-pc
+  suits on guest-type pages. Fix: CollectionPage segment query failure shows "coming soon" instead of an error.
 
-Gotchas learned 2026-12-05: public repo, so no business figures in commits/PRs (auto-mode blocks the push); edge deploy needs
-`--use-api --import-map supabase/functions/deno.json`; merges/deploys need an explicit owner OK in chat; agent worktrees
-have no node_modules/.env (link node_modules, dummy REACT_APP_SUPABASE_* for tests).
+NEXT 2: Refactor audit items 1-3 (private report ~/dev/BindalsCreation/audits/2026-12-05-refactor/REPORT.md):
+  1. Draft bill delete = 5 client calls (BillTable.js ~557-600), not atomic -> bill_delete_draft RPC (migration;
+     dry-run on prod with begin/rollback, apply with _migrations row; owner OK for prod DDL).
+  2. ProductTable paging: done in #251 (now throws/logs) - verify and close.
+  3. Unpaged reads stopping at 1000: CustomerForm.js:148 (customers), CategoryBand.jsx:77 (products).
+  Later: shared bill_save payload (app + CLI readable errors), Monthly Sales + customer spend to SQL, unused deps
+  (plotly.js, react-datepicker, web-vitals), dead Navbar.js, two toast systems, duplicated helpers.
+  CustomerTable shows zero spend (not an error) if its bills read fails.
+- InventoryPage still reads profiles itself (could reuse guard profile). ~300 ms lazy-load after guard.
+
+Other open:
+- Merchant Center: 8 products image_link_internal_error_fallback (not disapproved). Recheck ~2026-12-12; ?v=2 in
+  src/seoRender/feed.js feedItem only if stuck/disapproved.
+- Owner/staff: OWNER-QUESTIONS.md S1-S3 (lehenga colours, Rohit size, supplier catch-up); drafts FY26-000494, -000498;
+  PR #243 OAuth, PR #229 WhatsApp number, Google Ads.
+- Cleanup: agent worktrees under .claude/worktrees/ (git worktree remove) and merged local branches.
+- Mockup generator: https://garment-mockup-gen.vercel.app
+
+Owner approvals standing: review-then-merge agent PRs one at a time, verify live after each. Prod migrations still
+need explicit OK per change. Gotchas: public repo (no business figures in commits/PRs); edge deploy needs
+`--use-api --import-map supabase/functions/deno.json`; agent worktrees lack node_modules/.env (symlink node_modules,
+dummy REACT_APP_SUPABASE_*); a PR touching same files as a just-merged one conflicts - merge main in, no force-push;
+live admin check = scratchpad tour/nav.mjs pattern (memory reference_admin_screenshot_tour).
 
 ## ▶ RIGHT NOW (2026-11-05)
 
