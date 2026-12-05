@@ -18,6 +18,7 @@ const mockChain = (table) => {
     neq: () => chain,
     or: () => chain,
     order: () => chain,
+    range: () => chain,
     update: (p) => { op = "update"; payload = p; return chain; },
     in: (_col, v) => { ids = v; return chain; },
     then: (resolve) => {

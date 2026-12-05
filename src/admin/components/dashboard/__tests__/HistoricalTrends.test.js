@@ -9,6 +9,7 @@ const createMockQuery = (data = []) => {
     eq: () => q,
     or: () => q,
     gte: () => q,
+    order: () => q,
     range: () => Promise.resolve({ data, error: null }),
     then: (res, rej) => Promise.resolve({ data, error: null }).then(res, rej),
     catch: (rej) => Promise.resolve({ data, error: null }).catch(rej),

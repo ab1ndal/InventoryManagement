@@ -4,7 +4,7 @@ import { supabase } from "../../lib/supabaseClient";
 import { Button } from "../../components/ui/button";
 import { Pencil, Trash2, Code } from "lucide-react";
 import { formatINR } from "../../utility/formatCurrency";
-import { formatDate } from "../../utility/dateFormat";
+import { formatDate, todayIST } from "../../utility/dateFormat";
 import { logActivity } from "../../lib/activityLog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../components/ui/dialog";
 import { toast } from "sonner";
@@ -22,6 +22,15 @@ async function isDiscountCodeUsed(code) {
   const failed = checks.find((check) => check.error);
   if (failed) throw failed.error;
   return checks.some((check) => check.data?.length > 0);
+}
+
+// Billing and checkout refuse a code outside its dates even when it is switched on,
+// so "Yes" alone would claim a code works when it does not. Dates compare as IST days.
+export function discountStatus(d, today = todayIST()) {
+  if (!d.active) return "No";
+  if (d.end_date && d.end_date.slice(0, 10) < today) return "Expired";
+  if (d.start_date && d.start_date.slice(0, 10) > today) return "Not started";
+  return "Yes";
 }
 
 export default function DiscountTable({ onEdit, refresh }) {
@@ -192,7 +201,7 @@ export default function DiscountTable({ onEdit, refresh }) {
                 {formatDate(d.end_date)}
               </td>
               <td className="px-2 py-1 text-center">
-                {d.active ? "Yes" : "No"}
+                {discountStatus(d)}
               </td>
               <td className="px-3 py-1 text-center">
                 <Button

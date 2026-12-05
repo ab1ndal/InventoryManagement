@@ -4,8 +4,10 @@ import { MonthlySales } from "../AdminPage";
 
 // A real server refuses a request listing more than about 640 ids.
 const URL_LIMIT = 640;
-const mockVariants = Array.from({ length: 700 }, (_, i) => `variant-${i}`);
-const mockDb = { costLookups: [], failCosts: false };
+// Supabase returns at most this many rows per request, without an error.
+const ROW_CAP = 1000;
+const mockVariantList = (n) => Array.from({ length: n }, (_, i) => `variant-${i}`);
+const mockDb = { costLookups: [], failCosts: false, variants: mockVariantList(700) };
 
 // A live sale, a draft, a cancelled finalized bill and an old bill with no status. Only the
 // live sale and the old bill are sales; the filters below run as PostgREST would run them.
@@ -32,10 +34,8 @@ const mockChain = (table) => {
       return { data: mockBills.filter((b) => filters.every((f) => f(b))), error: null };
     }
     if (table === "bill_items") {
-      return {
-        data: from > 0 ? [] : mockVariants.map((variantid) => ({ billid: 1, product_code: "BC26001", variantid, quantity: 1 })),
-        error: null,
-      };
+      const rows = mockDb.variants.map((variantid) => ({ billid: 1, product_code: "BC26001", variantid, quantity: 1 }));
+      return { data: rows.slice(from, Math.min(rangeTo + 1, from + ROW_CAP)), error: null };
     }
     if (table === "variant_costs") {
       mockDb.costLookups.push(listed.length);
@@ -45,6 +45,7 @@ const mockChain = (table) => {
     return { data: [], error: null };
   };
   let rangeFrom = 0;
+  let rangeTo = Infinity;
   const chain = {
     select: () => chain,
     eq: (col, val) => {
@@ -64,8 +65,9 @@ const mockChain = (table) => {
       listed = values;
       return chain;
     },
-    range: (from) => {
+    range: (from, to) => {
       rangeFrom = from;
+      rangeTo = to;
       return chain;
     },
     then: (res, rej) => Promise.resolve(reply(rangeFrom)).then(res, rej),
@@ -100,6 +102,7 @@ jest.mock("../../components/AdminInvites", () => () => null);
 beforeEach(() => {
   mockDb.costLookups = [];
   mockDb.failCosts = false;
+  mockDb.variants = mockVariantList(700);
 });
 
 test("the dashboard adds up costs for 700 products without one over-long request", async () => {
@@ -145,4 +148,12 @@ test("Monthly Sales counts live sales only, not drafts or cancelled bills", asyn
 
   expect(await screen.findByText(/7,060/)).toBeInTheDocument();
   expect(screen.queryByText(/8,460/)).not.toBeInTheDocument();
+});
+
+test("Monthly Sales counts the cost of every bill item past the first 1000", async () => {
+  mockDb.variants = mockVariantList(1074);
+  render(<MonthlySales />);
+
+  // 7060 of sales less 1074 items at 2 each. With only the first 1000 items it showed 5,060.
+  expect(await screen.findByText(/4,912/)).toBeInTheDocument();
 });

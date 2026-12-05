@@ -5,6 +5,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "../../../components/ui
 import { supabase } from "../../../lib/supabaseClient";
 import { toast } from "sonner";
 import { onlyLiveSales } from "../../lib/billStatus";
+import { fetchAllRows } from "../../lib/fetchAllRows";
 import {
   BILLS_START_YEAR,
   buildFyTotals,
@@ -16,22 +17,8 @@ import {
 
 const Plot = createPlotlyComponent(Plotly);
 const toLakhs = (v) => v / 100000;
-const PAGE = 1000;
 const MONTH_LABELS = ["Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec","Jan","Feb","Mar"];
 const CURRENT_FY_YEAR = getFinancialYearStart(new Date());
-
-async function fetchAllRows(makeQuery) {
-  let from = 0;
-  const out = [];
-  for (;;) {
-    const { data, error } = await makeQuery().range(from, from + PAGE - 1);
-    if (error) throw error;
-    out.push(...(data || []));
-    if (!data || data.length < PAGE) break;
-    from += PAGE;
-  }
-  return out;
-}
 
 const BASE_LAYOUT = {
   height: 260,
@@ -70,7 +57,7 @@ export default function HistoricalTrends() {
               supabase
                 .from("bills")
                 .select("net_amount, payment_amount, orderdate")
-            ).gte("orderdate", billsStart)
+            ).gte("orderdate", billsStart).order("billid")
           ),
         ]);
         if (histRes.error) throw histRes.error;
