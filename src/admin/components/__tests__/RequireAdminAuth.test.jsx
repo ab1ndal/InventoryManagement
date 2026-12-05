@@ -6,6 +6,7 @@ import { OAUTH_PENDING_KEY } from "../../lib/adminAccess";
 let mockSession;
 let mockProfile;
 let mockAuthListener;
+let mockProfileReads = 0;
 const mockSignOut = jest.fn();
 
 jest.mock("../../../lib/supabaseClient", () => ({
@@ -20,7 +21,14 @@ jest.mock("../../../lib/supabaseClient", () => ({
     },
     rpc: () => Promise.resolve({ error: null }),
     from: () => ({
-      select: () => ({ eq: () => ({ single: () => Promise.resolve(mockProfile) }) }),
+      select: () => ({
+        eq: () => ({
+          single: () => {
+            mockProfileReads += 1;
+            return Promise.resolve(mockProfile);
+          },
+        }),
+      }),
     }),
   },
 }));
@@ -46,6 +54,7 @@ beforeEach(() => {
   mockSignOut.mockReset();
   mockSignOut.mockResolvedValue({});
   mockSession = USER;
+  mockProfileReads = 0;
   mockProfile = { data: { role: "admin", is_active: true }, error: null };
 });
 
@@ -102,5 +111,44 @@ test("a role removed mid-session removes access at the next auth event", async (
 
 test("a superadmin page refuses a plain admin", async () => {
   renderGuard(["superadmin"]);
+  expect(await screen.findByText("unauthorized page")).toBeInTheDocument();
+});
+
+// The admin area guard wraps the superadmin guard, as in App.js.
+function renderNestedGuard() {
+  return render(
+    <MemoryRouter initialEntries={["/admin/dashboard"]}>
+      <Routes>
+        <Route path="/admin/login" element={<p>login page</p>} />
+        <Route path="/unauthorized" element={<p>unauthorized page</p>} />
+        <Route element={<RequireAdminAuth />}>
+          <Route element={<RequireAdminAuth allowedRoles={["superadmin"]} />}>
+            <Route path="/admin/dashboard" element={<p>superadmin page</p>} />
+          </Route>
+        </Route>
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+test("a superadmin page inside the admin area reads the role once", async () => {
+  mockProfile = { data: { role: "superadmin", is_active: true }, error: null };
+  renderNestedGuard();
+  expect(await screen.findByText("superadmin page")).toBeInTheDocument();
+  await act(async () => mockAuthListener("INITIAL_SESSION", USER));
+  expect(mockProfileReads).toBe(1);
+});
+
+test("a plain admin is still refused a superadmin page inside the admin area", async () => {
+  renderNestedGuard();
+  expect(await screen.findByText("unauthorized page")).toBeInTheDocument();
+});
+
+test("a nested superadmin page re-reads the role at the next auth event", async () => {
+  mockProfile = { data: { role: "superadmin", is_active: true }, error: null };
+  renderNestedGuard();
+  await screen.findByText("superadmin page");
+  mockProfile = { data: { role: "admin", is_active: true }, error: null };
+  await act(async () => mockAuthListener("TOKEN_REFRESHED", USER));
   expect(await screen.findByText("unauthorized page")).toBeInTheDocument();
 });

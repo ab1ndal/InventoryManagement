@@ -23,22 +23,38 @@ async function profileAllows(client, userId, allowedRoles) {
     console.warn("admin access check failed", { userId, message: error.message });
     return false;
   }
-  lastCheckedProfile = { userId, role: data?.role ?? null };
-  return allowedRoles.includes(data?.role) && data?.is_active !== false;
+  lastCheckedProfile = { userId, role: data?.role ?? null, isActive: data?.is_active !== false };
+  return roleAllows(lastCheckedProfile, allowedRoles);
+}
+
+// The profile the last check read for this user, so a nested route guard can reuse it.
+export const checkedProfile = (userId) =>
+  lastCheckedProfile?.userId === userId ? lastCheckedProfile : null;
+
+export const roleAllows = (profile, allowedRoles) =>
+  allowedRoles.includes(profile?.role) && profile?.isActive !== false;
+
+// Per tab (sessionStorage), so a reload or route change skips a claim that already ran.
+const inviteClaimedKey = (userId) => `adminInviteClaimed:${userId}`;
+
+async function claimInvite(client, userId) {
+  const { error } = await client.rpc("claim_admin_invite");
+  if (error) {
+    console.warn("admin invite claim failed", { userId, message: error.message });
+    return;
+  }
+  sessionStorage.setItem(inviteClaimedKey(userId), "1");
 }
 
 // One rule for the login page and the route guard. The database enforces the same rule in is_admin().
 export async function hasAdminAccess(client, userId, allowedRoles = ADMIN_ROLES) {
   // A pending invite for this person's confirmed email becomes their role here. If this fails they
   // are simply refused below, and the invite stays for their next try. It runs beside the role read
-  // so an existing admin does not wait for it; anyone refused waits, then is read again.
-  const claim = client.rpc("claim_admin_invite").then(({ error: claimError }) => {
-    if (claimError) {
-      console.warn("admin invite claim failed", { userId, message: claimError.message });
-    }
-  });
+  // so an existing admin does not wait for it, and only once per tab for someone already let in.
+  // Anyone refused always waits for a fresh claim, then is read again.
+  const claim = sessionStorage.getItem(inviteClaimedKey(userId)) ? null : claimInvite(client, userId);
 
   if (await profileAllows(client, userId, allowedRoles)) return true;
-  await claim;
+  await (claim ?? claimInvite(client, userId));
   return profileAllows(client, userId, allowedRoles);
 }

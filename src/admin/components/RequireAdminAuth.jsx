@@ -1,24 +1,39 @@
 // src/admin/components/RequireAdminAuth.jsx
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 //import { useToast } from "../../components/hooks/use-toast";
-import { ADMIN_ROLES, NO_ADMIN_ACCESS, OAUTH_PENDING_KEY, hasAdminAccess } from "../lib/adminAccess";
+import {
+  ADMIN_ROLES,
+  NO_ADMIN_ACCESS,
+  OAUTH_PENDING_KEY,
+  checkedProfile,
+  hasAdminAccess,
+  roleAllows,
+} from "../lib/adminAccess";
+
+// The profile the enclosing guard just read, so a nested guard (superadmin pages inside the admin
+// area) need not read it again. The database still enforces access on every request.
+const GuardProfileContext = createContext(null);
 
 export default function RequireAdminAuth({ allowedRoles = ADMIN_ROLES }) {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState(null);
   const [isAuthorized, setIsAuthorized] = useState(false);
+  const [profile, setProfile] = useState(null);
+  const parentProfile = useContext(GuardProfileContext);
 
   const location = useLocation();
 
   const checkInFlight = useRef(null);
 
   // The auth listener and the session restore both ask for this check on load. They share one run.
-  const checkUserRole = (session) => {
+  // reuseParent: on load only. Later auth events (a refreshed token, a new sign-in) read afresh, so
+  // a role removed mid-session still closes a nested page at the next event.
+  const checkUserRole = (session, reuseParent = true) => {
     if (!session?.user) return undefined;
     if (checkInFlight.current?.userId !== session.user.id) {
-      const run = runRoleCheck(session).finally(() => {
+      const run = runRoleCheck(session, reuseParent).finally(() => {
         if (checkInFlight.current?.run === run) checkInFlight.current = null;
       });
       checkInFlight.current = { userId: session.user.id, run };
@@ -26,9 +41,13 @@ export default function RequireAdminAuth({ allowedRoles = ADMIN_ROLES }) {
     return checkInFlight.current.run;
   };
 
-  const runRoleCheck = async (session) => {
+  const runRoleCheck = async (session, reuseParent) => {
     const freshOAuthLogin = sessionStorage.getItem(OAUTH_PENDING_KEY);
-    const allowed = await hasAdminAccess(supabase, session.user.id, allowedRoles);
+    const userId = session.user.id;
+    // Reuse the enclosing guard's read only when it already allows this route; otherwise read
+    // (and claim any invite) as usual, so an invite that upgrades the role still applies.
+    const reused = reuseParent && parentProfile?.userId === userId && roleAllows(parentProfile, allowedRoles);
+    const allowed = reused || (await hasAdminAccess(supabase, userId, allowedRoles));
     sessionStorage.removeItem(OAUTH_PENDING_KEY);
     // A Google sign-in that turns out not to be an admin must not stay logged in. Anyone else refused
     // here may be a shop customer, so their shop session is left alone.
@@ -40,6 +59,7 @@ export default function RequireAdminAuth({ allowedRoles = ADMIN_ROLES }) {
       await supabase.auth.signOut();
       return;
     }
+    setProfile(reused ? parentProfile : checkedProfile(userId));
     setIsAuthorized(allowed);
     setLoading(false);
   };
@@ -69,7 +89,7 @@ export default function RequireAdminAuth({ allowedRoles = ADMIN_ROLES }) {
         //console.log("[RequireAdminAuth] Auth event:", _event, session);
         if (session) {
           setSession(session);
-          checkUserRole(session);
+          checkUserRole(session, _event === "INITIAL_SESSION");
         } else {
           setSession(null);
           setIsAuthorized(false);
@@ -115,5 +135,9 @@ export default function RequireAdminAuth({ allowedRoles = ADMIN_ROLES }) {
     );
   }
 
-  return <Outlet />;
+  return (
+    <GuardProfileContext.Provider value={profile}>
+      <Outlet />
+    </GuardProfileContext.Provider>
+  );
 }
