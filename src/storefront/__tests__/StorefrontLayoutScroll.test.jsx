@@ -6,6 +6,7 @@ import StorefrontLayout from "../components/StorefrontLayout";
 jest.mock("../components/StorefrontHeader", () => () => null);
 jest.mock("../components/StorefrontFooter", () => () => null);
 jest.mock("../components/cart/CartDrawer", () => () => null);
+jest.mock("../components/WhatsAppFab", () => () => null);
 jest.mock("../context/StorefrontAuthContext", () => ({
   StorefrontAuthProvider: ({ children }) => children,
 }));

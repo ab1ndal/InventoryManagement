@@ -177,17 +177,6 @@ export default function StorefrontFooter() {
           </div>
         </div>
       </footer>
-
-      {/* WhatsApp FAB */}
-      <a
-        href="https://wa.me/919810873280?text=Hi,%20I%20have%20a%20question%20about%20a%20product"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Chat on WhatsApp"
-        className="fixed bottom-6 [[data-sticky-cart]_&]:-translate-y-[72px] right-6 z-50 bg-storefront-whatsapp text-storefront-charcoal rounded-full w-14 h-14 flex items-center justify-center shadow-lg hover:scale-105 transition-transform duration-150 cursor-pointer"
-      >
-        <MessageCircle size={26} strokeWidth={1.8} />
-      </a>
     </>
   );
 }

@@ -26,14 +26,15 @@ function shippingText(q, shippingSource, hasPincode, calculating) {
   return `₹${formatRupees(q.shipping)}`;
 }
 
-// Shared with the Pay button, so it never shows a figure the summary doesn't.
-export function isToPayKnown(q, hasPincode) {
-  return hasPincode || q.shipping === 0;
+// Shared with the Pay button, so it never shows a figure the summary doesn't:
+// while a re-quote runs, q is the previous quote and its total is stale.
+export function isToPayKnown(q, hasPincode, calculating) {
+  return !calculating && (hasPincode || q.shipping === 0);
 }
 
 function toPayText(q, hasPincode, calculating) {
   if (calculating) return CALCULATING;
-  if (!isToPayKnown(q, hasPincode)) return NEED_PINCODE;
+  if (!isToPayKnown(q, hasPincode, calculating)) return NEED_PINCODE;
   return `₹${formatRupees(q.gatewayAmount)}`;
 }
 

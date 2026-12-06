@@ -76,9 +76,9 @@ function unavailableText(entry, items) {
 }
 
 // Until shipping is known the summary shows no total, so the button shows no amount either.
-function payLabel(q, hasPincode) {
+function payLabel(q, hasPincode, calculating) {
   if (!q || q.gatewayAmount <= 0) return "Place order";
-  return isToPayKnown(q, hasPincode) ? `Pay ₹${formatRupees(q.gatewayAmount)}` : "Pay";
+  return isToPayKnown(q, hasPincode, calculating) ? `Pay ₹${formatRupees(q.gatewayAmount)}` : "Pay";
 }
 
 // Online checkout (checkout_live = true): every total comes from the
@@ -328,7 +328,8 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
       ) : (
         <p className="text-sm font-sans text-storefront-muted py-3">{quoteError ? "" : "Calculating your total…"}</p>
       )}
-      {!pickup && (
+      {/* Express is charged at any order value, so a free-shipping line would contradict its charge. */}
+      {!pickup && speed !== "express" && (
         <div className="pt-4">
           <FreeShippingNudge amount={nudgeAmount} cartItems={items} />
         </div>
@@ -420,7 +421,7 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
           onClick={onPay}
           className="w-full bg-storefront-charcoal text-storefront-cream font-sans text-xs tracking-widest uppercase py-4 px-8 disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          {payLabel(q, Boolean(pincode))}
+          {payLabel(q, Boolean(pincode), quoting)}
         </button>
         <Link to="/cart" className="text-xs font-sans text-storefront-muted hover:text-storefront-charcoal underline underline-offset-2 text-center">
           Back to cart

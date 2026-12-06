@@ -6,6 +6,7 @@ import { CartProvider } from "../context/CartContext";
 import { WishlistProvider } from "../context/WishlistContext";
 import { StorefrontAuthProvider } from "../context/StorefrontAuthContext";
 import CartDrawer from "./cart/CartDrawer";
+import WhatsAppFab from "./WhatsAppFab";
 import { initAnalytics, trackPageView } from "../lib/analytics";
 import RouteErrorBoundary from "components/RouteErrorBoundary";
 
@@ -41,6 +42,7 @@ export default function StorefrontLayout() {
             </main>
             <StorefrontFooter />
             <CartDrawer />
+            <WhatsAppFab />
           </div>
         </WishlistProvider>
       </CartProvider>

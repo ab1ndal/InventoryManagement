@@ -117,10 +117,32 @@ it("shows Calculating… instead of a stale figure while a re-quote is in flight
   fillAddress();
   await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("Calculating…"));
   expect(screen.getByTestId("quote-to-pay")).toHaveTextContent("Calculating…");
+  // The button must not show the old quote's figure while the summary shows none.
+  expect(screen.getByRole("button", { name: "Pay" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /pay ₹/i })).not.toBeInTheDocument();
   await waitFor(() => expect(release).toBeDefined());
   release();
   await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("₹80"));
   expect(screen.getByTestId("quote-to-pay")).toHaveTextContent("₹3,080");
+  expect(await screen.findByRole("button", { name: "Pay ₹3,080" })).toBeInTheDocument();
+});
+
+it("hides the old Pay amount while a new pincode re-quotes", async () => {
+  renderPage();
+  fillAddress();
+  await screen.findByRole("button", { name: "Pay ₹3,080" });
+  let release;
+  mockApi.quote.mockImplementation(
+    () => new Promise((resolve) => { release = () => resolve(quoteResponse({ quote: { shipping: 120, gatewayAmount: 3120, amountDue: 3120 } })); })
+  );
+  userEvent.clear(screen.getByPlaceholderText(/pincode/i));
+  userEvent.type(screen.getByPlaceholderText(/pincode/i), "400001");
+  await waitFor(() => expect(screen.getByTestId("quote-to-pay")).toHaveTextContent("Calculating…"));
+  expect(screen.queryByRole("button", { name: /pay ₹/i })).not.toBeInTheDocument();
+  await waitFor(() => expect(release).toBeDefined());
+  release();
+  expect(await screen.findByRole("button", { name: "Pay ₹3,120" })).toBeInTheDocument();
+  expect(screen.getByTestId("quote-to-pay")).toHaveTextContent("₹3,120");
 });
 
 it("labels flat-rate shipping as the standard rate", async () => {
@@ -223,6 +245,22 @@ describe("delivery speed", () => {
     await waitFor(() => expect(pay).toBeEnabled());
     userEvent.click(pay);
     await waitFor(() => expect(mockApi.createOrder).toHaveBeenCalledWith(expect.objectContaining({ speed: "express" })));
+  });
+
+  // Express is never free (charged its rate at any order value), so a free-shipping line next
+  // to its charge would be a second, contradicting shipping figure.
+  it("hides the free-shipping nudge while Express is chosen", async () => {
+    mockApi.quote.mockImplementation(async (p) => speedQuote(p));
+    renderPage();
+    fillAddress();
+    const express = await screen.findByRole("radio", { name: /express/i });
+    expect(screen.getByTestId("free-shipping-nudge")).toBeInTheDocument();
+    userEvent.click(express);
+    await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("₹240"));
+    expect(screen.queryByTestId("free-shipping-nudge")).not.toBeInTheDocument();
+    userEvent.click(screen.getByRole("radio", { name: /standard/i }));
+    await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("₹80"));
+    expect(screen.getByTestId("free-shipping-nudge")).toBeInTheDocument();
   });
 
   it("shows no speed choice when express is not offered", async () => {
