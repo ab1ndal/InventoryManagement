@@ -1,6 +1,11 @@
 // Thin GA4 wrapper. Everything here is a complete no-op unless both
 // REACT_APP_GA4_ID is set AND we're running a production build — so dev
 // and test runs never inject a script or call window.gtag.
+//
+// This file is also the one privacy gate for Microsoft Clarity (clarity.js):
+// Clarity runs only where GA4 may, and stops wherever GA4 pauses.
+import { initClarity, stopClarity } from "./clarity.js";
+
 const GA4_ID = process.env.REACT_APP_GA4_ID;
 const ENABLED = !!GA4_ID && process.env.NODE_ENV === "production";
 
@@ -25,6 +30,7 @@ function setPaused(paused) {
 // Call before moving within the app to an address that carries a token.
 export function pauseAnalytics() {
   setPaused(true);
+  stopClarity();
 }
 
 // Allows analytics on `/order/<ref>`, but only when the address bar really is
@@ -81,8 +87,10 @@ export function initAnalytics() {
 }
 
 export function trackPageView(path) {
-  if (!ENABLED) return;
   const isPrivate = isPrivateAddress(window.location.pathname, window.location.search);
+  if (isPrivate) stopClarity();
+  else initClarity(window.location.pathname);
+  if (!ENABLED) return;
   setPaused(isPrivate);
   if (isPrivate) return;
   initAnalytics();

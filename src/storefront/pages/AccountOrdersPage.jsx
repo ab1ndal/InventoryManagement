@@ -40,7 +40,7 @@ export default function AccountOrdersPage() {
   if (!loading && !user) return <Navigate to="/login" replace />;
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12" data-clarity-mask="True">
       <Seo title="Order history" noindex />
       <h1 className="font-display text-3xl font-semibold text-storefront-charcoal mb-8">Order history</h1>
 

@@ -132,7 +132,8 @@ export default function CheckoutPage() {
       <h1 className="font-display text-3xl font-semibold text-storefront-charcoal mb-8">Checkout</h1>
 
       <form onSubmit={handleSubmit(() => {})} className="grid grid-cols-1 md:grid-cols-2 gap-10">
-        <div className="space-y-8">
+        {/* Contact and delivery details: hidden from Clarity recordings. */}
+        <div className="space-y-8" data-clarity-mask="True">
           <section>
             <h2 className="font-sans text-xs tracking-widest uppercase text-storefront-muted mb-4">Contact</h2>
             <div className="space-y-3">

@@ -35,7 +35,7 @@ export default function TrackOrderPage() {
   }
 
   return (
-    <div className={`${result.kind === "found" ? "max-w-2xl" : "max-w-md"} mx-auto px-4 sm:px-6 py-16`}>
+    <div className={`${result.kind === "found" ? "max-w-2xl" : "max-w-md"} mx-auto px-4 sm:px-6 py-16`} data-clarity-mask="True">
       <Seo title="Track order" noindex />
       <h1 className="font-display text-3xl font-semibold text-storefront-charcoal mb-2">
         Track your order

@@ -8,6 +8,7 @@ import { StorefrontAuthProvider } from "../context/StorefrontAuthContext";
 import CartDrawer from "./cart/CartDrawer";
 import WhatsAppFab from "./WhatsAppFab";
 import { initAnalytics, trackPageView } from "../lib/analytics";
+import { stopClarity } from "../lib/clarity";
 import RouteErrorBoundary from "components/RouteErrorBoundary";
 
 export default function StorefrontLayout() {
@@ -16,6 +17,8 @@ export default function StorefrontLayout() {
 
   useEffect(() => {
     initAnalytics();
+    // Leaving the storefront in this tab (e.g. to /admin) must end Clarity recording.
+    return () => stopClarity();
   }, []);
 
   useEffect(() => {
