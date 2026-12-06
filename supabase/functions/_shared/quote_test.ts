@@ -2,6 +2,7 @@ import { assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { buildQuote, orderPayload, parseFulfilment, parseItems, type QuoteRequest } from "./quote.ts";
 import { ApiError } from "./context.ts";
 import { fakeShiprocket, FakeStore, USER, V1, V2, variant } from "./pay_testing.ts";
+import type { RateQuote } from "./shiprocket.ts";
 
 const guest = { authUserId: null, ipHash: "iphash" };
 const req = (over: Partial<QuoteRequest> = {}): QuoteRequest => ({
@@ -14,11 +15,25 @@ const req = (over: Partial<QuoteRequest> = {}): QuoteRequest => ({
   ...over,
 });
 
-function deps(opts: { state?: string | null; city?: string | null; rate?: null } = {}) {
+// A Saturday: the shop dispatches on Sunday or Monday, so the fake courier's 3 days → Wed 9th–Thu 10th,
+// and the latest gets 2 days of slack → Sat 12th.
+const NOW = new Date("2026-12-05T06:00:00Z");
+const WINDOW = { earliest: "2026-12-09", latest: "2026-12-12" };
+
+function deps(opts: { state?: string | null; city?: string | null; rate?: RateQuote | null } = {}) {
   const store = new FakeStore();
   const sr = fakeShiprocket(opts);
-  return { store, sr, deps: { store, shiprocket: sr.client } };
+  return { store, sr, deps: { store, shiprocket: sr.client, now: () => NOW } };
 }
+
+const payloadExtra = {
+  attemptKey: "a",
+  contact: { name: "A", phone: "9876543210", email: null },
+  address: { pincode: "201001" },
+  accessTokenHash: "h",
+  fulfilment: "ship" as const,
+  holderKey: null,
+};
 
 Deno.test("parseItems: merges duplicate variants, rejects bad ids and quantities", () => {
   assertEquals(parseItems([{ variantId: V1, qty: 1 }, { variantId: V1.toUpperCase(), qty: 2 }]), [{ variantId: V1, qty: 3 }]);
@@ -46,6 +61,19 @@ Deno.test("quote: prices from the DB, courier rate rounded up, client fields ign
   assertEquals(r.response.live, true);
   assertEquals(r.response.unavailable, []);
   assertEquals(r.response.code, null);
+  assertEquals(r.response.delivery, WINDOW);
+  assertEquals(orderPayload(r, payloadExtra).p_order.promised_by, "2026-12-12");
+});
+
+Deno.test("quote: no courier rate (weight-slab fallback) or no courier days → no delivery date", async () => {
+  for (const rate of [null, { rate: 73, courierId: 12, courierName: "Delhivery", etdDays: null }]) {
+    const { deps: d } = deps({ rate });
+    const r = await buildQuote(d, req(), guest);
+    assertEquals(r.response.delivery, null, JSON.stringify(rate));
+    assertEquals(orderPayload(r, payloadExtra).p_order.promised_by, null);
+  }
+  const { deps: d } = deps();
+  assertEquals((await buildQuote(d, req({ pincode: null }), guest)).response.delivery, null);
 });
 
 Deno.test("quote: Uttarakhand pincode 263001 → accepted outside UP, courier rate asked", async () => {
@@ -81,11 +109,16 @@ Deno.test("quote: no pincode → pincode null and flat Kurti slab ₹140; rate f
   assertEquals([r2.response.shippingSource, r2.response.quote.shipping, r2.courierId], ["flat", 140, null]);
 });
 
-Deno.test("quote: ₹5,000+ goods ship free without a rate call", async () => {
+Deno.test("quote: ₹5,000+ goods ship free; the rate is still asked, for the delivery date only", async () => {
   const { deps: d, store, sr } = deps();
   store.variantRows = [variant({ retailPrice: 2500 })];
   const r = await buildQuote(d, req({ items: [{ variantId: V1, qty: 2 }] }), guest);
-  assertEquals([r.response.shippingSource, r.response.quote.shipping, sr.calls.rate.length], ["free", 0, 0]);
+  assertEquals([r.response.shippingSource, r.response.quote.shipping, sr.calls.rate.length], ["free", 0, 1]);
+  assertEquals(r.response.delivery, WINDOW);
+  // No courier is fixed at checkout: booking chooses one later.
+  assertEquals(r.courierId, null);
+  const p = orderPayload(r, payloadExtra).p_order;
+  assertEquals([p.quoted_courier_id, p.promised_by], [null, "2026-12-12"]);
 });
 
 Deno.test("quote: stock below qty and unknown variants are listed as unavailable", async () => {
@@ -159,6 +192,7 @@ Deno.test("quote: store pickup → ₹0 shipping, no pincode check or courier ra
   const r = await buildQuote(d, req({ fulfilment: "pickup", pincode: "201001" }), guest);
   assertEquals([r.response.quote.shipping, r.response.quote.freeShippingGap, r.response.quote.gatewayAmount], [0, 0, 1000]);
   assertEquals([r.response.shippingSource, r.response.pincode, r.courierId], ["pickup", null, null]);
+  assertEquals(r.response.delivery, null);
   assertEquals(sr.calls.rate, []);
   assertEquals(sr.calls.postcode, []);
   const p = orderPayload(r, {
@@ -169,7 +203,7 @@ Deno.test("quote: store pickup → ₹0 shipping, no pincode check or courier ra
     fulfilment: "pickup",
     holderKey: null,
   });
-  assertEquals([p.p_order.fulfilment, p.p_order.shipping, p.p_order.quoted_courier_id], ["pickup", 0, null]);
+  assertEquals([p.p_order.fulfilment, p.p_order.shipping, p.p_order.quoted_courier_id, p.p_order.promised_by], ["pickup", 0, null, null]);
 });
 
 Deno.test("parseFulfilment: default ship, rejects anything else", () => {

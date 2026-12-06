@@ -1,15 +1,17 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import {
   chargeableKg,
+  courierLate,
+  markLate,
   phoneLooksValid,
   porterEligible,
   priceDrifted,
   recommendOption,
+  type ShipperOption,
   validatePackage,
 } from "./courierOptions.ts";
-import type { CourierOption } from "./shiprocket.ts";
 
-const opt = (id: number, rate: number, over: Partial<CourierOption> = {}): CourierOption => ({
+const opt = (id: number, rate: number, over: Partial<ShipperOption> = {}): ShipperOption => ({
   courierId: id,
   courierName: `C${id}`,
   rate,
@@ -25,6 +27,7 @@ const opt = (id: number, rate: number, over: Partial<CourierOption> = {}): Couri
   deliveryPerformance: null,
   pickupPerformance: null,
   rtoCharge: null,
+  late: false,
   ...over,
 });
 
@@ -41,6 +44,46 @@ Deno.test("recommendOption falls back to cheapest when none pass", () => {
 Deno.test("recommendOption tie goes to lower etdHours", () => {
   assertEquals(recommendOption([opt(1, 60, { etdHours: 72 }), opt(2, 60, { etdHours: 40 })]), 2);
   assertEquals(recommendOption([opt(1, 60, { etdHours: null }), opt(2, 60, { etdHours: 40 })]), 2);
+});
+
+Deno.test("recommendOption skips a late courier among the good-rated ones", () => {
+  const list = [opt(1, 50, { late: true }), opt(2, 80), opt(3, 40, { rating: 3 }), opt(4, 90)];
+  assertEquals(recommendOption(list), 2);
+});
+
+Deno.test("recommendOption: every good-rated courier late → cheapest good-rated", () => {
+  const list = [opt(1, 70, { late: true }), opt(2, 60, { late: true }), opt(3, 40, { rating: 3 })];
+  assertEquals(recommendOption(list), 2);
+});
+
+Deno.test("recommendOption: none good-rated → cheapest overall, late or not", () => {
+  const list = [opt(1, 40, { rating: 3, late: true }), opt(2, 60, { rating: null })];
+  assertEquals(recommendOption(list), 1);
+});
+
+// 2026-12-05 is a Saturday: open Sunday, then Monday; the shop is closed on Tuesdays.
+const SATURDAY = new Date("2026-12-05T06:00:00Z");
+const MONDAY = new Date("2026-12-07T06:00:00Z");
+
+Deno.test("courierLate: dispatch on the next open day plus courier days, after the promise", () => {
+  // Sunday + 3 = Wednesday 9th.
+  assertEquals(courierLate(3, "2026-12-09", SATURDAY), false);
+  assertEquals(courierLate(3, "2026-12-08", SATURDAY), true);
+  // Monday: Tuesday is closed, so dispatch Wednesday + 2 = Friday 11th.
+  assertEquals(courierLate(2, "2026-12-11", MONDAY), false);
+  assertEquals(courierLate(2, "2026-12-10", MONDAY), true);
+});
+
+Deno.test("courierLate: no promise or unknown courier days → not late", () => {
+  assertEquals(courierLate(9, null, SATURDAY), false);
+  assertEquals(courierLate(null, "2026-12-06", SATURDAY), false);
+});
+
+Deno.test("markLate: adds late to each option from its etdDays", () => {
+  const { late: _, ...base } = opt(1, 50);
+  const marked = markLate([{ ...base, etdDays: 3 }, { ...base, courierId: 2, etdDays: 5 }], "2026-12-09", SATURDAY);
+  assertEquals(marked.map((o) => [o.courierId, o.late]), [[1, false], [2, true]]);
+  assertEquals(marked[0], { ...base, etdDays: 3, late: false });
 });
 
 Deno.test("recommendOption empty → null", () => {

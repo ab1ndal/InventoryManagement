@@ -14,6 +14,7 @@ import { chargeableWeightKg, fallbackShippingCharge, fallbackShippingChargeIndia
 import type { ShiprocketClient } from "./shiprocket.ts";
 import { ApiError, type Store, type VariantRow } from "./context.ts";
 import { availableByVariant } from "./holds.ts";
+import { type DeliveryWindow, deliveryWindow } from "./delivery.ts";
 
 export const MAX_LINES = 30;
 export const MAX_QTY = 20;
@@ -69,6 +70,11 @@ export type QuoteResponse = {
   };
   pincode: PincodeCheck | null;
   shippingSource: "rate" | "flat" | "free" | "pickup";
+  /**
+   * India dates the parcel should arrive between; null when nothing is promised (pickup,
+   * no or bad pincode, no Shiprocket rate, or the rate has no courier days).
+   */
+  delivery: DeliveryWindow | null;
   code: CodeResult | null;
   creditAvailable: number;
   unavailable: { variantId: string; available: number }[];
@@ -82,7 +88,7 @@ export type QuoteResult = {
   courierId: number | null;
 };
 
-export type QuoteDeps = { store: Store; shiprocket: ShiprocketClient | null };
+export type QuoteDeps = { store: Store; shiprocket: ShiprocketClient | null; now?: () => Date };
 
 /** Validates and normalises the cart part of a request (duplicate variants merged). */
 export function parseItems(raw: unknown): QuoteItem[] {
@@ -148,6 +154,7 @@ const numOrNull =(v: unknown) => (v === null || v === undefined || v === "" ? nu
 
 export async function buildQuote(deps: QuoteDeps, req: QuoteRequest, who: Identity): Promise<QuoteResult> {
   const { store, shiprocket } = deps;
+  const now = deps.now ?? (() => new Date());
 
   const ids = req.items.map((i) => i.variantId);
   const [live, variantRows, held] = await Promise.all([
@@ -220,6 +227,8 @@ export async function buildQuote(deps: QuoteDeps, req: QuoteRequest, who: Identi
 
   // Pincode (R16) and courier rate; the rate never blocks checkout (weight-slab fallback).
   // The rate needs only a well-formed pincode, so both Shiprocket lookups run in parallel.
+  // Free-shipping orders (₹5,000+) are rated too, only for the delivery date: quoteOrder keeps
+  // their shipping at ₹0.
   const postcodeDetails = shiprocket ? (pc: string) => shiprocket.postcodeDetails(pc) : () => Promise.resolve(null);
   const pickup = req.fulfilment === "pickup";
   const pin = pickup || req.pincode === null ? null : req.pincode.trim();
@@ -229,7 +238,7 @@ export async function buildQuote(deps: QuoteDeps, req: QuoteRequest, who: Identi
   const weightKg = chargeableWeightKg(lines.flatMap((l) => Array.from({ length: l.qty }, () => l.category)));
   const [pincode, rate] = await Promise.all([
     pin === null ? Promise.resolve(null) : checkPincode(pin, postcodeDetails),
-    pin !== null && goods < 5000 && shiprocket && isPincodeFormat(pin)
+    pin !== null && shiprocket && isPincodeFormat(pin)
       ? shiprocket.rate({ deliveryPincode: pin, weightKg, declaredValue: Math.round(goods * 100) / 100 })
       : Promise.resolve(null),
   ]);
@@ -248,6 +257,7 @@ export async function buildQuote(deps: QuoteDeps, req: QuoteRequest, who: Identi
     voucherValue,
   });
   const shippingSource = pickup ? "pickup" : quote.shipping === 0 ? "free" : shippingRate !== null ? "rate" : "flat";
+  const delivery = !pickup && pincode?.ok && rate ? deliveryWindow(now(), rate.etdDays) : null;
   if (code?.kind === "voucher") {
     const leftPaise = Math.round(voucherValue * 100) - Math.round(quote.voucherApplied * 100);
     if (leftPaise > 0) code.message = `${formatInr(leftPaise / 100)} left on your voucher will be emailed to you after you pay.`;
@@ -258,6 +268,7 @@ export async function buildQuote(deps: QuoteDeps, req: QuoteRequest, who: Identi
     // A promo worth nothing here (e.g. min_total not met) is not sent, so it reserves nothing.
     promoCode: promo && quote.promoDiscount > 0 ? promo.code : null,
     voucherCode: quote.voucherApplied > 0 ? voucherCode : null,
+    // Free shipping fixes no courier: the shopper paid nothing to cap it, so booking chooses one.
     courierId: shippingSource === "rate" ? courierId : null,
     response: {
       live,
@@ -284,6 +295,7 @@ export async function buildQuote(deps: QuoteDeps, req: QuoteRequest, who: Identi
       },
       pincode,
       shippingSource,
+      delivery,
       code,
       creditAvailable,
       unavailable,
@@ -323,6 +335,8 @@ export function orderPayload(
       credit_applied: q.creditApplied,
       gateway_amount: q.gatewayAmount,
       quoted_courier_id: result.courierId,
+      // The latest date shown at checkout; Choose shipper flags couriers that would miss it.
+      promised_by: result.response.delivery?.latest ?? null,
       access_token_hash: extra.accessTokenHash,
       fulfilment: extra.fulfilment,
       holder_key: extra.holderKey,

@@ -1184,7 +1184,20 @@ Deno.test("courier_options at processed → 200 with the options, nothing writte
   assertEquals(r.body.package, PKG);
   assertEquals(r.body.options.length, 2);
   assertEquals(r.body.recommendedId, 41);
+  assertEquals(r.body.promisedBy, null);
+  assertEquals(r.body.options.map((o: { late: boolean }) => o.late), [false, false]);
   assertEquals(db.calls, []);
+});
+
+Deno.test("courier_options: promisedBy from the order; a courier past it is late", async () => {
+  // Fixed dates either side of any clock: every courier makes 2099, none makes 2000.
+  for (const [promisedBy, late] of [["2099-01-01", false], ["2000-01-01", true]] as const) {
+    const { sr, call } = setup({ ...PROCESSED_ORDER, promised_by: promisedBy });
+    withOptions(sr);
+    const r = await call({ action: "courier_options", orderId: ORDER_ID, package: PKG });
+    assertEquals(r.body.promisedBy, promisedBy);
+    assertEquals(r.body.options.map((o: { late: boolean }) => o.late), [late, late]);
+  }
 });
 
 Deno.test("courier_options without a package uses the default guess", async () => {

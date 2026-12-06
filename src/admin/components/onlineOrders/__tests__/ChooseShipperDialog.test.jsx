@@ -218,6 +218,23 @@ test("the suggested courier is pre-selected and labelled; Porter is never pre-se
   expect(within(dialog).getByRole("radio", { name: "Own delivery" })).not.toBeChecked();
 });
 
+test("shows the date promised at checkout and tags couriers that would arrive after it", async () => {
+  mockQuote = quote({ promisedBy: "2026-12-13", options: [option({ late: true }), { ...AIR, late: false }] });
+  const dialog = await renderDialog();
+  expect(within(dialog).getByTestId("promised-by")).toHaveTextContent("Promised to arrive by Sun 13 Dec");
+  expect(row(1).getByText("Late")).toBeInTheDocument();
+  expect(row(2).queryByText("Late")).not.toBeInTheDocument();
+  // A late courier can still be chosen: the admin weighs price against the promise.
+  expect(within(dialog).getByRole("radio", { name: "Delhivery Surface" })).toBeChecked();
+  expect(chooseButton(dialog)).toBeEnabled();
+});
+
+test("an answer without the promise fields shows no promise and no Late tags", async () => {
+  const dialog = await renderDialog();
+  expect(within(dialog).queryByTestId("promised-by")).not.toBeInTheDocument();
+  expect(within(dialog).queryByText("Late")).not.toBeInTheDocument();
+});
+
 test("context line: what the customer paid and the wallet; warning when the choice costs more", async () => {
   const dialog = await renderDialog();
   expect(dialog).toHaveTextContent("Customer paid ₹99 for shipping");

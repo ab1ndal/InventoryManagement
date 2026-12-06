@@ -1,6 +1,7 @@
 import React from "react";
 import { formatSize } from "../lib/sizes";
 import { formatRupees } from "../lib/ordersApi";
+import { formatDeliveryWindow } from "../lib/deliveryWindow";
 
 function Row({ label, value, testId, strong }) {
   return (
@@ -39,6 +40,10 @@ function toPayText(q, hasPincode, calculating) {
 // Server-priced order summary for the live checkout (checkout-quote response).
 export default function CheckoutSummary({ response, hasPincode, calculating = false }) {
   const q = response.quote;
+  // Same rule as the shipping figure: no dates that may change a moment later. Pickup is checked
+  // too because a pincode typed before switching to pickup stays in the form.
+  const arrives =
+    hasPincode && !calculating && response.shippingSource !== "pickup" ? formatDeliveryWindow(response.delivery) : null;
   return (
     <>
       <ul className="divide-y divide-storefront-border border-t border-storefront-border">
@@ -59,6 +64,11 @@ export default function CheckoutSummary({ response, hasPincode, calculating = fa
             Shipping
             {response.shippingSource === "flat" && hasPincode && q.shipping > 0 && !calculating && (
               <span className="block text-xs text-storefront-muted">Standard rate</span>
+            )}
+            {arrives && (
+              <span className="block text-xs text-storefront-muted" data-testid="quote-delivery">
+                Arrives {arrives}
+              </span>
             )}
           </span>
           <span className="tabular-nums" data-testid="quote-shipping">

@@ -67,6 +67,7 @@ Deno.test("create-order: happy path creates the DB order then the Cashfree order
   const p = create.p_order as Record<string, unknown>;
   assertEquals(p.access_token_hash, await sha256Hex(json.accessToken));
   assertEquals([p.subtotal, p.shipping, p.gateway_amount, p.attempt_key], [1000, 80, 1080, ATTEMPT]);
+  assertEquals(p.promised_by, "2026-10-30", "latest delivery date shown at checkout");
   assertEquals((create.p_items as Record<string, unknown>[])[0].unit_price, 1000, "client price ignored");
   assertEquals(create.p_auth_user, null);
 

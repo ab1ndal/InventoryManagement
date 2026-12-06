@@ -173,7 +173,7 @@ const courier = (id: number, rate: number | string, etdHours: number | string, e
 });
 const serviceability = (data: Record<string, unknown>) => ({ status: 200, currency: "INR", data });
 
-Deno.test("rate: query params and cheapest courier picked, not the recommended one", async () => {
+Deno.test("rate: query params and median courier picked, not the recommended one", async () => {
   const t = setup(() =>
     jsonResponse(
       200,
@@ -184,7 +184,8 @@ Deno.test("rate: query params and cheapest courier picked, not the recommended o
     )
   );
   const r = await t.sr.rate({ deliveryPincode: "226001", weightKg: 1.5, declaredValue: 2499 });
-  assertEquals(r, { rate: 40, courierId: 1, courierName: "Courier 1", etdDays: 3 });
+  // None rated, so all three count: 40, 50, 73 → the middle one.
+  assertEquals(r, { rate: 50, courierId: 3, courierName: "Courier 3", etdDays: 3 });
   const u = new URL(t.apiCalls()[0].url);
   assertEquals(u.pathname, "/v1/external/courier/serviceability/");
   assertEquals(Object.fromEntries(u.searchParams), {
@@ -196,14 +197,90 @@ Deno.test("rate: query params and cheapest courier picked, not the recommended o
   });
 });
 
-Deno.test("R18: lowest rate wins, ties lowest etd_hours", () => {
+Deno.test("R18: sorted by rate, ties lowest etd_hours, then the median taken", () => {
+  // 3 (40, 48 h), 2 (40, 72 h), 1 (80) → the middle is 2.
   const r = selectCourier(serviceability({
     available_courier_companies: [courier(1, 80, 24), courier(2, 40, 72), courier(3, 40, 48)],
   }));
-  assertEquals(r?.courierId, 3);
+  assertEquals(r?.courierId, 2);
 });
 
-Deno.test("R18: cheapest but blocked (flag or blocked list) → next cheapest", () => {
+const good = { rating: 4.5, rto_performance: 4.5 };
+
+Deno.test("R18: median of an odd count is the middle courier", () => {
+  const r = selectCourier(serviceability({
+    available_courier_companies: [50, 90, 30, 70, 110].map((rate, i) => courier(i + 1, rate, 48, good)),
+  }));
+  assertEquals([r?.courierId, r?.rate], [4, 70]);
+});
+
+Deno.test("R18: median of an even count is the lower middle courier", () => {
+  const r = selectCourier(serviceability({
+    available_courier_companies: [50, 90, 30, 70].map((rate, i) => courier(i + 1, rate, 48, good)),
+  }));
+  assertEquals([r?.courierId, r?.rate], [1, 50]);
+});
+
+Deno.test("R18: only couriers rated ≥ 4 with RTO performance ≥ 4 count when any pass", () => {
+  const r = selectCourier(serviceability({
+    available_courier_companies: [
+      courier(1, 20, 48, { rating: 3.9, rto_performance: 5 }),
+      courier(2, 25, 48, { rating: 5, rto_performance: 3 }),
+      courier(3, 30, 48),
+      courier(4, 60, 48, good),
+      courier(5, 70, 48, { rating: 4, rto_performance: 4 }),
+      courier(6, 80, 48, good),
+    ],
+  }));
+  assertEquals(r?.courierId, 5);
+});
+
+Deno.test("R18: air couriers are left out of the standard charge when any surface courier serves", () => {
+  const good = { rating: 4.5, rto_performance: 4.5 };
+  const r = selectCourier(serviceability({
+    available_courier_companies: [
+      courier(1, 60, 96, { ...good, mode: 0 }),
+      courier(2, 80, 72, { ...good, is_surface: true }),
+      courier(3, 300, 24, { ...good, mode: 1 }),
+      courier(4, 400, 24, { ...good, mode: 1 }),
+      courier(5, 500, 24, { ...good, is_surface: false }),
+    ],
+  }));
+  // Surface 60 and 80 only → lower middle is 60; with air counted the median would be 300.
+  assertEquals(r?.courierId, 1);
+});
+
+Deno.test("R18: only air couriers serve → median of them", () => {
+  const r = selectCourier(serviceability({
+    available_courier_companies: [courier(3, 300, 24, { mode: 1 }), courier(4, 400, 24, { mode: 1 }), courier(5, 500, 24, { mode: 1 })],
+  }));
+  assertEquals(r?.courierId, 4);
+});
+
+Deno.test("R18: none rated well enough → median of all usable", () => {
+  const r = selectCourier(serviceability({
+    available_courier_companies: [
+      courier(1, 20, 48, { rating: 3, rto_performance: 5 }),
+      courier(2, 40, 48, { rating: 5, rto_performance: 2 }),
+      courier(3, 60, 48),
+    ],
+  }));
+  assertEquals(r?.courierId, 2);
+});
+
+Deno.test("R18: rating and RTO performance as strings are parsed", () => {
+  const r = selectCourier(serviceability({
+    available_courier_companies: [
+      courier(1, 20, 48, { rating: "3.5", rto_performance: "4.8" }),
+      courier(2, 40, 48, { rating: "4.2", rto_performance: "4.1" }),
+      courier(3, 90, 48, { rating: "4.6", rto_performance: "4" }),
+    ],
+  }));
+  // Passing: 2 (40), 3 (90) → lower middle is 2.
+  assertEquals(r?.courierId, 2);
+});
+
+Deno.test("R18: a blocked courier (flag or blocked list) is skipped", () => {
   assertEquals(
     selectCourier(serviceability({
       recommended_courier_company_id: 1,

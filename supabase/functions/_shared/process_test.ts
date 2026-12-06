@@ -162,7 +162,7 @@ Deno.test("ensureSrOrder: cancelled before the job ran → skipped, no Shiprocke
 
 /**
  * A Process claimed from 'paid' before Confirm stock existed (no saved shipper): the claim
- * resumes it by op key, and the AWB still goes to the quoted or cheapest courier.
+ * resumes it by op key, and the AWB still goes to the quoted courier, else the rated one.
  */
 const LEGACY = {
   status: "processing",
@@ -287,7 +287,7 @@ class RatedShiprocket extends FakeShiprocket {
   }
 }
 
-Deno.test("runProcess: no quoted courier → cheapest courier when its rate fits the shipping paid", async () => {
+Deno.test("runProcess: no quoted courier → the rated courier when its rate fits the shipping paid", async () => {
   const db = new FakeDb({
     ...LEGACY,
     quoted_courier_id: null,
@@ -302,7 +302,7 @@ Deno.test("runProcess: no quoted courier → cheapest courier when its rate fits
   assertEquals(sr.calls.filter((c) => c.method === "assignAwb").map((c) => c.args), [[222, 33]]);
 });
 
-Deno.test("runProcess: no quoted courier, cheapest costs more than shipping paid → courier_error, nothing booked", async () => {
+Deno.test("runProcess: no quoted courier, rated courier costs more than shipping paid → courier_error, nothing booked", async () => {
   const db = new FakeDb({
     ...LEGACY,
     quoted_courier_id: null,
@@ -312,7 +312,7 @@ Deno.test("runProcess: no quoted courier, cheapest costs more than shipping paid
   const out = await runProcess({ db, shiprocket: sr, shopEmail: SHOP }, ORDER_ID, "admin-1", "op-1");
   assertEquals(out.kind, "courier_error");
   assertEquals(sr.count("assignAwb"), 0);
-  assert(String(db.order.process_error).includes("costs ₹160, more than the ₹150 shipping paid"));
+  assert(String(db.order.process_error).includes("rated courier Xpressbees (33) costs ₹160, more than the ₹150 shipping paid"));
 });
 
 Deno.test("runProcess: no quoted courier and no rate → courier_error, nothing booked", async () => {
@@ -327,7 +327,7 @@ Deno.test("runProcess: no quoted courier and no rate → courier_error, nothing 
   assertEquals(sr.count("assignAwb"), 0);
 });
 
-Deno.test("runProcess: free shipping (no quote, ₹0 paid) → cheapest courier, no cap", async () => {
+Deno.test("runProcess: free shipping (no quote, ₹0 paid) → the rated courier, no cap", async () => {
   const db = new FakeDb({ ...LEGACY, quoted_courier_id: null, shipping: 0 });
   const sr = new RatedShiprocket({ rate: 190, courierId: 33 });
   const out = await runProcess({ db, shiprocket: sr, shopEmail: SHOP }, ORDER_ID, "admin-1", "op-1");
@@ -587,6 +587,8 @@ Deno.test("runConfirmStock: all unavailable, Shiprocket cancel fails → problem
 // ---------- courier options ----------
 
 const opt = fakeCourierOption;
+/** 2026-12-05 is a Saturday (IST 17:30). */
+const SATURDAY_NOON = () => new Date("2026-12-05T12:00:00Z");
 
 /** Confirm stock done, nothing chosen yet. */
 const PROCESSED = { status: "processed", process_plan: FULL_PLAN };
@@ -610,6 +612,7 @@ Deno.test("runCourierOptions: default package, recommendation, wallet, shipping 
     { db, shiprocket: sr, shopEmail: SHOP },
     ORDER_ID,
     null,
+    SATURDAY_NOON,
   );
   // Lehenga (heavy, box) + 2 Kurtis: 2 + 0.5 + 0.5 kg.
   assertEquals(r.package, {
@@ -638,6 +641,26 @@ Deno.test("runCourierOptions: default package, recommendation, wallet, shipping 
   });
 });
 
+Deno.test("runCourierOptions: promisedBy from the order; late couriers marked and not recommended", async () => {
+  const db = new FakeDb({ ...PROCESSED, promised_by: "2026-12-09" });
+  const sr = new FakeShiprocket();
+  // Saturday noon: dispatch Sunday, so 3 days arrives Wed 9th (on time), 4 days Thu 10th (late).
+  sr.options = [opt(1, 90, { etdDays: 4 }), opt(2, 110, { etdDays: 3 }), opt(3, 80, { etdDays: null })];
+  const r = await runCourierOptions({ db, shiprocket: sr, shopEmail: SHOP }, ORDER_ID, null, SATURDAY_NOON);
+  assertEquals(r.promisedBy, "2026-12-09");
+  assertEquals(r.options.map((o) => [o.courierId, o.late]), [[1, true], [2, false], [3, false]]);
+  // Unknown courier days are not called late: 3 is the cheapest good-rated on-time option.
+  assertEquals(r.recommendedId, 3);
+});
+
+Deno.test("runCourierOptions: no promise (fallback rate or older order) → nothing late, promisedBy null", async () => {
+  const db = new FakeDb(PROCESSED);
+  const sr = new FakeShiprocket();
+  sr.options = [opt(1, 90, { etdDays: 30 })];
+  const r = await runCourierOptions({ db, shiprocket: sr, shopEmail: SHOP }, ORDER_ID, null, SATURDAY_NOON);
+  assertEquals([r.promisedBy, r.options[0].late, r.recommendedId], [null, false, 1]);
+});
+
 Deno.test("runCourierOptions: given package is priced; Porter for 122017, not for 400001", async () => {
   const pkg = { weightKg: 1.5, lengthCm: 30, breadthCm: 20, heightCm: 5 };
   for (
@@ -652,6 +675,7 @@ Deno.test("runCourierOptions: given package is priced; Porter for 122017, not fo
       { db, shiprocket: sr, shopEmail: SHOP },
       ORDER_ID,
       pkg,
+      SATURDAY_NOON,
     );
     assertEquals([r.package, r.chargeableKg, r.porter], [pkg, 1.5, porter]);
     assertEquals(
@@ -676,6 +700,7 @@ Deno.test("runCourierOptions: bad phone, earlier RTO and address mismatch flags"
     { db, shiprocket: sr, shopEmail: SHOP },
     ORDER_ID,
     null,
+    SATURDAY_NOON,
   );
   assertEquals(r.flags, ["address_mismatch", "bad_phone", "earlier_rto"]);
 });
@@ -695,6 +720,7 @@ Deno.test("runCourierOptions: address check compares state only, ignoring case a
       { db, shiprocket: new PostcodeShiprocket(details), shopEmail: SHOP },
       ORDER_ID,
       null,
+      SATURDAY_NOON,
     );
     assertEquals(
       r.flags.includes("address_mismatch"),
@@ -738,6 +764,7 @@ Deno.test("runCourierOptions: courier list failure → optionsError, empty list,
     { db, shiprocket: sr, shopEmail: SHOP },
     ORDER_ID,
     null,
+    SATURDAY_NOON,
   );
   assertEquals([r.options, r.recommendedId], [[], null]);
   assert(r.optionsError?.includes("injected failure"), r.optionsError ?? "");
@@ -767,7 +794,7 @@ Deno.test("runPackageGuess: a saved package wins over the guess, as in runCourie
   const guess = await runPackageGuess(deps, ORDER_ID);
   assertEquals([guess.package, guess.chargeableKg, guess.porter], [pkg, 1.5, false]);
   assertEquals(sr.calls.length, 0);
-  const options = await runCourierOptions(deps, ORDER_ID, null);
+  const options = await runCourierOptions(deps, ORDER_ID, null, SATURDAY_NOON);
   assertEquals(
     [options.package, options.chargeableKg, options.porter, options.shippingPaid],
     [guess.package, guess.chargeableKg, guess.porter, guess.shippingPaid],

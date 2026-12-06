@@ -50,6 +50,7 @@ export function fakeOrder(over: Partial<OrderRow> = {}): OrderRow {
     paid_at: "2026-10-23T05:01:00Z",
     shipping: 0,
     quoted_courier_id: 10,
+    promised_by: null,
     package_weight_kg: null,
     package_length_cm: null,
     package_breadth_cm: null,
