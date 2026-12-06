@@ -36,6 +36,11 @@ describe("BrowseOptions", () => {
     expect(screen.getByRole("searchbox", { name: "Search products" })).toHaveAttribute("name", "q");
   });
 
+  it("leaves search to the header's own bar on phones", () => {
+    renderAt();
+    expect(screen.getByRole("search")).toHaveClass("hidden", "md:flex");
+  });
+
   it("searching opens the search page in the app and tells the caller", () => {
     const onNavigate = jest.fn();
     renderAt(onNavigate);
