@@ -37,19 +37,43 @@ describe("pickBandEntries", () => {
   });
 });
 
+// Answers each collection's newest-product query from this list (newest first), the way PostgREST
+// would: rows in the requested categories, first `limit` of them.
+function mockProducts(rows) {
+  supabase.from.mockImplementation(() => {
+    let ids = [];
+    const query = {
+      select: () => query,
+      in: (_col, values) => {
+        ids = values;
+        return query;
+      },
+      order: () => query,
+      limit: (n) => Promise.resolve({ data: rows.filter((r) => ids.includes(r.categoryid)).slice(0, n), error: null }),
+    };
+    return query;
+  });
+}
+
 describe("CategoryBand", () => {
   beforeEach(() => {
-    supabase.from.mockReturnValue({
-      select: () => ({
-        order: () =>
-          Promise.resolve({
-            data: [
-              { productid: "BC20", categoryid: "SA" },
-              { productid: "BC19", categoryid: "LE" },
-            ],
-          }),
-      }),
-    });
+    mockProducts([
+      { productid: "BC20", categoryid: "SA" },
+      { productid: "BC19", categoryid: "LE" },
+    ]);
+  });
+
+  it("finds a collection whose newest product is behind more than 1000 newer ones", async () => {
+    // Supabase returns at most 1000 rows per response, so reading every product
+    // newest first never reached the lehenga.
+    const newerSarees = Array.from({ length: 1000 }, (_, i) => ({ productid: `BC${5000 - i}`, categoryid: "SA" }));
+    mockProducts([...newerSarees, { productid: "BC1", categoryid: "LE" }]);
+    render(
+      <MemoryRouter>
+        <CategoryBand />
+      </MemoryRouter>
+    );
+    expect(await screen.findByRole("link", { name: /lehengas/i })).toHaveAttribute("href", "/collections/lehengas");
   });
 
   it("leads with the Shaadi Shimmer and links icons to category collections", async () => {
