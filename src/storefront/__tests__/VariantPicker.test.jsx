@@ -42,7 +42,8 @@ describe("VariantPicker — standard letter sizes", () => {
   function sizeButtons() {
     return screen
       .getAllByRole("button")
-      .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+      .map((b) => b.getAttribute("aria-label") ?? b.textContent)
+      .filter((name) => !name.startsWith("Red"));
   }
 
   it("always lists XS to 2XL plus extra sizes in order", () => {
@@ -63,9 +64,11 @@ describe("VariantPicker — standard letter sizes", () => {
     render(<VariantPicker variants={LETTER} onVariantSelect={onSelect} />);
     const xs = screen.getByRole("button", { name: "XS (34), out of stock" });
     expect(xs).toBeDisabled();
+    // The single colour is pre-selected on mount; the tap adds nothing.
+    onSelect.mockClear();
     fireEvent.click(xs);
     expect(onSelect).not.toHaveBeenCalled();
-    expect(screen.queryByText(/^Colour/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^Size$/)).toBeInTheDocument();
   });
 
   it("auto-selects only a truly available size, ignoring padded ones", () => {
@@ -86,39 +89,113 @@ describe("VariantPicker — standard letter sizes", () => {
   });
 });
 
-describe("VariantPicker — colour reveal", () => {
-  it("does not show colours before a size is selected", () => {
+describe("VariantPicker — colour row", () => {
+  it("shows every colour before a size is selected", () => {
     render(<VariantPicker variants={VARIANTS} onVariantSelect={jest.fn()} />);
-    expect(screen.queryByText("Red")).not.toBeInTheDocument();
-    expect(screen.queryByText("Blue")).not.toBeInTheDocument();
+    expect(screen.getByText("Colour")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Red" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Blue" })).toBeEnabled();
   });
 
-  it("shows colours for selected size after clicking a size", () => {
+  it("strikes through a colour not in stock in the picked size, labelled unavailable", () => {
     render(<VariantPicker variants={VARIANTS} onVariantSelect={jest.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "S" }));
-    expect(screen.getByRole("button", { name: "Red" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Blue" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Blue, unavailable in S" })).toHaveClass("line-through");
+    expect(screen.getByRole("button", { name: "Red" })).not.toHaveClass("line-through");
   });
 
-  it("disables a colour when its stock=0 for the selected size", () => {
+  it("strikes through a size not in stock in the picked colour, labelled unavailable", () => {
     render(<VariantPicker variants={VARIANTS} onVariantSelect={jest.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "S" }));
-    expect(screen.getByRole("button", { name: "Blue" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Blue" }));
+    expect(screen.getByRole("button", { name: "S, unavailable in Blue" })).toHaveClass("line-through");
+    expect(screen.getByRole("button", { name: "M" })).not.toHaveClass("line-through");
   });
 
-  it("enables a colour when its stock>0 for the selected size", () => {
-    render(<VariantPicker variants={VARIANTS} onVariantSelect={jest.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "S" }));
-    expect(screen.getByRole("button", { name: "Red" })).not.toBeDisabled();
+  it("disables a colour with no stock in any size", () => {
+    const onSelect = jest.fn();
+    const withGone = [...VARIANTS, { variantid: "v6", size: "M", color: "Gold", stock: 0 }];
+    render(<VariantPicker variants={withGone} onVariantSelect={onSelect} />);
+    const gold = screen.getByRole("button", { name: "Gold, out of stock" });
+    expect(gold).toBeDisabled();
+    fireEvent.click(gold);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("resets colours shown when size changes", () => {
-    render(<VariantPicker variants={VARIANTS} onVariantSelect={jest.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "S" }));
+  it("hides the colour row when no variant has a colour", () => {
+    const onSelect = jest.fn();
+    const plain = [
+      { variantid: "p1", size: "S", color: null, stock: 1 },
+      { variantid: "p2", size: "M", color: null, stock: 1 },
+    ];
+    render(<VariantPicker variants={plain} onVariantSelect={onSelect} />);
+    expect(screen.queryByText("Colour")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "M" }));
-    // M has Red and Blue — different set from S (S also has Red+Blue but both available for M)
-    expect(screen.getByRole("button", { name: "Red" })).not.toBeDisabled();
-    expect(screen.getByRole("button", { name: "Blue" })).not.toBeDisabled();
+    expect(onSelect).toHaveBeenLastCalledWith(plain[1]);
+  });
+});
+
+describe("VariantPicker — either order", () => {
+  it("colour first, then size, selects the matching variant", () => {
+    const onSelect = jest.fn();
+    render(<VariantPicker variants={VARIANTS} onVariantSelect={onSelect} />);
+    fireEvent.click(screen.getByRole("button", { name: "Blue" }));
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+    fireEvent.click(screen.getByRole("button", { name: "M" }));
+    expect(onSelect).toHaveBeenLastCalledWith(VARIANTS[3]);
+  });
+
+  it("does not pick a size for the shopper when a colour has one size in stock", () => {
+    const onSelect = jest.fn();
+    const onSize = jest.fn();
+    // Blue is in stock only in M.
+    render(<VariantPicker variants={VARIANTS} onVariantSelect={onSelect} onSizeChange={onSize} />);
+    fireEvent.click(screen.getByRole("button", { name: "Blue" }));
+    expect(onSize).toHaveBeenLastCalledWith(null);
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+  });
+
+  it("keeps the colour when the new size has it in stock", () => {
+    const onSelect = jest.fn();
+    render(<VariantPicker variants={VARIANTS} onVariantSelect={onSelect} />);
+    fireEvent.click(screen.getByRole("button", { name: "S" }));
+    fireEvent.click(screen.getByRole("button", { name: "Red" }));
+    fireEvent.click(screen.getByRole("button", { name: "M" }));
+    expect(onSelect).toHaveBeenLastCalledWith(VARIANTS[2]); // M / Red
+  });
+
+  it("tapping a struck-through colour swaps it in and clears the size, never selecting a sold-out pair", () => {
+    const onSelect = jest.fn();
+    const onSize = jest.fn();
+    const onColour = jest.fn();
+    // Pink only in L, Green only in M: without the swap the shopper would be stuck.
+    const split = [
+      { variantid: "a", size: "L", color: "Pink", stock: 1 },
+      { variantid: "b", size: "M", color: "Green", stock: 1 },
+    ];
+    render(
+      <VariantPicker
+        variants={split}
+        onVariantSelect={onSelect}
+        onSizeChange={onSize}
+        onColourChange={onColour}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "L" }));
+    expect(onSelect).toHaveBeenLastCalledWith(split[0]); // only colour in L, auto-selected
+    fireEvent.click(screen.getByRole("button", { name: "Green, unavailable in L" }));
+    expect(onColour).toHaveBeenLastCalledWith("Green");
+    expect(onSize).toHaveBeenLastCalledWith(null);
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+    expect(screen.getByRole("button", { name: "L, unavailable in Green" })).toBeInTheDocument();
+  });
+
+  it("tapping a struck-through size swaps it in and clears the colour", () => {
+    const onSelect = jest.fn();
+    render(<VariantPicker variants={VARIANTS} onVariantSelect={onSelect} />);
+    fireEvent.click(screen.getByRole("button", { name: "Blue" }));
+    fireEvent.click(screen.getByRole("button", { name: "S, unavailable in Blue" }));
+    // S has one colour in stock (Red), so it is chosen for the shopper as before.
+    expect(onSelect).toHaveBeenLastCalledWith(VARIANTS[0]);
   });
 });
 
@@ -138,23 +215,6 @@ describe("VariantPicker — onVariantSelect callback", () => {
     expect(onSelect).toHaveBeenLastCalledWith(VARIANTS[0]); // { variantid: "v1", size: "S", color: "Red", stock: 2 }
   });
 
-  it("calls onVariantSelect(null) when size changes after a colour was selected", () => {
-    const onSelect = jest.fn();
-    render(<VariantPicker variants={VARIANTS} onVariantSelect={onSelect} />);
-    fireEvent.click(screen.getByRole("button", { name: "S" }));
-    fireEvent.click(screen.getByRole("button", { name: "Red" }));
-    fireEvent.click(screen.getByRole("button", { name: "M" }));
-    expect(onSelect).toHaveBeenLastCalledWith(null);
-  });
-
-  it("does not call onVariantSelect when a disabled colour is clicked", () => {
-    const onSelect = jest.fn();
-    render(<VariantPicker variants={VARIANTS} onVariantSelect={onSelect} />);
-    fireEvent.click(screen.getByRole("button", { name: "S" }));
-    onSelect.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "Blue" })); // stock=0, disabled
-    expect(onSelect).not.toHaveBeenCalled();
-  });
 });
 
 describe("VariantPicker — single option auto-select", () => {
@@ -170,6 +230,22 @@ describe("VariantPicker — single option auto-select", () => {
     render(<VariantPicker variants={VARIANTS} onVariantSelect={onSelect} />);
     fireEvent.click(screen.getByRole("button", { name: "S" }));
     expect(onSelect).toHaveBeenLastCalledWith(VARIANTS[0]);
+  });
+
+  it("pre-selects the only in-stock colour before any size is picked", () => {
+    const onSelect = jest.fn();
+    const onColour = jest.fn();
+    const oneColour = [
+      { variantid: "c1", size: "M", color: "Green", stock: 1 },
+      { variantid: "c2", size: "L", color: "Green", stock: 1 },
+      { variantid: "c3", size: "L", color: "Rust", stock: 0 },
+    ];
+    render(<VariantPicker variants={oneColour} onVariantSelect={onSelect} onColourChange={onColour} />);
+    expect(onColour).toHaveBeenLastCalledWith("Green");
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+    expect(screen.getByRole("button", { name: "Green" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "L" }));
+    expect(onSelect).toHaveBeenLastCalledWith(oneColour[1]);
   });
 
   it("does not pre-select when several sizes are available", () => {

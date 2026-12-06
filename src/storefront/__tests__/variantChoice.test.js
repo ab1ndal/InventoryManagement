@@ -18,4 +18,8 @@ describe("missingChoiceRow", () => {
     expect(missingChoiceRow({ hasSize: true, hasColour: false })).toBe("colour");
     expect(missingChoiceRow({ hasSize: true, hasColour: true })).toBeNull();
   });
+
+  it("points at size when only the colour is picked", () => {
+    expect(missingChoiceRow({ hasSize: false, hasColour: true })).toBe("size");
+  });
 });
