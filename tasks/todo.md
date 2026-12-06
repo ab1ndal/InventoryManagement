@@ -10,21 +10,17 @@ Shipped and live 2026-12-05: #244 Monthly Sales paging + expired discounts, #245
 and /collections/wedding-guest, #249 home rails in-stock only, #250 Dashboard one RPC (migration applied + recorded)
 + clarity fixes + salesperson table removed, #251 admin page loads faster (Inventory parallel paging, guard dedupe).
 
-NEXT 1: Wedding function pages = PR #252 (2026-12-05), reviewed, checks green, NOT merged (merge/push blocked by
-  auto-mode permission check; owner merges or adds a git push / gh pr merge permission rule). 8 pages + generic
-  `colors` scope + WeddingFunctionLinks row (home "Shop by Wedding Function" band, Shaadi Shimmer, each page) +
-  colour-matched card photos (orderImagesByColour) + groom/wedding-guest 301 -> /collections/shaadi + segment query
-  error state. Wedding is PERMANENT (owner): no season wording, no hub page, no header link.
-  After merge: verify live /collections/haldi (yellow photos lead), home band, /collections/groom 301; run graphify
-  rebuild; remove agent worktree. Watch segment pages vs 200 cap (engagement closest).
+NEXT 1: Shopper UX fixes. Report (private, GA4 figures): ~/dev/BindalsCreation/audits/2026-12-05-ux/REPORT.md.
+  Top: phone Add -> Checkout path (0 mobile cart sessions), men's size guide (chest not bust), api/render region bom1,
+  sold-out pieces sorted last, PDP horizontal overflow (re-check: named the groom link removed by #252).
+  Wedding pages LIVE 2026-12-05 (#252, verified: Haldi yellow photos lead, home band, groom/wedding-guest 301).
+  Wedding is PERMANENT (owner): no season wording, no hub page, no header link. Watch segment pages vs 200 cap.
 
 NEXT 2: Refactor audit items 1-3 (private report ~/dev/BindalsCreation/audits/2026-12-05-refactor/REPORT.md):
   1. Draft bill delete = 5 client calls (BillTable.js ~557-600), not atomic -> bill_delete_draft RPC (migration;
      dry-run on prod with begin/rollback, apply with _migrations row; owner OK for prod DDL).
   2. ProductTable paging: done in #251 (now throws/logs) - verify and close.
-  3. Unpaged reads stopping at 1000: FIXED locally, branches not pushed (push blocked 2026-12-05):
-     fix/customer-form-referrer-paging (ffba9ee, fetchAllRows + test) and
-     fix/category-band-newest-per-collection (0780a07, limit-1 query per collection + test). Push, PR, merge.
+  3. Unpaged reads stopping at 1000: DONE, LIVE 2026-12-05 (#253 customer form, #254 home category band).
      Note: products ordered by productid as TEXT (BC25876 sorts above BC253019); pre-existing, newest = string max.
   Later: shared bill_save payload (app + CLI readable errors), Monthly Sales + customer spend to SQL, unused deps
   (plotly.js, react-datepicker, web-vitals), dead Navbar.js, two toast systems, duplicated helpers.
