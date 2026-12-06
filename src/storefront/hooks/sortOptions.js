@@ -72,6 +72,7 @@ export function sortOrderClause(sortBy) {
       return { column: "retailprice", ascending: false };
     case "newest":
     default:
-      return { column: "productid", ascending: false };
+      // productid sorts as text (BC25876 above BC253019); added_seq is its number.
+      return { column: "added_seq", ascending: false };
   }
 }

@@ -15,7 +15,7 @@ async function fetchAllProducts() {
     const { data, error } = await supabase
       .from("products")
       .select("productid, public_id, name:display_title")
-      .order("productid", { ascending: false })
+      .order("added_seq", { ascending: false })
       .range(from, from + ALL_PRODUCTS_PAGE - 1);
     if (error) throw error;
     products.push(...data);
