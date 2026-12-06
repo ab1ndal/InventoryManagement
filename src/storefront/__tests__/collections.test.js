@@ -66,6 +66,23 @@ describe("collections config", () => {
     });
   });
 
+  it("has men's search pages for Jodhpuri suits, Nehru jackets and coat pant suits", () => {
+    const { categoryGroup } = require("../lib/similarProducts");
+    expect(getCollection("jodhpuri-suits").categoryIds).toEqual(["SJ-2P", "SJ-3P"]);
+    expect(getCollection("nehru-jackets").categoryIds).toEqual(["NHJ"]);
+    expect(getCollection("coat-pant-suits").categoryIds).toEqual(["S2P", "S3P", "S5P"]);
+    ["jodhpuri-suits", "nehru-jackets", "coat-pant-suits"].map(getCollection).forEach((c) => {
+      expect(c.seoTitle).toMatch(/in Ghaziabad$/);
+      expect(c.subtitle).toBeTruthy();
+      expect(c.colors).toBeUndefined();
+    });
+    // Men stays the "More like this" group for what it holds; the two
+    // suit categories outside Men group on their own page.
+    ["NHJ", "SJ-2P", "S2P", "S5P"].forEach((id) => expect(categoryGroup(id).slug).toBe("men"));
+    expect(categoryGroup("SJ-3P").slug).toBe("jodhpuri-suits");
+    expect(categoryGroup("S3P").slug).toBe("coat-pant-suits");
+  });
+
   it("ends with the eight wedding function pages, in function order, titles only", () => {
     const { WEDDING_FUNCTION_SLUGS } = require("../lib/collections");
     expect(WEDDING_FUNCTION_SLUGS).toEqual([

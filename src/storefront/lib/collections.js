@@ -75,6 +75,14 @@ export const COLLECTIONS = [
   // Men's home rails. Both are also in Men, which stays first above.
   { slug: "sherwani", title: "Sherwani", subtitle: "Sherwanis for weddings and celebrations", seoTitle: "Wedding Sherwanis in Ghaziabad", description: "Sherwanis for weddings and celebrations from Bindal's Creation, Ghaziabad. Shop online or visit our store. Our in-house tailors can also make one for you.", categoryIds: ["SW"] },
   { slug: "kurta-pajama", title: "Kurta Pajama", subtitle: "Kurta pajama sets for festive days", seoTitle: "Men's Kurta Pajama in Ghaziabad", description: "Kurta pajama sets for festive days from Bindal's Creation, Ghaziabad. Shop online or visit our store at Sihani Gate Market.", categoryIds: ["KP"] },
+  // Men's search pages for the non-brand searches Google already shows the
+  // shop for (Search Console, 2026-12-05): Jodhpuri suits, Nehru jackets
+  // (sadri, jawahar) and coat pant suits. Names await owner OK. After Men,
+  // which stays the "More like this" group for the categories it holds;
+  // SJ-3P and S3P are not in Men, so they group here.
+  { slug: "jodhpuri-suits", title: "Jodhpuri Suits", subtitle: "Bandhgala suits in 2 and 3 piece sets", seoTitle: "Jodhpuri Suits in Ghaziabad", description: "Jodhpuri (bandhgala) suits for men in 2 and 3 piece sets from Bindal's Creation, Ghaziabad. Shop online or visit our store at Sihani Gate Market.", categoryIds: ["SJ-2P", "SJ-3P"] },
+  { slug: "nehru-jackets", title: "Nehru Jackets", subtitle: "Sadri and Jawahar jackets for men", seoTitle: "Nehru Jackets in Ghaziabad", description: "Nehru jackets (sadri and Jawahar jackets) for men from Bindal's Creation, Ghaziabad. Shop online or visit our store at Sihani Gate Market.", categoryIds: ["NHJ"] },
+  { slug: "coat-pant-suits", title: "Coat Pant Suits", subtitle: "2, 3 and 5 piece suits for men", seoTitle: "Coat Pant & 3 Piece Suits in Ghaziabad", description: "Coat pant suits for men in 2, 3 and 5 piece sets from Bindal's Creation, Ghaziabad. Shop online or visit our store at Sihani Gate Market.", categoryIds: ["S2P", "S3P", "S5P"] },
   // Owner ask (2026-10-22): every product stocked in 3XL and up, across all
   // categories. Codes from the `sizes` table, which stops at 7XL|54 today;
   // 8XL-10XL follow its +2in bust pattern so they match once created with
