@@ -6,7 +6,12 @@ import LoadError from "../components/shop/LoadError";
 import WeddingFunctionLinks from "../components/WeddingFunctionLinks";
 import { WEDDING_FUNCTION_SLUGS, getCollection, segmentsFilter } from "../lib/collections";
 import { MAX_SCOPED_PRODUCT_IDS } from "../hooks/useShopFilters";
+import { featuredOrder } from "../hooks/sortOptions";
 import ShopPage from "./ShopPage";
+
+// PostgREST's response cap: the whole segment is fetched so the Featured pick
+// sees every product, and a full response means it was likely cut.
+const SEGMENT_ROW_LIMIT = 1000;
 
 export default function CollectionPage() {
   const { slug } = useParams();
@@ -42,6 +47,7 @@ function CollectionBody({ slug, collection }) {
         scopeProductIds={collection.productIds || null}
         scopeSizes={collection.sizes || null}
         scopeColors={collection.colors || null}
+        featuredSort={WEDDING_FUNCTION_SLUGS.includes(slug)}
       />
     );
   }
@@ -51,7 +57,9 @@ function CollectionBody({ slug, collection }) {
 
 // Price-banded segments can't be expressed as a category scope (the filter
 // RPC takes one price range for all categories), so they resolve to a product
-// list first, newest first, and then behave like a curated list.
+// list first, in the wedding Featured order, and then behave like a curated
+// list. Ordered here, not by the database: product ids sort as text, so
+// `productid desc` is not newest first.
 function SegmentCollection({ collection }) {
   // undefined = loading, null = failed.
   const [productIds, setProductIds] = useState(undefined);
@@ -62,10 +70,9 @@ function SegmentCollection({ collection }) {
     setProductIds(undefined);
     supabase
       .from("products")
-      .select("productid")
+      .select("productid, categoryid")
       .or(segmentsFilter(collection.segments))
-      .order("productid", { ascending: false })
-      .limit(MAX_SCOPED_PRODUCT_IDS)
+      .limit(SEGMENT_ROW_LIMIT)
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error || !data) {
@@ -73,7 +80,14 @@ function SegmentCollection({ collection }) {
           setProductIds(null);
           return;
         }
-        setProductIds(data.map((p) => p.productid));
+        if (data.length >= SEGMENT_ROW_LIMIT) {
+          // A full response may be cut short, so the Featured pick could miss products.
+          console.error("CollectionPage: segment products may be truncated", {
+            slug: collection.slug,
+            rows: data.length,
+          });
+        }
+        setProductIds(featuredOrder(data).slice(0, MAX_SCOPED_PRODUCT_IDS).map((p) => p.productid));
       });
     return () => {
       cancelled = true;

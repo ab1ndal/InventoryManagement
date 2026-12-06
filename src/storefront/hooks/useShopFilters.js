@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "lib/supabaseClient";
 import { buildFamilyIndex } from "../../utility/attributeFamilies";
-import { CURATED_SORT, sortByCuratedOrder, sortOptionsFor, sortOrderClause } from "./sortOptions";
+import { CURATED_SORT, featuredOrder, sortByCuratedOrder, sortOptionsFor, sortOrderClause } from "./sortOptions";
 import { formatSize } from "../lib/sizes";
 import {
   buildAvailabilityArgs,
@@ -89,11 +89,14 @@ async function fetchScopeRows(scopeProductIds) {
 
 // `scopeCategoryIds` / `scopeProductIds` / `scopeSizes` / `scopeColors` must be
 // stable for the hook's lifetime; callers remount (key) when they change.
+// `featuredSort` (wedding function pages) offers and defaults to the Featured
+// group rotation (featuredOrder) on a category scope.
 export default function useShopFilters({
   scopeCategoryIds = null,
   scopeProductIds = null,
   scopeSizes = null,
   scopeColors = null,
+  featuredSort = false,
 } = {}) {
   if (scopeProductIds && scopeProductIds.length > MAX_SCOPED_PRODUCT_IDS) {
     throw new Error(
@@ -105,8 +108,8 @@ export default function useShopFilters({
   // Compared as text, so a change to any other parameter does not re-run the queries.
   const filtersKey = JSON.stringify(readFilters(searchParams, { scopeCategoryIds, scopeSizes, scopeColors }));
   const filters = useMemo(() => JSON.parse(filtersKey), [filtersKey]);
-  const defaultSort = scopeProductIds ? CURATED_SORT : "newest";
-  const sortOptions = sortOptionsFor(Boolean(scopeProductIds));
+  const defaultSort = scopeProductIds || featuredSort ? CURATED_SORT : "newest";
+  const sortOptions = sortOptionsFor(Boolean(scopeProductIds) || featuredSort);
   const sortBy = readSort(searchParams, sortOptions, defaultSort);
 
   const [products, setProducts] = useState([]);
@@ -337,9 +340,11 @@ export default function useShopFilters({
 
       // The database can't order by position in the curated list, so that
       // sort fetches the whole scope (bounded by MAX_SCOPED_PRODUCT_IDS) and
-      // orders and pages it here.
+      // orders and pages it here. A wedding category scope's Featured rotation
+      // does the same (a few hundred rows, under the 1000-row response cap).
       const curated = scopeProductIds && currentSort === CURATED_SORT;
-      if (!curated) {
+      const featured = !scopeProductIds && featuredSort && currentSort === CURATED_SORT;
+      if (!curated && !featured) {
         const { column, ascending } = sortOrderClause(currentSort);
         query = query
           .order(column, { ascending })
@@ -367,13 +372,24 @@ export default function useShopFilters({
       }
 
       const rows = data || [];
-      const fetched = curated
-        ? sortByCuratedOrder(rows, scopeProductIds).slice(currentOffset, currentOffset + PAGE_SIZE)
-        : rows;
+      if (featured && count > rows.length) {
+        // The response cap cut the scope: the rotation is missing products.
+        console.error("useShopFilters: featured scope truncated", {
+          count,
+          received: rows.length,
+          filters: currentFilters,
+        });
+      }
+      let fetched = rows;
+      if (curated) fetched = sortByCuratedOrder(rows, scopeProductIds);
+      if (featured) fetched = featuredOrder(rows);
+      if (curated || featured) fetched = fetched.slice(currentOffset, currentOffset + PAGE_SIZE);
       setError(null);
       setProducts((prev) => (append ? [...prev, ...fetched] : fetched));
       setTotalCount(count || 0);
-      setHasMore(curated ? currentOffset + PAGE_SIZE < rows.length : fetched.length === PAGE_SIZE);
+      setHasMore(
+        curated || featured ? currentOffset + PAGE_SIZE < rows.length : fetched.length === PAGE_SIZE
+      );
     } finally {
       // A superseded query leaves the loading flags to the current one.
       if (!isStale()) {
@@ -381,7 +397,7 @@ export default function useShopFilters({
         setLoadingMore(false);
       }
     }
-  }, [scopeCategoryIds, scopeProductIds, scopeSizes, scopeColors]);
+  }, [scopeCategoryIds, scopeProductIds, scopeSizes, scopeColors, featuredSort]);
 
   // A plain list does not wait, and does not run twice when the options arrive. A colour page
   // always waits: its colours are a filter too.
