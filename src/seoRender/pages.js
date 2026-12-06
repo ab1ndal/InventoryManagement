@@ -370,7 +370,7 @@ async function homePage(rest) {
 
 async function shopPage(rest) {
   const products = await rest(
-    `products?select=${LIST_FIELDS}&order=productid.desc&limit=${LISTED_PRODUCTS}`
+    `products?select=${LIST_FIELDS}&order=added_seq.desc&limit=${LISTED_PRODUCTS}`
   );
   return {
     status: 200,
@@ -386,7 +386,7 @@ async function allProductsPage(rest) {
   const products = [];
   for (let offset = 0; ; offset += ALL_PRODUCTS_PAGE) {
     const rows = await rest(
-      `products?select=public_id,name:display_title&order=productid.desc&limit=${ALL_PRODUCTS_PAGE}&offset=${offset}`
+      `products?select=public_id,name:display_title&order=added_seq.desc&limit=${ALL_PRODUCTS_PAGE}&offset=${offset}`
     );
     products.push(...rows);
     if (rows.length < ALL_PRODUCTS_PAGE) break;
@@ -442,7 +442,7 @@ async function collectionPage(slug, rest) {
   const path = `/collections/${slug}`;
   const colorCodes = await colorCodesForCollection(collection, rest);
   const products = await rest(
-    `products?${collectionQuery(collection, "", colorCodes)}&order=productid.desc&limit=${LISTED_PRODUCTS}`
+    `products?${collectionQuery(collection, "", colorCodes)}&order=added_seq.desc&limit=${LISTED_PRODUCTS}`
   );
   return {
     status: 200,
@@ -494,7 +494,7 @@ async function productPage(param, search, rest) {
         colours,
         await rest(
           `products?select=${SIMILAR_FIELDS}&categoryid=in.(${(group?.categoryIds ?? [product.categoryid]).join(",")})` +
-            `&productid=neq.${product.productid}&order=productid.desc&limit=${SIMILAR_CANDIDATES}`
+            `&productid=neq.${product.productid}&order=added_seq.desc&limit=${SIMILAR_CANDIDATES}`
         )
       )
     : [];
