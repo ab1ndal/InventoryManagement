@@ -143,13 +143,7 @@ function ProductGallery({ paths, name, active, onSelect, onEnlarge }) {
                   : "border-storefront-border/60 hover:border-storefront-charcoal/50"
               }`}
             >
-              <img
-                src={imageUrl(path, { width: 150 })}
-                alt=""
-                loading="lazy"
-                draggable={false}
-                className="w-full h-full object-cover"
-              />
+              <BlurFillImage path={path} alt="" width={150} fit="auto" />
             </button>
           ))}
         </div>
@@ -175,7 +169,7 @@ function ProductGallery({ paths, name, active, onSelect, onEnlarge }) {
               path={paths[active]}
               alt={productImageAlt(name, imageColor(paths[active]), active + 1, paths.length)}
               width={PRODUCT_PHOTO_WIDTH}
-              fit="cover"
+              fit="auto"
               eager
               priority={active === 0}
             />

@@ -123,7 +123,7 @@ export default function ProductCard({ product, priority = false, photoColors = n
                   alt={productImageAlt(displayName, imageColor(path), i + 1, count)}
                   width={600}
                   eager={priority && i === 0}
-                  fit="cover"
+                  fit="auto"
                 />
               </div>
             ))}

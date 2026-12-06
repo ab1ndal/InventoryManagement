@@ -6,7 +6,7 @@ import { getProductImageUrl } from "../lib/productImage";
 import FreeShippingNudge from "../components/FreeShippingNudge";
 
 jest.mock("lib/supabaseClient", () => ({ supabase: { from: jest.fn() } }));
-jest.mock("../lib/productImage", () => ({ getProductImageUrl: jest.fn() }));
+jest.mock("../lib/productImage", () => ({ getProductImageUrl: jest.fn(), imageUrl: (url) => url }));
 
 
 // Chainable PostgREST stand-in: every filter returns the builder, awaiting it
