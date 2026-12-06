@@ -8,6 +8,7 @@ jest.mock("../pages/ShopPage", () => (props) => (
   <div data-testid="shop-page">
     {props.title}|{(props.scopeCategoryIds || []).join(",")}|{(props.scopeProductIds || []).join(",")}|
     {(props.scopeSizes || []).join(",")}|{(props.scopeColors || []).join(",")}
+    {props.featuredSort ? "|featured" : ""}
   </div>
 ));
 
@@ -16,13 +17,24 @@ const { supabase } = require("lib/supabaseClient");
 
 // Segment pages resolve their product list with one query; `result` is its response.
 function mockSegmentQuery(result) {
+  const calls = [];
   const builder = {
-    select: () => builder,
+    select: (...a) => {
+      calls.push(["select", ...a]);
+      return builder;
+    },
     or: () => builder,
-    order: () => builder,
-    limit: () => Promise.resolve(result),
+    order: (...a) => {
+      calls.push(["order", ...a]);
+      return builder;
+    },
+    limit: (...a) => {
+      calls.push(["limit", ...a]);
+      return Promise.resolve(result);
+    },
   };
   supabase.from.mockReturnValue(builder);
+  return calls;
 }
 
 // A collection with no membership yet (none is configured today).
@@ -136,9 +148,69 @@ describe("CollectionPage", () => {
     );
     console.error.mockRestore();
 
-    mockSegmentQuery({ data: [{ productid: "BC9" }], error: null });
+    mockSegmentQuery({ data: [{ productid: "BC9", categoryid: "LE" }], error: null });
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
     expect(await screen.findByTestId("shop-page")).toHaveTextContent("Dhoom Dhaam Shaadi||BC9|");
+  });
+
+  it("passes a segment page's products in the wedding Featured order", async () => {
+    const calls = mockSegmentQuery({
+      data: [
+        { productid: "BC25900", categoryid: "S3P" },
+        { productid: "BC251000", categoryid: "S2P" },
+        { productid: "BC25500", categoryid: "LE" },
+        { productid: "BC25400", categoryid: "SHR" },
+        { productid: "BC25300", categoryid: "SA" },
+      ],
+      error: null,
+    });
+    renderAt("shaadi");
+    expect(await screen.findByTestId("shop-page")).toHaveTextContent(
+      "Dhoom Dhaam Shaadi||BC25500,BC251000,BC25400,BC25300,BC25900|"
+    );
+    expect(calls).toContainEqual(["select", "productid, categoryid"]);
+    expect(calls).toContainEqual(["limit", 1000]);
+    expect(calls.some(([m]) => m === "order")).toBe(false);
+  });
+
+  it("keeps a segment page's list within the scoped-list cap", async () => {
+    const data = Array.from({ length: 250 }, (_, i) => ({ productid: `BC25${100 + i}`, categoryid: "LE" }));
+    mockSegmentQuery({ data, error: null });
+    renderAt("shaadi");
+    const ids = (await screen.findByTestId("shop-page")).textContent.split("|")[2].split(",");
+    expect(ids).toHaveLength(200);
+    expect(ids[0]).toBe("BC25349");
+  });
+
+  it("logs when a segment query returns a full, possibly cut, response", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    const data = Array.from({ length: 1000 }, (_, i) => ({ productid: `BC25${1000 + i}`, categoryid: "LE" }));
+    mockSegmentQuery({ data, error: null });
+    renderAt("shaadi");
+    await screen.findByTestId("shop-page");
+    expect(console.error).toHaveBeenCalledWith(
+      "CollectionPage: segment products may be truncated",
+      expect.objectContaining({ slug: "shaadi", rows: 1000 })
+    );
+    console.error.mockRestore();
+  });
+
+  it("gives category wedding pages the wedding Featured sort", () => {
+    ["sangeet", "haldi", "nayi-dulhan"].forEach((slug) => {
+      const { unmount } = renderAt(slug);
+      expect(screen.getByTestId("shop-page")).toHaveTextContent(/\|featured$/);
+      unmount();
+    });
+  });
+
+  it("keeps Shaadi Shimmer on its curated order, off the wedding Featured sort", () => {
+    renderAt("diwali");
+    expect(screen.getByTestId("shop-page")).not.toHaveTextContent("featured");
+  });
+
+  it("keeps ordinary category collections off the wedding Featured sort", () => {
+    renderAt("suits");
+    expect(screen.getByTestId("shop-page")).not.toHaveTextContent("featured");
   });
 
   it("shows coming soon only when the segment query returns no products", async () => {
