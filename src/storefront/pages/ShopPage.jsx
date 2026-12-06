@@ -135,14 +135,16 @@ export default function ShopPage({
       {/* Page header */}
       <div className="border-b border-storefront-border bg-storefront-cream">
         {/* Title only: the page's products say what it holds, and search engines read the meta description. */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
-          <h1 className="font-display font-semibold text-3xl sm:text-4xl text-storefront-charcoal leading-none">
+        {/* Phones keep the title and toolbar tight so two rows of products
+            start on the first screen. */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-6">
+          <h1 className="font-display font-semibold text-2xl sm:text-4xl text-storefront-charcoal leading-none">
             {title}
           </h1>
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 lg:flex lg:gap-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-6 lg:flex lg:gap-10">
         {/* Desktop sidebar: sticks below the site header, scrolls on its own */}
         <aside aria-label="Product filters" className="hidden lg:block w-[220px] flex-shrink-0">
           <div className="sticky top-[174px] max-h-[calc(100vh-198px)] overflow-y-auto overscroll-contain pr-4 pb-6">
@@ -152,7 +154,7 @@ export default function ShopPage({
 
         <div className="flex-1 min-w-0">
           {/* Toolbar: filters (mobile) · count · sort, then active chips */}
-          <div className="mb-5 pb-4 border-b border-storefront-border">
+          <div className="mb-3 pb-3 sm:mb-5 sm:pb-4 border-b border-storefront-border">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 sm:gap-4">
                 <button
