@@ -56,6 +56,13 @@ const CANCEL_ERRORS = {
     "Part of the exchange credit on this bill was already paid out, and there is not enough refund or store credit to take it back. Cancelling would pay it twice, so the bill was not cancelled.",
 };
 
+// bill_delete_draft refusals, in words staff can act on.
+const DELETE_ERRORS = {
+  BILL_NOT_DRAFT: "This bill is no longer a draft. Refresh the page to see it.",
+  BILL_ONLINE: "Website orders are handled from the Orders screen.",
+  BILL_HOLDS_MONEY: "This draft has a payment or credit on it. Cancel it instead, so that is handed back.",
+};
+
 // Cancelled bills are locked: a sale is redone as a new bill.
 const isEditableBill = (bill) => !isCancelled(bill);
 
@@ -346,34 +353,6 @@ export default function BillTable({ onEdit }) {
     setConfirmOpen(true);
   };
 
-  // Atomic stock + qty in the DB (online orders change the same stock concurrently).
-  // A failure warns rather than aborts: aborting mid-loop would make a retry
-  // restock the already-restored variants twice.
-  const restockItems = async (billId, billItems, exchangedQtyMap) => {
-    const stockFailures = [];
-    for (const bi of billItems || []) {
-      const netQty = bi.quantity - (exchangedQtyMap[bi.bill_item_id] || 0);
-      if (netQty <= 0) continue;
-      const { error } = await supabase.rpc("stock_adjust", {
-        p_variant: bi.variantid,
-        p_delta: netQty,
-        p_reason: "bill_cancel",
-        p_ref: String(billId),
-      });
-      if (error) {
-        console.error("Stock restore failed for", bi.variantid, error);
-        stockFailures.push(bi.variantid);
-      }
-    }
-    if (stockFailures.length > 0) {
-      toast({
-        title: "Stock sync warning",
-        description: `Stock could not be restored for ${stockFailures.length} variant(s). Please recheck inventory.`,
-        variant: "destructive",
-      });
-    }
-  };
-
   // The whole cancel (stock, store credit, exchanges, voucher, discount usage, status) is one
   // bill_cancel transaction. The key lives as long as the dialog, so pressing again after an
   // unknown outcome replays the first cancel instead of doing it twice.
@@ -566,34 +545,15 @@ export default function BillTable({ onEdit }) {
     setBills((prev) => prev.filter((b) => b.billid !== billId));
 
     try {
-      // This list can be out of date: the bill may have been finalized or cancelled since it loaded.
-      const { data: current, error: readErr } = await supabase
-        .from("bills")
-        .select("finalized, paymentstatus")
-        .eq("billid", billId)
-        .single();
-      if (readErr) throw readErr;
-      if (!isDeletableDraft(current)) {
-        throw new Error("This bill is no longer a draft. Refresh the page to see it.");
+      // Status check, stock back, child rows and the bill itself are one bill_delete_draft
+      // transaction: a failure leaves the draft exactly as it was.
+      const { error } = await supabase.rpc("bill_delete_draft", { p_billid: billId });
+      // Gone already (another window, or an earlier press whose reply was lost): keep it off the list.
+      if (error?.message === "BILL_NOT_FOUND") {
+        toast({ title: `Bill #${billId} was already deleted` });
+        return;
       }
-
-      // Stock follows the rows this call actually removed, and a row can only be removed once,
-      // so trying again after a failure further down cannot restore the same stock twice.
-      const { data: removedItems, error: itemsErr } = await supabase
-        .from("bill_items")
-        .delete()
-        .eq("billid", billId)
-        .select("bill_item_id, variantid, quantity");
-      if (itemsErr) throw itemsErr;
-      // Only finalized bills can be exchanged, so a draft has no exchanged quantity to allow for.
-      if (givesStockBack) {
-        await restockItems(billId, (removedItems || []).filter((bi) => bi.variantid), {});
-      }
-
-      const { error: spErr } = await supabase.from("bill_salespersons").delete().eq("billid", billId);
-      if (spErr) throw spErr;
-      const { error } = await supabase.from("bills").delete().eq("billid", billId);
-      if (error) throw error;
+      if (error) throw new Error(DELETE_ERRORS[error.message] || error.message);
 
       logActivity({ action: "delete", entityType: "bill", entityId: bill.bill_number || bill.billid, summary: `Deleted bill #${bill.bill_number || "(no number)"} for ${customerName(bill.customers)} — ${money(bill.totalamount)}` });
       toast({ title: `Bill #${billId} deleted` });

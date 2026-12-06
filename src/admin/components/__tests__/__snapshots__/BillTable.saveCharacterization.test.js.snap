@@ -123,50 +123,11 @@ Array [
 exports[`pins current behaviour: delete a draft 1`] = `
 Array [
   Object {
-    "filters": Array [
-      Array [
-        "eq",
-        "billid",
-        1,
-      ],
-    ],
-    "kind": "table",
-    "op": "delete",
-    "table": "bill_items",
-  },
-  Object {
     "args": Object {
-      "p_delta": 2,
-      "p_reason": "bill_cancel",
-      "p_ref": "1",
-      "p_variant": "v1",
+      "p_billid": 1,
     },
-    "fn": "stock_adjust",
+    "fn": "bill_delete_draft",
     "kind": "rpc",
-  },
-  Object {
-    "filters": Array [
-      Array [
-        "eq",
-        "billid",
-        1,
-      ],
-    ],
-    "kind": "table",
-    "op": "delete",
-    "table": "bill_salespersons",
-  },
-  Object {
-    "filters": Array [
-      Array [
-        "eq",
-        "billid",
-        1,
-      ],
-    ],
-    "kind": "table",
-    "op": "delete",
-    "table": "bills",
   },
   Object {
     "entry": Object {
