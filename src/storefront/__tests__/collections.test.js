@@ -76,11 +76,12 @@ describe("collections config", () => {
       expect(c.subtitle).toBeTruthy();
       expect(c.colors).toBeUndefined();
     });
-    // Men stays the "More like this" group for what it holds; the two
-    // suit categories outside Men group on their own page.
-    ["NHJ", "SJ-2P", "S2P", "S5P"].forEach((id) => expect(categoryGroup(id).slug).toBe("men"));
-    expect(categoryGroup("SJ-3P").slug).toBe("jodhpuri-suits");
-    expect(categoryGroup("S3P").slug).toBe("coat-pant-suits");
+    // Men lists every men's suit (owner 2026-12-06) and stays their
+    // "More like this" group.
+    ["NHJ", "SJ-2P", "SJ-3P", "S2P", "S3P", "S5P"].forEach((id) => {
+      expect(getCollection("men").categoryIds).toContain(id);
+      expect(categoryGroup(id).slug).toBe("men");
+    });
   });
 
   it("ends with the eight wedding function pages, in function order, titles only", () => {
