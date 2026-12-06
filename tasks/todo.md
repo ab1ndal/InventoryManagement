@@ -10,7 +10,7 @@ reference facts still needed.
   nehru-jackets, coat-pant-suits). #266 Standard air swap LIVE (owner deployed 4 functions 20:45 UTC; 12-pincode re-quote identical to baseline, no city met the air rule):
   25 tall (9:16, 2:3) photos re-cropped to 3:4 LIVE (owner OK): new `_3x4` files in bucket mockups, productimages
   switched; rollback SQL + scripts in ~/dev/BindalsCreation/audits/2026-12-06-recrop/. PR #270 (adaptive contain
-  fallback for tall photos) OPEN, held: owner to choose keep-as-fallback vs restrict mockup-generator to 3:4/1:1.
+  fallback for tall photos) MERGED + live 2026-12-06 (owner: keep generator sizes as today; regress no diff).
   New lehengas titled (BC252864/867, BC25208-217) + colour renames; 14 new lehenga URLs unknown to Google, owner
   requests indexing manually (10/day). Open: men's page names OK?, add SJ-3P + S3P to /collections/men?
 
