@@ -10,20 +10,14 @@ Shipped and live 2026-12-05: #244 Monthly Sales paging + expired discounts, #245
 and /collections/wedding-guest, #249 home rails in-stock only, #250 Dashboard one RPC (migration applied + recorded)
 + clarity fixes + salesperson table removed, #251 admin page loads faster (Inventory parallel paging, guard dedupe).
 
-OPEN PRs (2026-12-05 session, all built + tested, none merged: `gh pr merge` was blocked by the auto-mode
-classifier, so the owner merges or allows it; run regress.sh before/after each, one at a time):
-  - #261 home rails: no product twice on the page, category rails reshuffle daily (IST date), shared planner for app
-    + crawler HTML (owner: "I see same things over and over again on home page"). Local check vs live data: 96 cards,
-    96 unique, no console errors. Merge first.
-  - #262 wedding pages "Featured" round-robin (bride -> groom -> gown -> women's suit -> kids). Local check: Shaadi
-    opens lehenga, then groom. Merge second (adds same productOrder.js as #261, identical bytes).
-  - #263 DRAFT Newest by real recency: generated column products.added_seq. Needs owner OK for the migration, apply
-    it, then rebase on #261/#262 and merge. Dry-run on prod (rolled back) OK.
-  - #264 Express shipping (contract below). Release: owner OK -> migration orders.shipping_speed -> deploy
-    checkout-quote, create-order, admin-order-action -> merge. Owner decisions listed in the PR body.
-  - #265 SEO: noindex only for a truly missing product (34 live products were "Excluded by noindex": app shows its
-    noindex not-found view on ANY read error); product snippets lead with name, price, Ghaziabad; single * stripped.
-    After merge: request indexing for some of the 34 and recheck.
+MERGED 2026-12-06 (owner: "Lets merge all the PRs"; regress.sh before/after each, no diff): #261 home rails
+  (live: 96 product links, no repeats), #262 wedding Featured order, #265 noindex-on-error + price-led snippets
+  (live meta checked). Request indexing for the * products in audits/2026-12-05-seo/REPORT.md now.
+STILL OPEN (owner said merge all, but the auto-mode classifier blocks prod `supabase db query` writes; owner runs
+the migration or allows it):
+  - #263 DRAFT Newest: apply schema/migration_products_added_seq.sql + `_migrations` row (dry-run OK), rebase, merge.
+  - #264 Express: migration orders.shipping_speed -> deploy checkout-quote, create-order, admin-order-action ->
+    merge -> live quote check with a real pincode. PR decision defaults stand; air swap rule not added.
   - GAP found: live Standard rule is surface-median only; the agreed "air if <= Rs 50 dearer and >= 2 days faster"
     clause (rule of 2026-12-06 below) is NOT built. Changes live prices -> owner OK before building.
 
