@@ -109,6 +109,11 @@ Deno.test("shippingCharge is free at ₹5,000 and above", () => {
   assertEquals(shippingCharge(120, 4999.99), 120);
 });
 
+Deno.test("shippingCharge with fullRate (express) charges the rate at ₹5,000 and above", () => {
+  assertEquals(shippingCharge(236.5, 5000, undefined, true), 240);
+  assertEquals(shippingCharge(236.5, 1200, undefined, true), 240);
+});
+
 // ---------- promoDiscount (mirrors billUtils.valueOfDiscount) ----------
 
 Deno.test("percentage promo capped by max_discount", () => {

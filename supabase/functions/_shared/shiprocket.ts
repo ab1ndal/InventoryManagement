@@ -53,6 +53,12 @@ export type PostcodeDetails = { state: string; city: string | null };
 
 export type RateQuote = { rate: number; courierId: number; courierName: string; etdDays: number | null };
 
+/** Both checkout speeds from one serviceability call; express is null when not offered. */
+export type ShippingRates = { standard: RateQuote | null; express: RateQuote | null };
+
+/** Express is offered only when it arrives at least this many days before standard (owner 2026-12-06). */
+export const EXPRESS_MIN_DAYS_FASTER = 2;
+
 export type SrOrderInput = {
   /** Our ref (WEB-000001), sent as Shiprocket `order_id`. */
   orderRef: string;
@@ -117,7 +123,10 @@ export type PackageInput = { weightKg: number; lengthCm: number; breadthCm: numb
 export type ShiprocketClient = {
   token(): Promise<string>;
   postcodeDetails(pincode: string): Promise<PostcodeDetails | null>;
+  /** Standard speed only: rates(...).standard. */
   rate(input: { deliveryPincode: string; weightKg: number; declaredValue: number }): Promise<RateQuote | null>;
+  /** Standard and express from one lookup; never throws (both null on any failure). */
+  rates(input: { deliveryPincode: string; weightKg: number; declaredValue: number }): Promise<ShippingRates>;
   /** Every usable courier for a measured package. Throws ShiprocketError on HTTP/body failure; [] when no courier serves the pincode. */
   courierOptions(input: { deliveryPincode: string; pkg: PackageInput; declaredValue: number }): Promise<CourierOption[]>;
   /** Wallet balance in rupees; null on any failure. */
@@ -269,6 +278,37 @@ export function selectCourier(body: unknown): RateQuote | null {
   };
 }
 
+/**
+ * The express courier (owner 2026-12-06): the fastest good-rated air courier, by courier days, then
+ * etd_hours, then rate. Unlike selectCourier there is no fallback to poorly rated couriers.
+ * Null when no good-rated air courier has courier days. Shared with courierOptions.ts
+ * recommendOption, so Choose shipper suggests the courier checkout charged for.
+ */
+export function fastestGoodAir(opts: CourierOption[]): CourierOption | null {
+  const etd = (h: number | null) => (h !== null && Number.isFinite(h) ? h : Infinity);
+  const ranked = opts
+    .filter((o): o is CourierOption & { etdDays: number } =>
+      o.air && o.etdDays !== null &&
+      o.rating !== null && o.rating >= RECOMMEND_MIN_RATING &&
+      o.rtoPerformance !== null && o.rtoPerformance >= RECOMMEND_MIN_RTO
+    )
+    .sort((a, b) => a.etdDays - b.etdDays || etd(a.etdHours) - etd(b.etdHours) || a.rate - b.rate);
+  return ranked[0] ?? null;
+}
+
+/**
+ * Express is offered only when fastestGoodAir arrives EXPRESS_MIN_DAYS_FASTER or more days before
+ * `standard`. Compared on whole courier days (part of a day counts as a day, as in delivery.ts),
+ * which is the same as comparing the promised dates: both speeds get the same shop days.
+ * Null when either side has no courier days.
+ */
+export function selectExpress(body: unknown, standard: RateQuote | null): RateQuote | null {
+  if (standard === null || standard.etdDays === null) return null;
+  const pick = fastestGoodAir(parseCourierOptions(body));
+  if (pick === null || pick.etdDays === null || Math.ceil(pick.etdDays) + EXPRESS_MIN_DAYS_FASTER > Math.ceil(standard.etdDays)) return null;
+  return { rate: pick.rate, courierId: pick.courierId, courierName: pick.courierName, etdDays: pick.etdDays };
+}
+
 export function createShiprocket(config: ShiprocketConfig): ShiprocketClient {
   const now = config.now ?? (() => new Date());
   const delay = config.delay ?? realDelay;
@@ -418,6 +458,29 @@ export function createShiprocket(config: ShiprocketConfig): ShiprocketClient {
     return { srOrderId, shipmentId };
   }
 
+  async function rates(
+    { deliveryPincode, weightKg, declaredValue }: { deliveryPincode: string; weightKg: number; declaredValue: number },
+  ): Promise<ShippingRates> {
+    const none: ShippingRates = { standard: null, express: null };
+    try {
+      const q = new URLSearchParams({
+        pickup_postcode: PICKUP_PINCODE,
+        delivery_postcode: deliveryPincode,
+        cod: "0",
+        weight: String(weightKg),
+        declared_value: String(declaredValue),
+      });
+      const { status, data } = await api("GET", `/courier/serviceability/?${q}`, undefined, LOOKUP_TIMEOUT_MS);
+      if (status !== 200) return none;
+      // UNVERIFIED: unserviceable-pincode body shape; empty list/missing data/blocked → null.
+      const standard = selectCourier(data);
+      return { standard, express: selectExpress(data, standard) };
+    } catch {
+      // Timeout or network: caller charges the flat ₹150.
+      return none;
+    }
+  }
+
   return {
     token,
 
@@ -438,24 +501,11 @@ export function createShiprocket(config: ShiprocketConfig): ShiprocketClient {
       }
     },
 
-    async rate({ deliveryPincode, weightKg, declaredValue }) {
-      try {
-        const q = new URLSearchParams({
-          pickup_postcode: PICKUP_PINCODE,
-          delivery_postcode: deliveryPincode,
-          cod: "0",
-          weight: String(weightKg),
-          declared_value: String(declaredValue),
-        });
-        const { status, data } = await api("GET", `/courier/serviceability/?${q}`, undefined, LOOKUP_TIMEOUT_MS);
-        if (status !== 200) return null;
-        // UNVERIFIED: unserviceable-pincode body shape; empty list/missing data/blocked → null.
-        return selectCourier(data);
-      } catch {
-        // Timeout or network: caller charges the flat ₹150.
-        return null;
-      }
+    async rate(input) {
+      return (await rates(input)).standard;
     },
+
+    rates,
 
     async courierOptions({ deliveryPincode, pkg, declaredValue }) {
       const q = new URLSearchParams({

@@ -37,6 +37,7 @@ import {
   parseCredit,
   parseFulfilment,
   parseItems,
+  parseSpeed,
 } from "../_shared/quote.ts";
 import { confirmNoGateway, reconcilePayment } from "../_shared/confirm.ts";
 
@@ -267,6 +268,7 @@ export function handler(req: Request, deps: CreateOrderDeps): Promise<Response> 
     }
     const items = parseItems(body.items);
     const fulfilment = parseFulfilment(body.fulfilment);
+    const speed = parseSpeed(body.speed);
     const address = parseAddress(body.address, fulfilment);
     const code = optionalString(body.code, "code");
     const creditRequested = parseCredit(body.creditRequested);
@@ -282,7 +284,7 @@ export function handler(req: Request, deps: CreateOrderDeps): Promise<Response> 
     const ipHash = deps.env.ipHashSalt ? await hashIp(req, deps.env.ipHashSalt) : null;
     const result = await buildQuote(
       deps,
-      { items, pincode: "pincode" in address ? address.pincode : null, code, creditRequested, phone: address.phone, fulfilment },
+      { items, pincode: "pincode" in address ? address.pincode : null, code, creditRequested, phone: address.phone, fulfilment, speed },
       { authUserId: user?.id ?? null, ipHash, holderKey },
     );
     const r = result.response;
@@ -290,6 +292,10 @@ export function handler(req: Request, deps: CreateOrderDeps): Promise<Response> 
     if (r.code?.status === "rate_limited") throw new ApiError(429, "rate_limited", "Too many attempts. Please try later.");
     if (r.code?.status === "invalid") throw new ApiError(422, "invalid_code", "That code isn't valid.");
     if (r.unavailable.length > 0) throw new ApiError(409, "out_of_stock", "Some items are no longer in stock.");
+    // Express went away since the shopper's quote: never switch them to standard silently.
+    if (speed === "express" && r.speed !== "express") {
+      throw new ApiError(409, "price_changed", "Express delivery is no longer available. Please review your order.");
+    }
 
     const { token, hash } = await newAccessToken(deps.randomBytes);
     const payload = orderPayload(result, {
