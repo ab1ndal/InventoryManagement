@@ -247,7 +247,7 @@ export const definiteCfError = () => new CashfreeError(400, "order_amount_invali
 export const ambiguousCfError = () => new CashfreeError(0, "timeout", "POST /orders: timed out");
 
 export function fakeShiprocket(
-  opts: { state?: string | null; city?: string | null; rate?: RateQuote | null } = {},
+  opts: { state?: string | null; city?: string | null; rate?: RateQuote | null; express?: RateQuote | null } = {},
 ) {
   const calls = { postcode: [] as string[], rate: [] as { deliveryPincode: string; weightKg: number; declaredValue: number }[] };
   const notUsed = () => Promise.reject(new Error("not used in Pay tests"));
@@ -258,11 +258,13 @@ export function fakeShiprocket(
       const state = opts.state === undefined ? "Uttar Pradesh" : opts.state;
       return Promise.resolve(state === null ? null : { state, city: opts.city === undefined ? "Ghaziabad" : opts.city });
     },
-    rate: (input) => {
+    rate: (input) => client.rates(input).then((r) => r.standard),
+    rates: (input) => {
       calls.rate.push(input);
-      return Promise.resolve(
-        opts.rate === undefined ? { rate: 73, courierId: 12, courierName: "Delhivery", etdDays: 3 } : opts.rate,
-      );
+      return Promise.resolve({
+        standard: opts.rate === undefined ? { rate: 73, courierId: 12, courierName: "Delhivery", etdDays: 3 } : opts.rate,
+        express: opts.express ?? null,
+      });
     },
     courierOptions: notUsed,
     walletBalance: notUsed,

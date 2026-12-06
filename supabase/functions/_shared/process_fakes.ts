@@ -14,6 +14,7 @@ import {
   type PickupResult,
   type PostcodeDetails,
   type RateQuote,
+  type ShippingRates,
   type CourierOption,
   type PackageInput,
   type ShiprocketClient,
@@ -51,6 +52,7 @@ export function fakeOrder(over: Partial<OrderRow> = {}): OrderRow {
     shipping: 0,
     quoted_courier_id: 10,
     promised_by: null,
+    shipping_speed: "standard",
     package_weight_kg: null,
     package_length_cm: null,
     package_breadth_cm: null,
@@ -744,6 +746,10 @@ export class FakeShiprocket implements ShiprocketClient {
   async rate(input: { deliveryPincode: string; weightKg: number; declaredValue: number }): Promise<RateQuote | null> {
     await this.hit("rate", [input]);
     return null;
+  }
+  async rates(input: { deliveryPincode: string; weightKg: number; declaredValue: number }): Promise<ShippingRates> {
+    await this.hit("rates", [input]);
+    return { standard: null, express: null };
   }
   async courierOptions(
     input: { deliveryPincode: string; pkg: PackageInput; declaredValue: number },

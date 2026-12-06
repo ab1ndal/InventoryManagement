@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects, assertThrows } from "@std/assert";
-import { buildQuote, orderPayload, parseFulfilment, parseItems, type QuoteRequest } from "./quote.ts";
+import { buildQuote, orderPayload, parseFulfilment, parseItems, parseSpeed, type QuoteRequest } from "./quote.ts";
 import { ApiError } from "./context.ts";
 import { fakeShiprocket, FakeStore, USER, V1, V2, variant } from "./pay_testing.ts";
 import type { RateQuote } from "./shiprocket.ts";
@@ -12,6 +12,7 @@ const req = (over: Partial<QuoteRequest> = {}): QuoteRequest => ({
   creditRequested: 0,
   phone: null,
   fulfilment: "ship",
+  speed: "standard",
   ...over,
 });
 
@@ -20,7 +21,9 @@ const req = (over: Partial<QuoteRequest> = {}): QuoteRequest => ({
 const NOW = new Date("2026-12-05T06:00:00Z");
 const WINDOW = { earliest: "2026-12-09", latest: "2026-12-12" };
 
-function deps(opts: { state?: string | null; city?: string | null; rate?: RateQuote | null } = {}) {
+function deps(
+  opts: { state?: string | null; city?: string | null; rate?: RateQuote | null; express?: RateQuote | null } = {},
+) {
   const store = new FakeStore();
   const sr = fakeShiprocket(opts);
   return { store, sr, deps: { store, shiprocket: sr.client, now: () => NOW } };
@@ -63,6 +66,9 @@ Deno.test("quote: prices from the DB, courier rate rounded up, client fields ign
   assertEquals(r.response.code, null);
   assertEquals(r.response.delivery, WINDOW);
   assertEquals(orderPayload(r, payloadExtra).p_order.promised_by, "2026-12-12");
+  assertEquals(r.response.speed, "standard");
+  assertEquals(r.response.shippingOptions, { standard: { shipping: 80, delivery: WINDOW }, express: null });
+  assertEquals(orderPayload(r, payloadExtra).p_order.shipping_speed, "standard");
 });
 
 Deno.test("quote: no courier rate (weight-slab fallback) or no courier days → no delivery date", async () => {
@@ -262,4 +268,64 @@ Deno.test("quote: no availability rows (no holds data) → raw stock, holder key
   const r = await buildQuote(d, req({ items: [{ variantId: V1, qty: 2 }] }), guest);
   assertEquals(r.response.unavailable, [{ variantId: V1, available: 1 }]);
   assertEquals(store.callsTo("variant_availability")[0].p_holder_key, null);
+});
+
+// Express: 1 courier day against the standard fake's 3 → Mon 7th–Wed 9th (Saturday NOW, as WINDOW).
+const EXPRESS = { rate: 236.5, courierId: 44, courierName: "Blue Dart Air", etdDays: 1 };
+const EXPRESS_WINDOW = { earliest: "2026-12-07", latest: "2026-12-10" };
+
+Deno.test("quote: express offered → both options listed; standard asked → standard priced and booked", async () => {
+  const { deps: d, sr } = deps({ express: EXPRESS });
+  const r = await buildQuote(d, req(), guest);
+  assertEquals(r.response.speed, "standard");
+  assertEquals(r.response.shippingOptions, {
+    standard: { shipping: 80, delivery: WINDOW },
+    express: { shipping: 240, delivery: EXPRESS_WINDOW },
+  });
+  assertEquals([r.response.quote.shipping, r.courierId, r.response.delivery], [80, 12, WINDOW]);
+  // One Shiprocket lookup answers both speeds.
+  assertEquals(sr.calls.rate.length, 1);
+});
+
+Deno.test("quote: express asked → express rate (rounded up), its courier, its dates", async () => {
+  const { deps: d } = deps({ express: EXPRESS });
+  const r = await buildQuote(d, req({ speed: "express" }), guest);
+  assertEquals([r.response.speed, r.response.shippingSource], ["express", "rate"]);
+  assertEquals([r.response.quote.shipping, r.response.quote.gatewayAmount, r.courierId], [240, 1240, 44]);
+  assertEquals(r.response.delivery, EXPRESS_WINDOW);
+  const p = orderPayload(r, payloadExtra).p_order;
+  assertEquals([p.shipping_speed, p.shipping, p.quoted_courier_id, p.promised_by], ["express", 240, 44, "2026-12-10"]);
+});
+
+Deno.test("quote: ₹5,000+ goods → standard free, express still charged its full rate", async () => {
+  const { deps: d, store } = deps({ express: EXPRESS });
+  store.variantRows = [variant({ retailPrice: 2500 })];
+  const items = [{ variantId: V1, qty: 2 }];
+  const std = await buildQuote(d, req({ items }), guest);
+  assertEquals([std.response.shippingSource, std.response.quote.shipping], ["free", 0]);
+  assertEquals(std.response.shippingOptions.standard.shipping, 0);
+  assertEquals(std.response.shippingOptions.express?.shipping, 240);
+  const exp = await buildQuote(d, req({ items, speed: "express" }), guest);
+  assertEquals([exp.response.shippingSource, exp.response.quote.shipping, exp.response.quote.gatewayAmount], ["rate", 240, 5240]);
+  assertEquals(exp.courierId, 44);
+});
+
+Deno.test("quote: express asked but not offered (none, pickup, no pincode) → standard", async () => {
+  const none = await buildQuote(deps().deps, req({ speed: "express" }), guest);
+  assertEquals([none.response.speed, none.response.quote.shipping, none.response.shippingOptions.express], ["standard", 80, null]);
+  assertEquals(orderPayload(none, payloadExtra).p_order.shipping_speed, "standard");
+  const { deps: d } = deps({ express: EXPRESS });
+  const pickup = await buildQuote(d, req({ speed: "express", fulfilment: "pickup" }), guest);
+  assertEquals([pickup.response.speed, pickup.response.quote.shipping, pickup.response.shippingOptions], [
+    "standard",
+    0,
+    { standard: { shipping: 0, delivery: null }, express: null },
+  ]);
+  const noPin = await buildQuote(d, req({ speed: "express", pincode: null }), guest);
+  assertEquals([noPin.response.speed, noPin.response.shippingOptions.express], ["standard", null]);
+});
+
+Deno.test("parseSpeed: default standard, rejects anything else", () => {
+  assertEquals([parseSpeed(undefined), parseSpeed(null), parseSpeed("express")], ["standard", "standard", "express"]);
+  for (const bad of ["Express", "", 1]) assertEquals(assertThrows(() => parseSpeed(bad), ApiError).status, 400);
 });

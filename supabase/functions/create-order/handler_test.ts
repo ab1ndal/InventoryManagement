@@ -83,6 +83,30 @@ Deno.test("create-order: happy path creates the DB order then the Cashfree order
   ]);
 });
 
+Deno.test("create-order: express stores the speed, the express charge, courier and date", async () => {
+  const express = { rate: 240, courierId: 44, courierName: "Air", etdDays: 1 };
+  const { res, deps } = await call(body({ speed: "express" }), { shiprocket: fakeShiprocket({ express }).client });
+  assertEquals(res.status, 200);
+  const p = deps.store.callsTo("online_order_create")[0].p_order as Record<string, unknown>;
+  assertEquals([p.shipping_speed, p.shipping, p.gateway_amount, p.quoted_courier_id, p.promised_by], [
+    "express",
+    240,
+    1240,
+    44,
+    "2026-10-28",
+  ]);
+  const std = await call(body(), { shiprocket: fakeShiprocket({ express }).client });
+  assertEquals((std.deps.store.callsTo("online_order_create")[0].p_order as Record<string, unknown>).shipping_speed, "standard");
+});
+
+Deno.test("create-order: express asked but no longer offered → 409 price_changed, no order", async () => {
+  const { res, json, deps } = await call(body({ speed: "express" }));
+  assertEquals([res.status, json.code], [409, "price_changed"]);
+  assertEquals(deps.store.callsTo("online_order_create"), []);
+  const bad = await call(body({ speed: "fast" }));
+  assertEquals([bad.res.status, bad.json.code], [400, "bad_request"]);
+});
+
 Deno.test("create-order: an address outside Uttar Pradesh is accepted", async () => {
   const outside = { ...address, city: "Mumbai", state: "Maharashtra", pincode: "400001" };
   const { res, deps } = await call(body({ address: outside }), { shiprocket: fakeShiprocket({ rate: null }).client });
