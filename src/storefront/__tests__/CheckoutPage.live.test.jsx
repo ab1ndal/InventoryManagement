@@ -97,6 +97,9 @@ it("shows server totals and a Pay button with the gateway amount", async () => {
   expect(await screen.findByTestId("quote-shipping")).toHaveTextContent("Enter your pincode");
   // No hidden shipping: without a pincode the total is unknown too.
   expect(screen.getByTestId("quote-to-pay")).toHaveTextContent("Enter your pincode");
+  // The button must not show a figure the summary doesn't: no amount until shipping is known.
+  expect(screen.getByRole("button", { name: "Pay" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /pay ₹/i })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /whatsapp/i })).not.toBeInTheDocument();
   fillAddress();
   await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("₹80"));
@@ -527,7 +530,7 @@ describe("store pickup", () => {
     userEvent.type(screen.getByPlaceholderText(/^phone/i), "9810873280");
     await waitFor(() => expect(mockApi.quote).toHaveBeenLastCalledWith(expect.objectContaining({ fulfilment: "pickup" })));
     await waitFor(() => expect(screen.getByTestId("quote-to-pay")).not.toHaveTextContent("Calculating…"));
-    const pay = screen.getByRole("button", { name: /pay ₹/i });
+    const pay = screen.getByRole("button", { name: /^pay/i });
     expect(pay).toBeEnabled();
     userEvent.click(pay);
     expect(await screen.findByText(/still working out your total/)).toBeInTheDocument();
