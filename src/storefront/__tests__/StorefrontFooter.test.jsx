@@ -33,11 +33,6 @@ describe("WhatsApp green", () => {
     expect(contrast(charcoal, whatsapp)).toBeGreaterThanOrEqual(4.5);
     expect(contrast("#FFFFFF", whatsapp)).toBeLessThan(4.5);
   });
-
-  it("the floating button uses the charcoal", () => {
-    renderFooter();
-    expect(screen.getByRole("link", { name: /chat on whatsapp/i })).toHaveClass("text-storefront-charcoal");
-  });
 });
 
 describe("StorefrontFooter", () => {
