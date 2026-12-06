@@ -364,6 +364,21 @@ describe("describePage", () => {
     expect(page.bodyHtml).toContain('href="/product/silk-saree-k7x2m"');
   });
 
+  test.each([
+    ["jodhpuri-suits", "SJ-2P,SJ-3P", "Jodhpuri Suits", "Jodhpuri Suits in Ghaziabad"],
+    ["nehru-jackets", "NHJ", "Nehru Jackets", "Nehru Jackets in Ghaziabad"],
+    ["coat-pant-suits", "S2P,S3P,S5P", "Coat Pant Suits", "Coat Pant & 3 Piece Suits in Ghaziabad"],
+  ])("the men's %s page is rendered for crawlers", async (slug, categories, h1, title) => {
+    const q = rest();
+    const page = await describePage(`collections/${slug}`, q);
+    expect(q.mock.calls[0][0]).toContain(`categoryid=in.(${categories})`);
+    expect(page.status).toBe(200);
+    expect(page.title).toBe(title);
+    expect(page.canonical).toBe(`/collections/${slug}`);
+    expect(page.bodyHtml).toContain(`<h1>${h1}</h1>`);
+    expect(page.bodyHtml).toContain('href="/product/silk-saree-k7x2m"');
+  });
+
   test("a price-banded collection queries each category with its own price band", async () => {
     const q = rest();
     const page = await describePage("collections/cocktail-reception", q);
@@ -443,6 +458,9 @@ describe("sitemap", () => {
     expect(xml).toContain("<loc>https://www.bindalscreations.com/</loc>");
     expect(xml).toContain("<loc>https://www.bindalscreations.com/customize</loc>");
     expect(xml).toContain("<loc>https://www.bindalscreations.com/collections/plus-size</loc>");
+    ["jodhpuri-suits", "nehru-jackets", "coat-pant-suits"].forEach((slug) =>
+      expect(xml).toContain(`<loc>https://www.bindalscreations.com/collections/${slug}</loc>`)
+    );
     expect(xml).toContain("<loc>https://www.bindalscreations.com/product/other-saree-m3n4p</loc>");
     expect(xml).not.toContain("/product/BC");
     expect(xml).not.toMatch(/\/(admin|cart|checkout|account|login|search|track)/);
