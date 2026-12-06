@@ -106,7 +106,7 @@ it("shows server totals and a Pay button with the gateway amount", async () => {
   expect(screen.getByTestId("quote-to-pay")).toHaveTextContent("₹3,080");
   const pay = await screen.findByRole("button", { name: "Pay ₹3,080" });
   await waitFor(() => expect(pay).toBeEnabled());
-  expect(mockApi.quote).toHaveBeenLastCalledWith({ items: [{ variantId: "v1", qty: 2 }], fulfilment: "ship", holderKey: HOLDER_KEY, pincode: "201001" });
+  expect(mockApi.quote).toHaveBeenLastCalledWith({ items: [{ variantId: "v1", qty: 2 }], fulfilment: "ship", speed: "standard", holderKey: HOLDER_KEY, pincode: "201001" });
 });
 
 it("shows Calculating… instead of a stale figure while a re-quote is in flight", async () => {
@@ -188,6 +188,67 @@ describe("delivery window", () => {
   });
 });
 
+describe("delivery speed", () => {
+  const STANDARD = { shipping: 80, delivery: { earliest: "2026-12-11", latest: "2026-12-13" } };
+  const EXPRESS = { shipping: 240, delivery: { earliest: "2026-12-08", latest: "2026-12-10" } };
+  // A stand-in server: prices the speed asked for when express is offered, else standard.
+  function speedQuote(p, offered = true) {
+    const express = offered && p.speed === "express";
+    const chosen = express ? EXPRESS : STANDARD;
+    return quoteResponse({
+      speed: express ? "express" : "standard",
+      delivery: chosen.delivery,
+      shippingOptions: { standard: STANDARD, express: offered ? EXPRESS : null },
+      quote: { shipping: chosen.shipping, gatewayAmount: 3000 + chosen.shipping, amountDue: 3000 + chosen.shipping },
+    });
+  }
+
+  it("offers Express after the pincode, re-quotes on choosing it and sends it with the order", async () => {
+    mockApi.quote.mockImplementation(async (p) => speedQuote(p));
+    mockApi.createOrder.mockResolvedValue({ orderRef: "WEB-000009", accessToken: "tok", paymentSessionId: null, cashfreeMode: "sandbox", paid: true });
+    renderPage();
+    await screen.findByTestId("quote-shipping");
+    expect(screen.queryByRole("radio", { name: /express/i })).not.toBeInTheDocument();
+    fillAddress();
+    const express = await screen.findByRole("radio", { name: /express/i });
+    expect(screen.getByRole("radio", { name: /standard/i })).toBeChecked();
+    expect(screen.getByTestId("speed-standard-price")).toHaveTextContent("₹80");
+    expect(screen.getByTestId("speed-express-price")).toHaveTextContent("₹240");
+    expect(express.closest("label")).toHaveTextContent("Arrives Tue 8 – Thu 10 Dec");
+    userEvent.click(express);
+    await waitFor(() => expect(mockApi.quote).toHaveBeenLastCalledWith(expect.objectContaining({ speed: "express" })));
+    await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("₹240"));
+    expect(screen.getByTestId("quote-delivery")).toHaveTextContent("Arrives Tue 8 – Thu 10 Dec");
+    const pay = await screen.findByRole("button", { name: "Pay ₹3,240" });
+    await waitFor(() => expect(pay).toBeEnabled());
+    userEvent.click(pay);
+    await waitFor(() => expect(mockApi.createOrder).toHaveBeenCalledWith(expect.objectContaining({ speed: "express" })));
+  });
+
+  it("shows no speed choice when express is not offered", async () => {
+    mockApi.quote.mockImplementation(async (p) => speedQuote(p, false));
+    renderPage();
+    fillAddress();
+    await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("₹80"));
+    expect(screen.queryByRole("radio", { name: /express/i })).not.toBeInTheDocument();
+  });
+
+  it("goes back to Standard when express is no longer offered", async () => {
+    let offered = true;
+    mockApi.quote.mockImplementation(async (p) => speedQuote(p, offered));
+    renderPage();
+    fillAddress();
+    userEvent.click(await screen.findByRole("radio", { name: /express/i }));
+    await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("₹240"));
+    offered = false;
+    userEvent.clear(screen.getByPlaceholderText(/pincode/i));
+    userEvent.type(screen.getByPlaceholderText(/pincode/i), "400001");
+    await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("₹80"));
+    await waitFor(() => expect(mockApi.quote).toHaveBeenLastCalledWith(expect.objectContaining({ speed: "standard" })));
+    expect(screen.queryByRole("radio", { name: /express/i })).not.toBeInTheDocument();
+  });
+});
+
 it("passes subtotal minus promo discount to the free-shipping nudge", async () => {
   mockApi.quote.mockImplementation(async () => quoteResponse({ quote: { promoDiscount: 300 } }));
   renderPage();
@@ -222,7 +283,7 @@ it("shows code messages and lets an applied code be removed", async () => {
 
   userEvent.click(screen.getByRole("button", { name: "Remove" }));
   expect(screen.queryByText("Code applied")).not.toBeInTheDocument();
-  await waitFor(() => expect(mockApi.quote).toHaveBeenLastCalledWith({ items: [{ variantId: "v1", qty: 2 }], fulfilment: "ship", holderKey: HOLDER_KEY }));
+  await waitFor(() => expect(mockApi.quote).toHaveBeenLastCalledWith({ items: [{ variantId: "v1", qty: 2 }], fulfilment: "ship", speed: "standard", holderKey: HOLDER_KEY }));
 });
 
 it("shows the leftover-voucher note the server sends", async () => {
@@ -383,6 +444,7 @@ it("navigates to the order page when credit or a voucher covered everything", as
     attemptKey: ATTEMPT_KEY,
     items: [{ variantId: "v1", qty: 2 }],
     fulfilment: "ship",
+    speed: "standard",
     address: { name: "Priya Sharma", phone: "9810873280", line1: "58", line2: "Sihani Gate Market", city: "Ghaziabad", state: "Uttar Pradesh", pincode: "201001" },
     holderKey: HOLDER_KEY,
   });
@@ -544,11 +606,11 @@ describe("store pickup", () => {
     await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("Free (store pickup)"));
     expect(screen.getByTestId("quote-to-pay")).toHaveTextContent("₹3,000");
     expect(screen.queryByTestId("free-shipping-nudge")).not.toBeInTheDocument();
-    expect(mockApi.quote).toHaveBeenLastCalledWith({ items: [{ variantId: "v1", qty: 2 }], fulfilment: "pickup", holderKey: HOLDER_KEY });
+    expect(mockApi.quote).toHaveBeenLastCalledWith({ items: [{ variantId: "v1", qty: 2 }], fulfilment: "pickup", speed: "standard", holderKey: HOLDER_KEY });
 
     userEvent.click(screen.getByRole("radio", { name: /ship to me/i }));
     expect(screen.getByPlaceholderText(/flat, house no/i)).toBeInTheDocument();
-    await waitFor(() => expect(mockApi.quote).toHaveBeenLastCalledWith({ items: [{ variantId: "v1", qty: 2 }], fulfilment: "ship", holderKey: HOLDER_KEY }));
+    await waitFor(() => expect(mockApi.quote).toHaveBeenLastCalledWith({ items: [{ variantId: "v1", qty: 2 }], fulfilment: "ship", speed: "standard", holderKey: HOLDER_KEY }));
   });
 
   it("enables Pay with only name and phone, and sends no address lines", async () => {
@@ -570,6 +632,7 @@ describe("store pickup", () => {
       attemptKey: ATTEMPT_KEY,
       items: [{ variantId: "v1", qty: 2 }],
       fulfilment: "pickup",
+      speed: "standard",
       address: { name: "Priya Sharma", phone: "9810873280" },
       holderKey: HOLDER_KEY,
     });
