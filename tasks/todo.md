@@ -21,6 +21,9 @@ classifier, so the owner merges or allows it; run regress.sh before/after each, 
     it, then rebase on #261/#262 and merge. Dry-run on prod (rolled back) OK.
   - #264 Express shipping (contract below). Release: owner OK -> migration orders.shipping_speed -> deploy
     checkout-quote, create-order, admin-order-action -> merge. Owner decisions listed in the PR body.
+  - #265 SEO: noindex only for a truly missing product (34 live products were "Excluded by noindex": app shows its
+    noindex not-found view on ANY read error); product snippets lead with name, price, Ghaziabad; single * stripped.
+    After merge: request indexing for some of the 34 and recheck.
   - GAP found: live Standard rule is surface-median only; the agreed "air if <= Rs 50 dearer and >= 2 days faster"
     clause (rule of 2026-12-06 below) is NOT built. Changes live prices -> owner OK before building.
 
@@ -164,6 +167,12 @@ the same pincode, so the shop delivers by its own means (Self delivery preselect
 keeps Shiprocket for bulk.
 
 ## SEO / AEO (updated 2026-11-04)
+
+**Refresh 2026-12-05** (private report ~/dev/BindalsCreation/audits/2026-12-05-seo/REPORT.md): 823 of 910 sitemap URLs
+indexed (was 49 of 854), products 798 of 877; search ~12x per day vs baseline, non-brand demand is menswear (Japanese
+coat pant, Jodhpuri, Nehru jacket). 8 wedding pages unknown to Google: request those first (list in report). Next code:
+GA4 ecommerce events (view_item, item lists, items on add_to_cart, search), men's pages for Jodhpuri / Nehru jacket /
+coat-pant (owner names), unique titles for 40 generic-title products, replay the stalled Delhi mobile checkout.
 
 Plan and rules: `tasks/seo-aeo-plan.md`.
 
