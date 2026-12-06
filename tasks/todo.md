@@ -10,11 +10,17 @@ Shipped and live 2026-12-05: #244 Monthly Sales paging + expired discounts, #245
 and /collections/wedding-guest, #249 home rails in-stock only, #250 Dashboard one RPC (migration applied + recorded)
 + clarity fixes + salesperson table removed, #251 admin page loads faster (Inventory parallel paging, guard dedupe).
 
-NEXT 1: Shopper UX fixes. Report (private, GA4 figures): ~/dev/BindalsCreation/audits/2026-12-05-ux/REPORT.md.
-  Top: phone Add -> Checkout path (0 mobile cart sessions), men's size guide (chest not bust), api/render region bom1,
-  sold-out pieces sorted last, PDP horizontal overflow (re-check: named the groom link removed by #252).
-  Wedding pages LIVE 2026-12-05 (#252, verified: Haldi yellow photos lead, home band, groom/wedding-guest 301).
-  Wedding is PERMANENT (owner): no season wording, no hub page, no header link. Watch segment pages vs 200 cap.
+NEXT 1: Shopper UX fixes (owner picked 3 of 4, 2026-12-05; "sold-out last" NOT chosen). Owner rule: OK as long as
+  no regression -> run ~/dev/BindalsCreation/audits/2026-12-05-ux/regress.sh before AND after every merge (12 live
+  checks: status + content + region); revert at once if any differs.
+  - DONE: server region bom1 LIVE (#256): uncached TTFB 1.1-1.9 s -> 0.35-0.47 s (from US); 12/12 checks same.
+  - IN FLIGHT (background agents at session end; look for their PRs): feat/phone-add-to-checkout (Add opens cart
+    drawer, Checkout primary, toast off the add bar) and feat/size-guide-by-category (men chest/waist, women bust,
+    kids; hide guide on Free Size/Unstitched; agent checks whether men's size numbers are chest inches). If no PR
+    exists, rebuild from REPORT.md items 1-2. Review, merge one at a time, regress.sh, screenshot on 390px.
+  - Report (private, GA4 figures): ~/dev/BindalsCreation/audits/2026-12-05-ux/REPORT.md. Remaining ideas there:
+    shipping-cost mismatch on checkout, WhatsApp bubble over Checkout, autofill, saree blouse line, red in filter.
+  Wedding pages LIVE 2026-12-05 (#252). Wedding is PERMANENT: no season wording, no hub page, no header link.
 
 NEXT 2: Refactor audit items 1-3 (private report ~/dev/BindalsCreation/audits/2026-12-05-refactor/REPORT.md):
   1. DONE 2026-12-05: bill_delete_draft RPC LIVE (#255), migration applied + recorded.
