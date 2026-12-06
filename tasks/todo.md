@@ -7,10 +7,7 @@ reference facts still needed.
 
 2026-12-06 evening: MERGED + live (regress.sh no diff after each): #268 cleanup, #269 GA4 ecommerce events (live hits
   seen), #271 one checkout total + WhatsApp bubble hidden on cart/checkout/drawer, #267 men's pages (jodhpuri-suits,
-  nehru-jackets, coat-pant-suits). #266 Standard air swap MERGED but functions NOT deployed (auto-mode blocked deploy):
-  owner runs `supabase functions deploy` for checkout-quote, create-order, admin-order-action, run-jobs
-  (--use-api --import-map supabase/functions/deno.json), then compare quotes with scratchpad baseline (Bengaluru std
-  300 / exp 520; Guwahati 250 / 610; Ahmedabad 300 / 520; others std only).
+  nehru-jackets, coat-pant-suits). #266 Standard air swap LIVE (owner deployed 4 functions 20:45 UTC; 12-pincode re-quote identical to baseline, no city met the air rule):
   25 tall (9:16, 2:3) photos re-cropped to 3:4 LIVE (owner OK): new `_3x4` files in bucket mockups, productimages
   switched; rollback SQL + scripts in ~/dev/BindalsCreation/audits/2026-12-06-recrop/. PR #270 (adaptive contain
   fallback for tall photos) OPEN, held: owner to choose keep-as-fallback vs restrict mockup-generator to 3:4/1:1.
