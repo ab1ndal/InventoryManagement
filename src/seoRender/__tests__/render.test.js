@@ -177,12 +177,13 @@ describe("describePage", () => {
     expect(html).not.toContain("<script>alert(1)");
   });
 
-  test("a thin description is built up from the product's facts, a long one cut at a word", async () => {
+  test("every description leads with name, price and town; a long one is cut at a word", async () => {
     const thin = await describePage(P, rest([{ ...product, description: "Yellow Green" }]));
     expect(thin.description).toBe("Silk Saree, ₹2,195, from Bindal's Creation in Ghaziabad. Yellow Green");
     const words = "word ".repeat(60).trim();
     const long = await describePage(P, rest([{ ...product, description: words }]));
     expect(long.description.length).toBeLessThanOrEqual(160);
+    expect(long.description).toMatch(/^Silk Saree, ₹2,195, from Bindal's Creation in Ghaziabad\. word word/);
     expect(long.description).toMatch(/word…$/);
   });
 
