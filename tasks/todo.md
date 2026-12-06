@@ -17,9 +17,10 @@ NEXT 1: Shopper UX fixes (owner picked 3 of 4, 2026-12-05; "sold-out last" NOT c
   - DONE: size guide by category LIVE (#257): men chest/waist, women bust, kids age; link hidden on Free Size /
     Unstitched / Semi-stitched. Open (owner): kids KP codes "6|26" second number meaning; add Trousers/Jeans/dhoti/
     safari sets to men's guide?; OK to hide guide on Semi-stitched?
-  - NEXT: PR #258 (phone Add opens cart drawer, Checkout primary, storefront phone toasts top-center) - reviewed by
-    agent, tests 2239 pass, NOT merged. Merge with regress.sh before/after; check on 390px live (remove any test
-    cart item after: adds place a stock hold). Screens: scratchpad ux-cart (temp).
+  - DONE: Add opens cart drawer, Checkout primary, phone toasts top-center LIVE (#258, 2026-12-05): 2250 tests pass
+    on merged main; regress.sh 12/12 same before/after; iPhone 13 live check: Add -> drawer with CHECKOUT + View
+    cart link, test item removed after.
+  - NEXT: pick from remaining report ideas below (shipping-cost mismatch first: P2, checkout shows two totals).
   - Report (private, GA4 figures): ~/dev/BindalsCreation/audits/2026-12-05-ux/REPORT.md. Remaining ideas there:
     shipping-cost mismatch on checkout, WhatsApp bubble over Checkout, autofill, saree blouse line, red in filter.
   Wedding pages LIVE 2026-12-05 (#252). Wedding is PERMANENT: no season wording, no hub page, no header link.
