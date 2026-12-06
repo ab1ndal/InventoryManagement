@@ -5,7 +5,8 @@ import BillTable from "../BillTable";
 // delete-draft handlers make today, in order. The snapshots (committed beside this file)
 // are the record and include known flaws; do not "fix" a snapshot to match a better
 // behaviour. Reads are not recorded. Since 2026-11-12 every cancel is one bill_cancel call (its
-// transaction is tested in schema/test_bill_cancel.sql); delete-draft still writes directly. CRA's jest config sets resetMocks: true, so state
+// transaction is tested in schema/test_bill_cancel.sql), and since bill_delete_draft every draft delete
+// is one call too (schema/test_bill_delete_draft.sql). CRA's jest config sets resetMocks: true, so state
 // lives in plain objects reset in beforeEach.
 
 const mockDb = { writes: [], rows: [], current: null, items: [], voucher: null };
@@ -137,7 +138,6 @@ test("pins current behaviour: cancel a finalized bill and issue store credit", a
 
 test("pins current behaviour: delete a draft", async () => {
   mockDb.rows = [bill({ finalized: false, paymentstatus: "draft" })];
-  mockDb.current = { finalized: false, paymentstatus: "draft" };
   render(<BillTable onEdit={() => {}} />);
   fireEvent.click(await screen.findByLabelText("Delete draft"));
   await logged();

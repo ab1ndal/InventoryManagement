@@ -1,45 +1,17 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import BillTable from "../BillTable";
 
-const mockDb = { rows: [], current: null, items: [], failItemDeletes: 0, failBillDeletes: 0, stock: [], deleted: [] };
+const mockDb = { rows: [], rpcCalls: [], rpcErrors: [] };
 
 const mockChain = (table) => {
-  let op = "select";
-  const reply = () => {
-    if (table === "bills" && op === "delete") {
-      if (mockDb.failBillDeletes > 0) {
-        mockDb.failBillDeletes -= 1;
-        return { data: null, error: { message: "bill delete failed" } };
-      }
-      mockDb.deleted.push(table);
-      return { data: null, error: null };
-    }
-    if (table === "bill_items" && op === "delete") {
-      if (mockDb.failItemDeletes > 0) {
-        mockDb.failItemDeletes -= 1;
-        return { data: null, error: { message: "item delete failed" } };
-      }
-      const removed = mockDb.items;
-      mockDb.items = [];
-      mockDb.deleted.push(table);
-      return { data: removed, error: null };
-    }
-    if (table === "bill_items") return { data: mockDb.items, error: null };
-    if (table === "bills") return { data: mockDb.rows, error: null };
-    return { data: [], error: null };
-  };
+  const reply = () => (table === "bills" ? { data: mockDb.rows, error: null } : { data: [], error: null });
   const chain = {
     select: () => chain,
-    delete: () => {
-      op = "delete";
-      return chain;
-    },
     eq: () => chain,
     in: () => chain,
     not: () => chain,
     order: () => chain,
     range: () => chain,
-    single: () => Promise.resolve({ data: mockDb.current, error: null }),
     then: (res, rej) => Promise.resolve(reply()).then(res, rej),
   };
   return chain;
@@ -49,11 +21,20 @@ jest.mock("../../../lib/supabaseClient", () => ({
   supabase: {
     from: (table) => mockChain(table),
     rpc: (name, args) => {
-      if (name === "stock_adjust") mockDb.stock.push(args);
-      return Promise.resolve({ error: null });
+      mockDb.rpcCalls.push({ name, args });
+      const error = mockDb.rpcErrors.shift() || null;
+      return Promise.resolve({ data: error ? null : { billid: args.p_billid, stock: [] }, error });
     },
   },
 }));
+
+const mockToasts = [];
+// One toast function for every render, as the real hook keeps it stable.
+const mockToast = (t) => mockToasts.push(t);
+jest.mock("../../../components/hooks/use-toast", () => ({
+  useToast: () => ({ toast: mockToast }),
+}));
+const toastTitles = () => mockToasts.map((t) => t.title);
 
 const bill = (overrides) => ({
   billid: 1,
@@ -68,16 +49,11 @@ const bill = (overrides) => ({
   ...overrides,
 });
 
-const draftItems = () => [{ bill_item_id: 11, variantid: "v1", quantity: 2 }];
-
 beforeEach(() => {
   mockDb.rows = [bill()];
-  mockDb.current = { finalized: false, paymentstatus: "draft" };
-  mockDb.items = draftItems();
-  mockDb.failItemDeletes = 0;
-  mockDb.failBillDeletes = 0;
-  mockDb.stock = [];
-  mockDb.deleted = [];
+  mockDb.rpcCalls = [];
+  mockDb.rpcErrors = [];
+  mockToasts.length = 0;
   window.confirm = jest.fn(() => true);
 });
 
@@ -105,42 +81,53 @@ test("the draft Delete confirm names the bill and the customer", async () => {
   fireEvent.click(await screen.findByLabelText("Delete draft"));
   expect(window.confirm.mock.calls[0][0]).toContain("FY26-000217");
   expect(window.confirm.mock.calls[0][0]).toContain("Asha");
-  expect(mockDb.stock).toHaveLength(0);
+  expect(mockDb.rpcCalls).toHaveLength(0);
 });
 
-test("retrying after the items could not be removed restores stock only once", async () => {
-  mockDb.failItemDeletes = 1;
+test("Delete removes the draft in one bill_delete_draft call", async () => {
   render(<BillTable onEdit={() => {}} />);
 
   fireEvent.click(await screen.findByLabelText("Delete draft"));
-  fireEvent.click(await screen.findByLabelText("Delete draft"));
 
-  await waitFor(() => expect(mockDb.deleted).toContain("bills"));
-  expect(mockDb.stock).toEqual([
-    { p_variant: "v1", p_delta: 2, p_reason: "bill_cancel", p_ref: "1" },
-  ]);
+  await waitFor(() => expect(toastTitles()).toEqual(["Bill #1 deleted"]));
+  expect(mockDb.rpcCalls).toEqual([{ name: "bill_delete_draft", args: { p_billid: 1 } }]);
+  expect(screen.queryByText("FY26-000217")).not.toBeInTheDocument();
 });
 
-test("retrying after the bill itself could not be removed restores stock only once", async () => {
-  mockDb.failBillDeletes = 1;
-  render(<BillTable onEdit={() => {}} />);
-
-  fireEvent.click(await screen.findByLabelText("Delete draft"));
-  fireEvent.click(await screen.findByLabelText("Delete draft"));
-
-  await waitFor(() => expect(mockDb.deleted).toContain("bills"));
-  expect(mockDb.stock).toHaveLength(1);
-});
-
-test("a bill finalized since the list loaded is not deleted", async () => {
-  mockDb.current = { finalized: true, paymentstatus: "finalized" };
+test("a bill finalized since the list loaded comes back with a readable reason", async () => {
+  mockDb.rpcErrors = [{ message: "BILL_NOT_DRAFT" }];
   render(<BillTable onEdit={() => {}} />);
 
   fireEvent.click(await screen.findByLabelText("Delete draft"));
 
   expect(await screen.findByLabelText("Delete draft")).toBeInTheDocument();
-  expect(mockDb.deleted).toHaveLength(0);
-  expect(mockDb.stock).toHaveLength(0);
+  expect(mockToasts).toEqual([expect.objectContaining({
+    title: "Delete failed",
+    description: "This bill is no longer a draft. Refresh the page to see it.",
+  })]);
+});
+
+test("any other failure puts the draft back and shows the error", async () => {
+  mockDb.rpcErrors = [{ message: "canceling statement due to lock timeout" }];
+  render(<BillTable onEdit={() => {}} />);
+
+  fireEvent.click(await screen.findByLabelText("Delete draft"));
+
+  expect(await screen.findByText("FY26-000217")).toBeInTheDocument();
+  expect(mockToasts).toEqual([expect.objectContaining({
+    title: "Delete failed",
+    description: "canceling statement due to lock timeout",
+  })]);
+});
+
+test("a draft already gone stays off the list", async () => {
+  mockDb.rpcErrors = [{ message: "BILL_NOT_FOUND" }];
+  render(<BillTable onEdit={() => {}} />);
+
+  fireEvent.click(await screen.findByLabelText("Delete draft"));
+
+  await waitFor(() => expect(toastTitles()).toEqual(["Bill #1 was already deleted"]));
+  expect(screen.queryByText("FY26-000217")).not.toBeInTheDocument();
 });
 
 // A cancelled bill keeps finalized, and its PDF has no cancelled mark.
