@@ -63,10 +63,11 @@ export default function MoreLikeThis({ product, colours }) {
         {group && (
           <Link
             to={`/collections/${group.slug}`}
-            className="inline-flex items-center gap-1.5 text-[11px] font-sans tracking-[0.15em] uppercase text-storefront-charcoal hover:text-storefront-gold transition-colors whitespace-nowrap"
+            className="inline-flex min-w-0 items-center gap-1.5 text-right text-[11px] font-sans tracking-[0.15em] uppercase text-storefront-charcoal hover:text-storefront-gold transition-colors"
           >
-            View all {group.title}
-            <ArrowRight size={14} aria-hidden="true" />
+            {/* Wraps instead of nowrap: long group names pushed phone pages past the viewport. */}
+            <span className="min-w-0">View all {group.title}</span>
+            <ArrowRight size={14} className="shrink-0" aria-hidden="true" />
           </Link>
         )}
       </div>
