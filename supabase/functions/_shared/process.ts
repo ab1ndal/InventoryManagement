@@ -106,6 +106,8 @@ export type OrderRow = {
   quoted_courier_id: number | null;
   /** India date (YYYY-MM-DD) promised at checkout as the latest delivery; null = no promise. */
   promised_by: string | null;
+  /** Chosen at checkout; express orders are booked on the fastest good-rated air courier. */
+  shipping_speed: "standard" | "express";
   /** Measured package saved by Choose shipper (null until then). */
   package_weight_kg: number | string | null;
   package_length_cm: number | null;
@@ -1087,7 +1089,7 @@ export async function runCourierOptions(
   return {
     ...guess,
     options,
-    recommendedId: recommendOption(options),
+    recommendedId: recommendOption(options, o.shipping_speed === "express"),
     promisedBy,
     optionsError: list.error,
     walletBalance,

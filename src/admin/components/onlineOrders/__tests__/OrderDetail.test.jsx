@@ -872,6 +872,14 @@ describe("store pickup", () => {
     expect(screen.queryByRole("button", { name: "Ready for pickup" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Collected" })).not.toBeInTheDocument();
     expect(screen.queryByText("Store pickup")).not.toBeInTheDocument();
+    expect(screen.queryByText("Express")).not.toBeInTheDocument();
+  });
+
+  test("an express order shows the Express tag", async () => {
+    mockDetail = detail({ order: { shipping_speed: "express" } });
+    render(<OrderDetail orderId="o1" />);
+    await screen.findByText("Kurta");
+    expect(screen.getByText("Express")).toBeInTheDocument();
   });
 });
 

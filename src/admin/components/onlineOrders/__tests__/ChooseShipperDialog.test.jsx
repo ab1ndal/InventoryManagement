@@ -110,10 +110,10 @@ beforeEach(() => {
     p.action === "courier_options" ? mockQuote : p.action === "package_guess" ? mockGuess : { ok: true };
 });
 
-const renderDialog = async () => {
+const renderDialog = async (forOrder = order) => {
   render(
     <ChooseShipperDialog
-      order={order}
+      order={forOrder}
       open
       onClose={() => {}}
       onDone={() => mockDone.push(true)}
@@ -233,6 +233,12 @@ test("an answer without the promise fields shows no promise and no Late tags", a
   const dialog = await renderDialog();
   expect(within(dialog).queryByTestId("promised-by")).not.toBeInTheDocument();
   expect(within(dialog).queryByText("Late")).not.toBeInTheDocument();
+  expect(within(dialog).queryByTestId("express-order")).not.toBeInTheDocument();
+});
+
+test("an express order is tagged Express", async () => {
+  const dialog = await renderDialog({ ...order, shipping_speed: "express" });
+  expect(within(dialog).getByTestId("express-order")).toHaveTextContent("Express");
 });
 
 test("context line: what the customer paid and the wallet; warning when the choice costs more", async () => {

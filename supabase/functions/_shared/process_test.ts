@@ -661,6 +661,14 @@ Deno.test("runCourierOptions: no promise (fallback rate or older order) → noth
   assertEquals([r.promisedBy, r.options[0].late, r.recommendedId], [null, false, 1]);
 });
 
+Deno.test("runCourierOptions: express order → the fastest good-rated air courier is recommended", async () => {
+  const db = new FakeDb({ ...PROCESSED, shipping_speed: "express" });
+  const sr = new FakeShiprocket();
+  sr.options = [opt(1, 90, { etdDays: 4 }), opt(2, 300, { air: true, etdDays: 1 }), opt(3, 250, { air: true, etdDays: 2 })];
+  const r = await runCourierOptions({ db, shiprocket: sr, shopEmail: SHOP }, ORDER_ID, null, SATURDAY_NOON);
+  assertEquals(r.recommendedId, 2);
+});
+
 Deno.test("runCourierOptions: given package is priced; Porter for 122017, not for 400001", async () => {
   const pkg = { weightKg: 1.5, lengthCm: 30, breadthCm: 20, heightCm: 5 };
   for (

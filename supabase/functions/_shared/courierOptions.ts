@@ -8,6 +8,7 @@ import { deliveryWindow } from "./delivery.ts";
 import {
   cheaperFirst,
   type CourierOption,
+  fastestGoodAir,
   type PackageInput,
   RECOMMEND_MIN_RATING,
   RECOMMEND_MIN_RTO,
@@ -50,9 +51,13 @@ export function markLate(opts: CourierOption[], promisedBy: string | null, now: 
 /**
  * Cheapest option meeting the rating and RTO thresholds that is not late, else the cheapest
  * meeting the thresholds, else the cheapest overall; ties go to the lower etdHours.
+ * An express order gets the courier checkout charged it for, the fastest good-rated air
+ * courier (fastestGoodAir), and the rule above only when no such courier serves now.
  */
-export function recommendOption(opts: ShipperOption[]): number | null {
+export function recommendOption(opts: ShipperOption[], express = false): number | null {
   if (opts.length === 0) return null;
+  const fastest = express ? fastestGoodAir(opts) : null;
+  if (fastest !== null) return fastest.courierId;
   const cheapest = (list: ShipperOption[]) => [...list].sort(cheaperFirst)[0];
   const passing = opts.filter((o) =>
     o.rating !== null && o.rating >= RECOMMEND_MIN_RATING &&
