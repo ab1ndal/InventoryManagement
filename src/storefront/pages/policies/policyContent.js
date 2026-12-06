@@ -133,7 +133,7 @@ export const PRIVACY = [
     body: [
       "You can ask to see, correct or delete your personal information, or withdraw consent for marketing messages, at any time.",
       `For any privacy request or concern, contact ${DATA_CONTACT_NAME}, Proprietor: ${CONTACT}.`,
-      "We may update this policy from time to time; the current version is always on this page. Effective from 23 October 2026.",
+      "We may update this policy from time to time; the current version is always on this page. Effective from 6 December 2026.",
     ],
   },
 ];

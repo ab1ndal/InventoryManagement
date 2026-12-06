@@ -24,7 +24,14 @@ export default function BrowseOptions({ onNavigate }) {
 
   return (
     <div className="mx-auto w-full max-w-md text-left">
-      <form action="/search" method="get" role="search" onSubmit={submit} className="flex">
+      {/* Phones already show the header's search bar right above, so only wider screens get this one. */}
+      <form
+        action="/search"
+        method="get"
+        role="search"
+        onSubmit={submit}
+        className="hidden md:flex mb-5"
+      >
         <label htmlFor={inputId} className="sr-only">
           Search products
         </label>
@@ -45,7 +52,10 @@ export default function BrowseOptions({ onNavigate }) {
           <Search size={16} />
         </button>
       </form>
-      <p className="mt-5 font-sans text-xs text-storefront-muted">Or browse</p>
+      <p className="font-sans text-xs text-storefront-muted">
+        <span className="md:hidden">Browse</span>
+        <span className="hidden md:inline">Or browse</span>
+      </p>
       <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {TILES.map((l) => (
           <li key={l.to}>
