@@ -14,13 +14,13 @@ MERGED 2026-12-06 (owner: "Lets merge all the PRs"; regress.sh before/after each
   (live: 96 product links, no repeats), #262 wedding Featured order, #265 noindex-on-error + price-led snippets
   (live meta checked). Request indexing for the * products in audits/2026-12-05-seo/REPORT.md now.
   8 wedding pages: all "Submitted and indexed" by Google on 2026-12-06 (URL Inspection) - no request needed.
-STILL OPEN (owner said merge all, but the auto-mode classifier blocks prod `supabase db query` writes; owner runs
-the migration or allows it):
-  - #263 DRAFT Newest: apply schema/migration_products_added_seq.sql + `_migrations` row (dry-run OK), rebase, merge.
-  - #264 Express: migration orders.shipping_speed -> deploy checkout-quote, create-order, admin-order-action ->
-    merge -> live quote check with a real pincode. PR decision defaults stand; air swap rule not added.
-  - GAP found: live Standard rule is surface-median only; the agreed "air if <= Rs 50 dearer and >= 2 days faster"
-    clause (rule of 2026-12-06 below) is NOT built. Changes live prices -> owner OK before building.
+MERGED 2026-12-06 (owner OK): #263 Newest by added_seq (migration applied + `_migrations` row; anon read OK) and
+  #264 Express (migration applied + recorded, checkout-quote / create-order / admin-order-action deployed, then merged;
+  live quote: Bengaluru Std 300 / Exp 520 3 days sooner; Mumbai + Delhi no Express). regress.sh no diff after each.
+  First real Express order not seen yet.
+  - NEXT SESSION (owner APPROVED 2026-12-06, build it): Standard = air when air is <= Rs 50 dearer and >= 2 days
+    faster than the median good surface courier (rule of 2026-12-06 below). Live Standard is still surface-median only.
+    Then code work: GA4 ecommerce events, men's pages, 40 unique titles, Delhi checkout replay.
 
 NEXT 1: Shopper UX fixes (owner picked 3 of 4, 2026-12-05; "sold-out last" NOT chosen). Owner rule: OK as long as
   no regression -> run ~/dev/BindalsCreation/audits/2026-12-05-ux/regress.sh before AND after every merge (12 live
