@@ -17,8 +17,7 @@ NEXT 1: Shopper UX fixes. Report (private, GA4 figures): ~/dev/BindalsCreation/a
   Wedding is PERMANENT (owner): no season wording, no hub page, no header link. Watch segment pages vs 200 cap.
 
 NEXT 2: Refactor audit items 1-3 (private report ~/dev/BindalsCreation/audits/2026-12-05-refactor/REPORT.md):
-  1. Draft bill delete = 5 client calls (BillTable.js ~557-600), not atomic -> bill_delete_draft RPC (migration;
-     dry-run on prod with begin/rollback, apply with _migrations row; owner OK for prod DDL).
+  1. DONE 2026-12-05: bill_delete_draft RPC LIVE (#255), migration applied + recorded.
   2. ProductTable paging: done in #251 (now throws/logs) - verify and close.
   3. Unpaged reads stopping at 1000: DONE, LIVE 2026-12-05 (#253 customer form, #254 home category band).
      Note: products ordered by productid as TEXT (BC25876 sorts above BC253019); pre-existing, newest = string max.
