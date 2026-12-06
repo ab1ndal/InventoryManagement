@@ -7,6 +7,12 @@ describe("stripMarkdown", () => {
     );
   });
 
+  it("removes italic markers on Hindi words", () => {
+    expect(stripMarkdown("with a plain red chiffon *dupatta* and *buti* work")).toBe(
+      "with a plain red chiffon dupatta and buti work"
+    );
+  });
+
   it("removes unpaired markers too", () => {
     expect(stripMarkdown("Soft **silk drape")).toBe("Soft silk drape");
   });
