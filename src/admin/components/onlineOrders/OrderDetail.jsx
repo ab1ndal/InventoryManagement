@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "../../../components/ui/dialog";
 import { action, getMyRole, getOrder, newOpKey } from "./onlineOrdersApi";
-import { CourierBadge, OutsideUpBadge, PickupBadge, ReturnBadge, StatusBadge } from "./OrderList";
+import { CourierBadge, ExpressBadge, OutsideUpBadge, PickupBadge, ReturnBadge, StatusBadge } from "./OrderList";
 import ChooseShipperDialog from "./ChooseShipperDialog";
 import PackedPhotosSection from "./PackedPhotosSection";
 import TrackingFields, { EMPTY_TRACKING } from "./TrackingFields";
@@ -439,6 +439,7 @@ export default function OrderDetail({ orderId, onChanged }) {
           <ReturnBadge order={{ ...order, order_items: items }} />
           <OutsideUpBadge address={order.address} fulfilment={order.fulfilment} />
           <PickupBadge fulfilment={order.fulfilment} />
+          <ExpressBadge speed={order.shipping_speed} />
           <CourierBadge courier={order.courier} />
         </div>
       </div>

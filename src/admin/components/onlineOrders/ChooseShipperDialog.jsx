@@ -13,6 +13,7 @@ import {
 } from "../../../components/ui/dialog";
 import { action, newOpKey } from "./onlineOrdersApi";
 import TrackingFields, { EMPTY_TRACKING } from "./TrackingFields";
+import { ExpressBadge } from "./OrderList";
 import { BUSY_MESSAGE, RISK_FLAG_TEXT, billedWeightKg, formatPrice, parsePackage } from "./orderHelpers";
 import { formatDeliveryDate } from "../../../storefront/lib/deliveryWindow";
 
@@ -344,6 +345,11 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
 
           {notice && <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-900">{notice}</p>}
 
+          {order.shipping_speed === "express" && (
+            <p data-testid="express-order">
+              <ExpressBadge speed="express" /> Customer paid for express: the fastest air courier is recommended
+            </p>
+          )}
           {promisedBy && <p data-testid="promised-by">Promised to arrive by {promisedBy}</p>}
 
           <div data-testid="courier-list" role="radiogroup" aria-label="Shipper" className="space-y-2">
