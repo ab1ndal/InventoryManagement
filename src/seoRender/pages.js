@@ -14,6 +14,7 @@ import {
 } from "../storefront/lib/homeRails";
 import { istDayKey } from "../storefront/lib/productOrder";
 import {
+  CATEGORY_LINKS,
   GOOGLE_MAPS_URL,
   NAV_LINKS,
   SHOP_ADDRESS,
@@ -307,11 +308,19 @@ const STATIC_PAGES = {
 
 export const STATIC_PATHS = Object.keys(STATIC_PAGES);
 
+// The app's BrowseOptions, without styling: a search box (a plain GET to the app's search page) and
+// the header's category pages.
+const BROWSE_HTML =
+  `<form action="/search" method="get" role="search"><label>Search products <input type="search" name="q"></label> ` +
+  `<button type="submit">Search</button></form>` +
+  `<p>Or browse:</p><ul>${CATEGORY_LINKS.map((l) => `<li>${link(l.to, l.label)}</li>`).join("")}` +
+  `<li>${link("/shop", "Shop all products")}</li></ul>`;
+
 const NOT_FOUND = {
   status: 404,
   title: "Page not found",
   noindex: true,
-  bodyHtml: frame(`<h1>Page not found</h1><p>${link("/shop", "Shop all products")}</p>`),
+  bodyHtml: frame(`<h1>Page not found</h1>${BROWSE_HTML}`),
 };
 
 // Product addresses that used the product code: gone for good, so search engines drop them sooner
@@ -320,7 +329,7 @@ const GONE = {
   status: 410,
   title: "Page no longer available",
   noindex: true,
-  bodyHtml: frame(`<h1>Page no longer available</h1><p>${link("/shop", "Shop all products")}</p>`),
+  bodyHtml: frame(`<h1>Page no longer available</h1>${BROWSE_HTML}`),
 };
 
 // The first hero slide is the largest thing on the home page, and the app only asks for it after its
