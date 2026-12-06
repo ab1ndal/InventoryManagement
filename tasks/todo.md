@@ -41,8 +41,11 @@ NEXT 1: Shopper UX fixes (owner picked 3 of 4, 2026-12-05; "sold-out last" NOT c
     migration orders.shipping_speed text default 'standard' + online_order_create copy (latest body in
     schema/migration_orders_promised_by.sql); checkout radio after pincode; admin sees speed. Owner OKs migration
     + deploy before go-live.
-  - PARKED (owner 2026-12-06): Porter Express for Delhi NCR (110/121/122/201): surface already 2 days there, air no
-    faster, Porter = only faster local option. Owner 2026-12-06: RESEARCH ONLY for now (API integration options), no build. Path: owner submits form at
+  - PROPOSED (owner not yet decided): /collections/shaadi default "Featured" sort = round-robin bride (LE/SA) ->
+    groom (SW/SHR/SJ/S3P) -> gown -> women's suit -> kids, newest within group (today top 16 under Newest are all
+    men's suits; 63 lehengas buried). Same for other wedding pages; fix productid TEXT sort in same change.
+  - NEXT SESSION (owner 2026-12-06): Porter Express for Delhi NCR (110/121/122/201): surface already 2 days there, air no
+    faster, Porter = only faster local option. Owner 2026-12-06 (later): WANTS faster local delivery -> integrate Porter API in a NEW session (start with integration options research, then build). Path: owner submits form at
     porter.in/api-integrations -> UAT key -> live fare quote at checkout (needs lat/lng geocoding of address,
     2-wheeler 20 kg). Open: fee (live fare vs zone flat fee), promise (next open day vs same-day cutoff),
     Ghaziabad -> Delhi/Gurgaon cross-city on 2-wheeler. Notes: docs/superpowers/specs/2026-12-01-api-notes-porter.md.
