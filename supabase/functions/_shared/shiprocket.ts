@@ -179,6 +179,12 @@ function strOrNull(v: unknown): string | null {
   return typeof v === "string" && v.trim() !== "" ? v : null;
 }
 
+/** Shiprocket marks air couriers with mode 1; older bodies only carry is_surface. */
+function isAirCourier(c: Json): boolean {
+  const mode = num(c.mode);
+  return Number.isFinite(mode) ? mode === 1 : c.is_surface === false;
+}
+
 /** All usable couriers from a serviceability body, one per courier_company_id (first wins). [] for any failure body. */
 export function parseCourierOptions(body: unknown): CourierOption[] {
   const b = body as Json | null;
@@ -191,12 +197,11 @@ export function parseCourierOptions(body: unknown): CourierOption[] {
     seen.add(courierId);
     const secondsLeft = num(c.seconds_left_for_pickup);
     const pickupToday = Number.isFinite(secondsLeft) && secondsLeft > 0;
-    const mode = num(c.mode);
     out.push({
       courierId,
       courierName: String(c.courier_name ?? ""),
       rate: num(c.rate),
-      air: Number.isFinite(mode) ? mode === 1 : c.is_surface === false,
+      air: isAirCourier(c),
       etd: strOrNull(c.etd),
       etdHours: numOrNull(c.etd_hours),
       etdDays: numOrNull(c.estimated_delivery_days),
@@ -226,7 +231,8 @@ export function cheaperFirst(
 }
 
 /**
- * R18 (owner 2026-12-05, replacing "cheapest" of 2026-10-26): the median good-rated courier,
+ * R18 (owner 2026-12-05, replacing "cheapest" of 2026-10-26): the median good-rated surface
+ * courier (air only when no surface courier serves),
  * whose rate is the checkout shipping charge and whose days set the promised delivery date.
  * The admin may still book a cheaper courier that arrives in time (Choose shipper). Good-rated = rating and rto_performance ≥ 4; when none is, every usable
  * courier counts. Sorted by cheaperFirst (rate, ties to the lower etd_hours, missing last),
@@ -244,11 +250,16 @@ export function selectCourier(body: unknown): RateQuote | null {
     etdHours: num(c.etd_hours),
     etdDays: num(c.estimated_delivery_days),
     goodRated: num(c.rating) >= RECOMMEND_MIN_RATING && num(c.rto_performance) >= RECOMMEND_MIN_RTO,
+    air: isAirCourier(c),
   }));
   if (usable.length === 0) return null;
 
-  const good = usable.filter((c) => c.goodRated);
-  const ranked = [...(good.length > 0 ? good : usable)].sort(cheaperFirst);
+  // Standard shipping is surface: air couriers are dearer and would pull the median up
+  // (owner 2026-12-06: local ₹400 quote). Air only counts when no surface courier serves.
+  const surface = usable.filter((c) => !c.air);
+  const pool = surface.length > 0 ? surface : usable;
+  const good = pool.filter((c) => c.goodRated);
+  const ranked = [...(good.length > 0 ? good : pool)].sort(cheaperFirst);
   const pick = ranked[Math.floor((ranked.length - 1) / 2)];
   return {
     rate: pick.rate,

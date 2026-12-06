@@ -235,6 +235,28 @@ Deno.test("R18: only couriers rated ≥ 4 with RTO performance ≥ 4 count when 
   assertEquals(r?.courierId, 5);
 });
 
+Deno.test("R18: air couriers are left out of the standard charge when any surface courier serves", () => {
+  const good = { rating: 4.5, rto_performance: 4.5 };
+  const r = selectCourier(serviceability({
+    available_courier_companies: [
+      courier(1, 60, 96, { ...good, mode: 0 }),
+      courier(2, 80, 72, { ...good, is_surface: true }),
+      courier(3, 300, 24, { ...good, mode: 1 }),
+      courier(4, 400, 24, { ...good, mode: 1 }),
+      courier(5, 500, 24, { ...good, is_surface: false }),
+    ],
+  }));
+  // Surface 60 and 80 only → lower middle is 60; with air counted the median would be 300.
+  assertEquals(r?.courierId, 1);
+});
+
+Deno.test("R18: only air couriers serve → median of them", () => {
+  const r = selectCourier(serviceability({
+    available_courier_companies: [courier(3, 300, 24, { mode: 1 }), courier(4, 400, 24, { mode: 1 }), courier(5, 500, 24, { mode: 1 })],
+  }));
+  assertEquals(r?.courierId, 4);
+});
+
 Deno.test("R18: none rated well enough → median of all usable", () => {
   const r = selectCourier(serviceability({
     available_courier_companies: [
