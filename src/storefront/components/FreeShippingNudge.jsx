@@ -4,6 +4,8 @@ import { supabase } from "lib/supabaseClient";
 import { getProductImageUrl } from "../lib/productImage";
 import { SUGGEST_GAP_LIMIT, freeShippingProgress } from "../lib/freeShipping";
 import { productPath } from "../lib/productPath";
+import { sizeGuideGroup } from "../lib/sizeGuide";
+import { fetchFilterOptions } from "../hooks/filterOptionsCache";
 import BlurFillImage from "./BlurFillImage";
 
 const SUGGESTION_COUNT = 4;
@@ -23,8 +25,20 @@ function suggestionQuery(gap, cartIds) {
   return query;
 }
 
-// Same categories as the cart first (a saree buyer is shown sarees), then any
-// category to fill the row.
+// Every category in the same men / women / kids group as the cart's
+// categories, so a men's suit buyer is not offered kurtis.
+async function groupCategoryIds(cartCategoryIds) {
+  const groups = new Set(cartCategoryIds.map(sizeGuideGroup));
+  const { data, error } = await fetchFilterOptions();
+  if (error) throw error;
+  return (data?.categories ?? [])
+    .map((c) => c.categoryid)
+    .filter((id) => groups.has(sizeGuideGroup(id)));
+}
+
+// Same categories as the cart first (a saree buyer is shown sarees), then the
+// rest of the cart's men / women / kids group to fill the row. A cart whose
+// categories are unknown fills from any category.
 async function fetchSuggestions(gap, cartIds) {
   let categoryIds = [];
   if (cartIds.length) {
@@ -52,7 +66,9 @@ async function fetchSuggestions(gap, cartIds) {
     add(data);
   }
   if (picks.length < SUGGESTION_COUNT) {
-    const { data, error } = await suggestionQuery(gap, cartIds)
+    let query = suggestionQuery(gap, cartIds);
+    if (categoryIds.length) query = query.in("categoryid", await groupCategoryIds(categoryIds));
+    const { data, error } = await query
       .order("retailprice", { ascending: true })
       .limit(SUGGESTION_COUNT);
     if (error) throw error;

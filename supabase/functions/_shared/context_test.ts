@@ -78,23 +78,48 @@ Deno.test("store.variants / orderByRef: PostgREST queries and numeric coercion",
         size: "M",
         color: "Red",
         stock: "3.000",
-        products: { name: "Kurti", retailprice: "1299.00", categoryid: "KUR", categories: { name: "Kurti" } },
+        products: {
+          name: "Kurti Internal - 2Pc",
+          display_title: "Red Cotton Kurti",
+          retailprice: "1299.00",
+          categoryid: "KUR",
+          categories: { name: "Kurti" },
+        },
+      }, {
+        variantid: "v2",
+        productid: "BC25002",
+        size: "L",
+        color: "Blue",
+        stock: 1,
+        products: { name: "Plain Kurti", display_title: null, retailprice: 999, categoryid: "KUR", categories: null },
       }]);
     }
     return jsonResponse(200, [{ id: "o-1", order_ref: "WEB-000001", subtotal: "1000.00", gateway_amount: "1080.00", shipping: "80" }]);
   });
-  assertEquals(await store.variants(["v1"]), [{
+  // Customer-facing name: the display title, else the internal name.
+  assertEquals(await store.variants(["v1", "v2"]), [{
     variantId: "v1",
     productId: "BC25001",
-    name: "Kurti",
+    name: "Red Cotton Kurti",
     size: "M",
     color: "Red",
     stock: 3,
     retailPrice: 1299,
     categoryId: "KUR",
     categoryName: "Kurti",
+  }, {
+    variantId: "v2",
+    productId: "BC25002",
+    name: "Plain Kurti",
+    size: "L",
+    color: "Blue",
+    stock: 1,
+    retailPrice: 999,
+    categoryId: "KUR",
+    categoryName: null,
   }]);
-  assert(decodeURIComponent(calls[0].url).includes("variantid=in.(v1)"));
+  assert(decodeURIComponent(calls[0].url).includes("variantid=in.(v1,v2)"));
+  assert(decodeURIComponent(calls[0].url).includes("display_title"));
   const o = await store.orderByRef("WEB-000001");
   assertEquals([o?.subtotal, o?.gateway_amount, o?.shipping], [1000, 1080, 80]);
   assert(decodeURIComponent(calls[1].url).includes("order_ref=eq.WEB-000001"));

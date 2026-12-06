@@ -176,6 +176,7 @@ export type OrderItemRow = {
 export type VariantRow = {
   variantId: string;
   productId: string;
+  /** Customer-facing title: products.display_title, else products.name. */
   name: string;
   size: string;
   color: string;
@@ -252,7 +253,7 @@ export function createStore(db: SupabaseClient): Store {
       const rows = check(
         await db
           .from("productsizecolors")
-          .select("variantid, productid, size, color, stock, products(name, retailprice, categoryid, categories(name))")
+          .select("variantid, productid, size, color, stock, products(name, display_title, retailprice, categoryid, categories(name))")
           .in("variantid", ids),
         "variants",
       ) as unknown as Record<string, unknown>[];
@@ -262,7 +263,8 @@ export function createStore(db: SupabaseClient): Store {
         return {
           variantId: String(r.variantid),
           productId: String(r.productid),
-          name: String(p.name ?? ""),
+          // Checkout shows the customer title; `name` is the internal stock name.
+          name: String(p.display_title || p.name || ""),
           size: String(r.size ?? ""),
           color: String(r.color ?? ""),
           stock: Number(r.stock ?? 0),

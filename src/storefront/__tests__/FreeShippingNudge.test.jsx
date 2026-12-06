@@ -3,10 +3,12 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { supabase } from "lib/supabaseClient";
 import { getProductImageUrl } from "../lib/productImage";
+import { fetchFilterOptions } from "../hooks/filterOptionsCache";
 import FreeShippingNudge from "../components/FreeShippingNudge";
 
 jest.mock("lib/supabaseClient", () => ({ supabase: { from: jest.fn() } }));
 jest.mock("../lib/productImage", () => ({ getProductImageUrl: jest.fn(), imageUrl: (url) => url }));
+jest.mock("../hooks/filterOptionsCache", () => ({ fetchFilterOptions: jest.fn() }));
 
 
 // Chainable PostgREST stand-in: every filter returns the builder, awaiting it
@@ -41,17 +43,23 @@ function renderNudge(props) {
   );
 }
 
+// Women's (SR saree, KUR kurti), men's (SJ-3P Jodhpuri suit, T-SHT) and kids'.
+const CATEGORIES = ["SR", "KUR", "SJ-3P", "T-SHT", "C-KP"].map((categoryid) => ({ categoryid }));
+
 let calls;
+let cartCategory;
 beforeEach(() => {
   calls = [];
+  cartCategory = "SR";
   getProductImageUrl.mockResolvedValue(null);
+  fetchFilterOptions.mockResolvedValue({ data: { categories: CATEGORIES }, error: null });
   supabase.from.mockImplementation(() => {
     const b = builder({ data: SUGGESTIONS, error: null }, calls);
     b.select = jest.fn((cols) => {
       calls.push(["select", cols]);
       // The cart-category lookup selects only categoryid.
       if (cols === "productid, categoryid") {
-        return builder({ data: [{ productid: "BC25001", categoryid: "SR" }], error: null }, calls);
+        return builder({ data: [{ productid: "BC25001", categoryid: cartCategory }], error: null }, calls);
       }
       return b;
     });
@@ -93,6 +101,25 @@ it("suggests in-stock products that close the gap, excluding cart items", async 
   expect(calls).toContainEqual(["gt", "productsizecolors.stock", 0]);
   expect(calls).toContainEqual(["limit", 4]);
   expect(calls).toContainEqual(["in", "categoryid", ["SR"]]);
+  await waitFor(() => expect(getProductImageUrl).toHaveBeenCalled());
+});
+
+it("fills the row from the cart's men / women / kids group only", async () => {
+  cartCategory = "SJ-3P";
+  renderNudge({ amount: 3500, cartItems: CART });
+  expect(await screen.findByText("Add one of these")).toBeInTheDocument();
+  // Same category first, then the rest of the men's group: no kurtis or saree.
+  expect(calls).toContainEqual(["in", "categoryid", ["SJ-3P"]]);
+  expect(calls).toContainEqual(["in", "categoryid", ["SJ-3P", "T-SHT"]]);
+  await waitFor(() => expect(getProductImageUrl).toHaveBeenCalled());
+});
+
+it("fills from any category when the cart's categories are unknown", async () => {
+  cartCategory = null;
+  renderNudge({ amount: 3500, cartItems: CART });
+  expect(await screen.findByText("Add one of these")).toBeInTheDocument();
+  expect(calls.filter(([m, col]) => m === "in" && col === "categoryid")).toEqual([]);
+  expect(fetchFilterOptions).not.toHaveBeenCalled();
   await waitFor(() => expect(getProductImageUrl).toHaveBeenCalled());
 });
 
