@@ -27,7 +27,7 @@ export default function MoreLikeThis({ product, colours }) {
       )
       .in("categoryid", group?.categoryIds ?? [categoryid])
       .neq("productid", productid)
-      .order("productid", { ascending: false })
+      .order("added_seq", { ascending: false })
       .limit(CANDIDATE_LIMIT)
       .then(({ data, error }) => {
         if (!active) return;

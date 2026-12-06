@@ -7,9 +7,9 @@ import {
 } from "../hooks/sortOptions";
 
 describe("sortOrderClause", () => {
-  it("defaults to newest (productid desc)", () => {
-    expect(sortOrderClause("newest")).toEqual({ column: "productid", ascending: false });
-    expect(sortOrderClause(undefined)).toEqual({ column: "productid", ascending: false });
+  it("defaults to newest (added_seq desc, the productid number)", () => {
+    expect(sortOrderClause("newest")).toEqual({ column: "added_seq", ascending: false });
+    expect(sortOrderClause(undefined)).toEqual({ column: "added_seq", ascending: false });
   });
   it("maps price ascending", () => {
     expect(sortOrderClause("price_asc")).toEqual({ column: "retailprice", ascending: true });
