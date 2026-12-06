@@ -2,18 +2,21 @@ import React from "react";
 import CategoryBand from "../components/home/CategoryBand";
 import HeroSlider from "../components/home/HeroSlider";
 import OfferBand from "../components/home/OfferBand";
-import DiwaliRail from "../components/home/DiwaliRail";
 import TailoringBand from "../components/home/TailoringBand";
-import NewArrivals from "../components/home/NewArrivals";
-import CategoryRail from "../components/home/CategoryRail";
+import ProductRail from "../components/home/ProductRail";
 import TrustBar from "../components/home/TrustBar";
 import BrandStory from "../components/home/BrandStory";
 import WeddingFunctionLinks from "../components/WeddingFunctionLinks";
 import Seo from "../components/Seo";
 import { HOME_DESCRIPTION, HOME_TITLE } from "../lib/seoText";
-import { CATEGORY_RAILS } from "../lib/homeRails";
+import { CATEGORY_RAILS, railHref } from "../lib/homeRails";
+import { getCollection } from "../lib/collections";
+import useHomeRails from "../hooks/useHomeRails";
+
+const CURATED = getCollection("diwali");
 
 export default function HomePage() {
+  const { loading, curated, newArrivals, rails } = useHomeRails();
   return (
     <>
       <Seo title={HOME_TITLE} description={HOME_DESCRIPTION} />
@@ -22,15 +25,21 @@ export default function HomePage() {
       <HeroSlider />
       <OfferBand />
       <WeddingFunctionLinks heading="Shop by Wedding Function" />
-      <DiwaliRail />
+      <ProductRail
+        title={CURATED.title}
+        products={curated}
+        loading={loading}
+        viewAllHref={`/collections/${CURATED.slug}`}
+      />
       <TailoringBand />
-      <NewArrivals />
+      <ProductRail title="New Arrivals" products={newArrivals} loading={loading} viewAllHref="/shop" tone="cream" />
       {CATEGORY_RAILS.map((rail, i) => (
-        <CategoryRail
+        <ProductRail
           key={rail.slug}
-          slug={rail.slug}
           title={rail.title}
-          maxPrice={rail.maxPrice}
+          products={rails[i] || []}
+          loading={loading}
+          viewAllHref={railHref(rail)}
           tone={i % 2 === 0 ? "white" : "cream"}
         />
       ))}

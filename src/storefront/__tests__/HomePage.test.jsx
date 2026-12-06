@@ -7,10 +7,9 @@ import HomePage from "../pages/HomePage";
 jest.mock("../components/home/CategoryBand", () => () => <div data-testid="category-band" />);
 jest.mock("../components/home/HeroSlider", () => () => <div data-testid="hero" />);
 jest.mock("../components/home/OfferBand", () => () => <div data-testid="offer-band" />);
-jest.mock("../components/home/DiwaliRail", () => () => <div data-testid="diwali-rail" />);
-jest.mock("../components/home/NewArrivals", () => () => <div data-testid="arrivals" />);
-jest.mock("../components/home/CategoryRail", () => (props) => (
-  <div data-testid="category-rail">{props.title}</div>
+jest.mock("../hooks/useHomeRails", () => () => ({ loading: true, curated: [], newArrivals: [], rails: [] }));
+jest.mock("../components/home/ProductRail", () => (props) => (
+  <div data-testid="rail" data-href={props.viewAllHref}>{props.title}</div>
 ));
 
 
@@ -33,9 +32,7 @@ describe("HomePage", () => {
     const band = screen.getByTestId("category-band");
     const hero = screen.getByTestId("hero");
     const offer = screen.getByTestId("offer-band");
-    const diwali = screen.getByTestId("diwali-rail");
-    const arrivals = screen.getByTestId("arrivals");
-    const categoryRails = screen.getAllByTestId("category-rail");
+    const [diwali, arrivals, ...categoryRails] = screen.getAllByTestId("rail");
     const trust = screen.getByRole("region", { name: /why shop with us/i });
     const story = screen.getByRole("link", { name: /our story/i });
 
@@ -50,14 +47,26 @@ describe("HomePage", () => {
 
   it("leads with the best sellers' price range, then the other rails", () => {
     renderHome();
-    const titles = screen.getAllByTestId("category-rail").map((r) => r.textContent);
+    const titles = screen.getAllByTestId("rail").map((r) => r.textContent);
     expect(titles).toEqual([
+      "Shaadi Shimmer",
+      "New Arrivals",
       "Kurta Pajama under ₹2,000",
       "Sarees under ₹2,000",
       "Lehengas",
       "Kurtis",
       "Everyday",
       "Sherwani",
+    ]);
+    expect(screen.getAllByTestId("rail").map((r) => r.dataset.href)).toEqual([
+      "/collections/diwali",
+      "/shop",
+      "/collections/kurta-pajama?max=1999",
+      "/collections/sarees?max=1999",
+      "/collections/lehengas",
+      "/collections/kurtis",
+      "/collections/everyday",
+      "/collections/sherwani",
     ]);
   });
 

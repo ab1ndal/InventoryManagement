@@ -5,7 +5,8 @@ import { renderHtml } from "../html";
 import { describePage } from "../pages";
 import { COLLECTIONS } from "../../storefront/lib/collections";
 import { HERO_SLIDES } from "../../storefront/lib/heroSlides";
-import { CATEGORY_RAILS, RAIL_SIZE, railHref } from "../../storefront/lib/homeRails";
+import { CATEGORY_RAILS, POOL_PAGE, planHomeRails, railHref } from "../../storefront/lib/homeRails";
+import { istDayKey } from "../../storefront/lib/productOrder";
 import { buildSitemap, sitemapResponse } from "../sitemap";
 
 const shell = fs.readFileSync(path.join(__dirname, "../../../public/index.html"), "utf8");
@@ -273,26 +274,31 @@ describe("describePage", () => {
     expect(page.bodyHtml).toContain("<h2>What are your shop hours?</h2><p>The shop is open 10 AM to 8:30 PM.");
   });
 
-  test("the home page lists the same rails the app shows, with the app's limit", async () => {
-    const q = rest();
+  test("the home page lists the same rails the app shows, picked by the app's planner", async () => {
+    const pool = [
+      { productid: "BC25001", categoryid: "SA", retailprice: 1500 },
+      { productid: "BC26001", categoryid: "KP", retailprice: 1200 },
+    ];
+    const cards = pool.map(({ productid }) => ({ ...product, productid, public_id: productid.toLowerCase() }));
+    const q = jest.fn((query) => Promise.resolve(query.startsWith("products?select=productid,") ? pool : cards));
     const page = await describePage("", q);
     const queries = q.mock.calls.map(([query]) => query);
-    expect(queries).toHaveLength(1 + CATEGORY_RAILS.length);
-    expect(queries.every((query) => query.endsWith(`&limit=${RAIL_SIZE}`))).toBe(true);
-    expect(queries[0]).not.toContain("categoryid");
+    expect(queries).toHaveLength(2);
     // Only pieces a customer can buy now, like the app's rails.
     queries.forEach((query) => {
-      expect(query).toMatch(/select=[^&]*,in_stock:productsizecolors!inner\(productid\)&/);
-      expect(query).toContain("&in_stock.stock=gt.0&");
+      expect(query).toContain("in_stock:productsizecolors!inner(productid)");
+      expect(query).toContain("&in_stock.stock=gt.0");
     });
-    CATEGORY_RAILS.forEach((rail, i) => {
-      const query = queries[i + 1];
-      expect(query).toContain("categoryid=in.(");
-      if (rail.maxPrice) expect(query).toContain(`&retailprice=lte.${rail.maxPrice}`);
-      else expect(query).not.toContain("retailprice=lte");
-      expect(page.bodyHtml).toContain(`<h2><a href="${railHref(rail)}">${rail.title}</a></h2>`);
-    });
+    expect(queries[0]).toContain(`&order=productid&limit=${POOL_PAGE}&offset=0`);
+    const plan = planHomeRails(pool, istDayKey());
+    expect(queries[1]).toContain(
+      `&productid=in.(${[...plan.curated, ...plan.newArrivals, ...plan.rails.flat()].join(",")})`
+    );
+    expect(page.bodyHtml).toContain('<h2><a href="/collections/diwali">Shaadi Shimmer</a></h2>');
     expect(page.bodyHtml).toContain('<h2><a href="/shop">New Arrivals</a></h2>');
+    CATEGORY_RAILS.filter((_, i) => plan.rails[i].length).forEach((rail) =>
+      expect(page.bodyHtml).toContain(`<h2><a href="${railHref(rail)}">${rail.title}</a></h2>`)
+    );
   });
 
   test("the custom tailoring page shows the Hinglish line and the occasions the app shows", async () => {
