@@ -366,9 +366,9 @@ describe("product-id scope (curated collections)", () => {
       const { result } = renderShop({ scopeCategoryIds: SCOPE, featuredSort: true }, "/collections/sangeet");
       act(() => result.current.setSortBy("newest"));
       await waitFor(() =>
-        expect(queries.some((c) => c.some(([m, col]) => m === "order" && col === "productid"))).toBe(true)
+        expect(queries.some((c) => c.some(([m, col]) => m === "order" && col === "added_seq"))).toBe(true)
       );
-      const newest = queries.find((c) => c.some(([m, col]) => m === "order" && col === "productid"));
+      const newest = queries.find((c) => c.some(([m, col]) => m === "order" && col === "added_seq"));
       expect(newest).toContainEqual(["range", 0, 23]);
     });
 
@@ -379,7 +379,7 @@ describe("product-id scope (curated collections)", () => {
       expect(result.current.sortOptions.map((o) => o.value)).toEqual(["newest", "price_asc", "price_desc"]);
       await waitFor(() => expect(queries.some((c) => c.some(([m]) => m === "range"))).toBe(true));
       const listQuery = queries.find((c) => c.some(([m]) => m === "range"));
-      expect(listQuery).toContainEqual(["order", "productid", { ascending: false }]);
+      expect(listQuery).toContainEqual(["order", "added_seq", { ascending: false }]);
     });
   });
 
