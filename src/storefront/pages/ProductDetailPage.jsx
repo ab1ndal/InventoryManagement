@@ -27,6 +27,7 @@ import { flyToCart } from "../lib/flyToCart";
 import MoreLikeThis from "../components/product/MoreLikeThis";
 import { useCart } from "../context/CartContext";
 import Seo from "../components/Seo";
+import LoadError from "../components/shop/LoadError";
 import { DELIVERY_ESTIMATE, PRICE_NOTE, RETURNS_BADGE, stockNote, heldNote } from "../lib/deliveryEstimate";
 import { stripMarkdown, whatsappProductUrl } from "../lib/productText";
 import { missingChoiceLabel, missingChoiceRow } from "../lib/variantChoice";
@@ -245,7 +246,7 @@ export default function ProductDetailPage() {
 }
 
 function ProductDetail({ publicId, param }) {
-  const { product, variants, loading, error } = useProduct(publicId);
+  const { product, variants, loading, error, notFound, retry } = useProduct(publicId);
   const productid = product?.productid;
   const canonicalPath = product ? productPath(product) : null;
   const navigate = useNavigate();
@@ -311,8 +312,18 @@ function ProductDetail({ publicId, param }) {
     return <ProductLoading />;
   }
 
-  if (error || !product) {
+  if (notFound) {
     return <ProductNotFound />;
+  }
+
+  // A failed read is not a missing product: no noindex, or a passing failure while a search engine
+  // renders the page would drop a live product from search.
+  if (error || !product) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-svh">
+        <LoadError message="Couldn't load this product." onRetry={retry} />
+      </div>
+    );
   }
 
   const categoryName = product.categories?.name;

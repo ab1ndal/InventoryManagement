@@ -1,8 +1,8 @@
-// AI-written captions wrap random phrases in Markdown bold (**…**). The
+// AI-written captions wrap phrases in Markdown bold (**…**) and italic (*dupatta*). The
 // storefront shows plain prose, so the markers are dropped — paired or not —
 // rather than half-rendered as stray asterisks.
 export function stripMarkdown(text) {
-  return (text ?? "").replace(/\*\*/g, "").replace(/[ \t]{2,}/g, " ").trim();
+  return (text ?? "").replace(/\*/g, "").replace(/[ \t]{2,}/g, " ").trim();
 }
 
 const WHATSAPP_NUMBER = "919810873280";
