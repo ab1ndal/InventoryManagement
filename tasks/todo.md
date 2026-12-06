@@ -10,6 +10,20 @@ Shipped and live 2026-12-05: #244 Monthly Sales paging + expired discounts, #245
 and /collections/wedding-guest, #249 home rails in-stock only, #250 Dashboard one RPC (migration applied + recorded)
 + clarity fixes + salesperson table removed, #251 admin page loads faster (Inventory parallel paging, guard dedupe).
 
+OPEN PRs (2026-12-05 session, all built + tested, none merged: `gh pr merge` was blocked by the auto-mode
+classifier, so the owner merges or allows it; run regress.sh before/after each, one at a time):
+  - #261 home rails: no product twice on the page, category rails reshuffle daily (IST date), shared planner for app
+    + crawler HTML (owner: "I see same things over and over again on home page"). Local check vs live data: 96 cards,
+    96 unique, no console errors. Merge first.
+  - #262 wedding pages "Featured" round-robin (bride -> groom -> gown -> women's suit -> kids). Local check: Shaadi
+    opens lehenga, then groom. Merge second (adds same productOrder.js as #261, identical bytes).
+  - #263 DRAFT Newest by real recency: generated column products.added_seq. Needs owner OK for the migration, apply
+    it, then rebase on #261/#262 and merge. Dry-run on prod (rolled back) OK.
+  - #264 Express shipping (contract below). Release: owner OK -> migration orders.shipping_speed -> deploy
+    checkout-quote, create-order, admin-order-action -> merge. Owner decisions listed in the PR body.
+  - GAP found: live Standard rule is surface-median only; the agreed "air if <= Rs 50 dearer and >= 2 days faster"
+    clause (rule of 2026-12-06 below) is NOT built. Changes live prices -> owner OK before building.
+
 NEXT 1: Shopper UX fixes (owner picked 3 of 4, 2026-12-05; "sold-out last" NOT chosen). Owner rule: OK as long as
   no regression -> run ~/dev/BindalsCreation/audits/2026-12-05-ux/regress.sh before AND after every merge (12 live
   checks: status + content + region); revert at once if any differs.
@@ -34,14 +48,14 @@ NEXT 1: Shopper UX fixes (owner picked 3 of 4, 2026-12-05; "sold-out last" NOT c
     Express is NOT free above Rs 5,000 (owner 2026-12-05): Standard stays free there, Express charged its rate.
     Rule AGREED 2026-12-06 (24-city live sample): Standard = median good surface; air if <= Rs 50 dearer and >= 2
     days faster; air if no surface (Mumbai). Express shown only if fastest good air >= 2 days faster than Standard.
-  - RESUME HERE (2026-12-06, fresh session): build Express (not started; empty branch deleted). Contract drafted:
+  - BUILT as PR #264 (2026-12-05), not released. Contract was: Contract drafted:
     quote/create-order request `speed: "standard"|"express"`; response `speed` + `shippingOptions {standard:{shipping,
     delivery}, express:{...}|null}`; one Shiprocket call returns both (rate() keeps standard for process.ts);
     express full rate even >= Rs 5,000; express requested but gone at create -> price_changed (client re-quotes);
     migration orders.shipping_speed text default 'standard' + online_order_create copy (latest body in
     schema/migration_orders_promised_by.sql); checkout radio after pincode; admin sees speed. Owner OKs migration
     + deploy before go-live.
-  - APPROVED 2026-12-06, build next session: /collections/shaadi default "Featured" sort = round-robin bride (LE/SA) ->
+  - BUILT as PR #262 (2026-12-05): /collections/shaadi default "Featured" sort = round-robin bride (LE/SA) ->
     groom (SW/SHR/SJ/S3P) -> gown -> women's suit -> kids, newest within group (today top 16 under Newest are all
     men's suits; 63 lehengas buried). Same for other wedding pages. Also fix the bugs: Newest sorts productid as TEXT
     (BC25876 above BC253019) -> sort by real recency; keep Newest/price sorts in the menu.
