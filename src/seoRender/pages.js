@@ -3,7 +3,16 @@
 
 import { COLLECTIONS, getCollection, segmentsFilter } from "../storefront/lib/collections";
 import { HERO_SLIDES } from "../storefront/lib/heroSlides";
-import { CATEGORY_RAILS, IN_STOCK_COLUMN, IN_STOCK_EMBED, RAIL_SIZE, railHref } from "../storefront/lib/homeRails";
+import {
+  CATEGORY_RAILS,
+  IN_STOCK_COLUMN,
+  IN_STOCK_EMBED,
+  POOL_COLUMNS,
+  POOL_PAGE,
+  planHomeRails,
+  railHref,
+} from "../storefront/lib/homeRails";
+import { istDayKey } from "../storefront/lib/productOrder";
 import {
   GOOGLE_MAPS_URL,
   NAV_LINKS,
@@ -327,22 +336,31 @@ function heroPreloads() {
     : [{ href: url }];
 }
 
-// The same rails the app shows: newest in-stock products, then the newest in-stock in each category rail.
+// The same rails the app shows, picked by the same planHomeRails for the same day.
 async function homePage(rest) {
   const inStock = `&${IN_STOCK_COLUMN}=gt.0`;
-  const newest = `products?select=${LIST_FIELDS},${IN_STOCK_EMBED}${inStock}&order=productid.desc&limit=${RAIL_SIZE}`;
-  const [arrivals, ...railProducts] = await Promise.all([
-    rest(newest),
-    ...CATEGORY_RAILS.map(({ slug, maxPrice }) =>
-      rest(
-        `products?${collectionQuery(getCollection(slug), `,${IN_STOCK_EMBED}`)}${inStock}${maxPrice ? `&retailprice=lte.${maxPrice}` : ""}` +
-          `&order=productid.desc&limit=${RAIL_SIZE}`
-      )
-    ),
-  ]);
+  const pool = [];
+  for (let offset = 0; ; offset += POOL_PAGE) {
+    const page = await rest(
+      `products?select=${POOL_COLUMNS.replace(/ /g, "")}${inStock}&order=productid&limit=${POOL_PAGE}&offset=${offset}`
+    );
+    pool.push(...page);
+    if (page.length < POOL_PAGE) break;
+  }
+  const plan = planHomeRails(pool, istDayKey());
+  const ids = [...plan.curated, ...plan.newArrivals, ...plan.rails.flat()];
+  const rows = ids.length
+    ? await rest(`products?select=${LIST_FIELDS},${IN_STOCK_EMBED}${inStock}&productid=in.(${ids.join(",")})`)
+    : [];
+  const byId = new Map(rows.map((p) => [p.productid, p]));
+  const pick = (list) => list.map((id) => byId.get(id)).filter(Boolean);
+  const curated = getCollection("diwali");
   const rails = [
-    `<h2>${link("/shop", "New Arrivals")}</h2>${productList(arrivals)}`,
-    ...CATEGORY_RAILS.map((rail, i) => `<h2>${link(railHref(rail), rail.title)}</h2>${productList(railProducts[i])}`),
+    `<h2>${link(`/collections/${curated.slug}`, curated.title)}</h2>${productList(pick(plan.curated))}`,
+    `<h2>${link("/shop", "New Arrivals")}</h2>${productList(pick(plan.newArrivals))}`,
+    ...CATEGORY_RAILS.map(
+      (rail, i) => `<h2>${link(railHref(rail), rail.title)}</h2>${productList(pick(plan.rails[i]))}`
+    ),
   ].join("");
   const collections = COLLECTIONS.map((c) => `<li>${link(`/collections/${c.slug}`, c.title)}</li>`).join("");
   return {
