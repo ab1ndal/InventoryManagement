@@ -5,6 +5,18 @@ reference facts still needed.
 
 ## ▶ PICKUP (updated 2026-12-06 evening; resume here)
 
+2026-12-06 late: MERGED + live (regress.sh 12/12 no diff): #273 checkout labels/autofill, #274 dead-end pages
+  (search + category tiles), #275 Clarity loader (off until REACT_APP_CLARITY_ID set in Vercel) + GA4 digest
+  (`node scripts/ga4-digest.mjs`, output in private audits/digests/), #276 colour row before size, #277 denser
+  phone collection screen. 33 of 43 generic titles applied (atomic update; files in private audits/2026-12-06-titles/);
+  10 flagged wait on shop check S5. Remote: 112 merged branches deleted; agent worktrees removed.
+  Owner decisions 2026-12-06: no courier exchanges (site stays in-store only); new orders save customer title
+  (migration on online_order_create); colour filter most-common first (counts in get_shop_available_options);
+  hide the extra search box on phones on dead-end pages; no wedding tile; privacy policy date -> 6 Dec 2026.
+  Parked: abandoned-cart email (cart_items has 0 rows ever: all shoppers are guests).
+  NEXT: PR #278 (small fixes) merge -> redeploy checkout-quote + create-order -> regress; then build the 4 owner
+  decisions above; owner sends Clarity id (~1 hr).
+
 2026-12-06 evening: MERGED + live (regress.sh no diff after each): #268 cleanup, #269 GA4 ecommerce events (live hits
   seen), #271 one checkout total + WhatsApp bubble hidden on cart/checkout/drawer, #267 men's pages (jodhpuri-suits,
   nehru-jackets, coat-pant-suits). #266 Standard air swap LIVE (owner deployed 4 functions 20:45 UTC; 12-pincode re-quote identical to baseline, no city met the air rule):
@@ -27,9 +39,9 @@ MERGED 2026-12-06 (owner OK): #263 Newest by added_seq (migration applied + `_mi
   #264 Express (migration applied + recorded, checkout-quote / create-order / admin-order-action deployed, then merged;
   live quote: Bengaluru Std 300 / Exp 520 3 days sooner; Mumbai + Delhi no Express). regress.sh no diff after each.
   First real Express order not seen yet.
-  - NEXT SESSION (owner APPROVED 2026-12-06, build it): Standard = air when air is <= Rs 50 dearer and >= 2 days
-    faster than the median good surface courier (rule of 2026-12-06 below). Live Standard is still surface-median only.
-    Then code work: GA4 ecommerce events, men's pages, 40 unique titles, Delhi checkout replay.
+  - DONE: Standard air swap (#266), GA4 ecommerce events (#269), men's pages (#267, #272).
+  - OPEN: unique titles. 2026-12-06 live count: 43 visible products have no title_detail; 31 share 8 titles.
+  - OPEN: replay the stalled Delhi mobile checkout.
 
 NEXT 1: Shopper UX fixes (owner picked 3 of 4, 2026-12-05; "sold-out last" NOT chosen). Owner rule: OK as long as
   no regression -> run ~/dev/BindalsCreation/audits/2026-12-05-ux/regress.sh before AND after every merge (12 live
@@ -49,40 +61,27 @@ NEXT 1: Shopper UX fixes (owner picked 3 of 4, 2026-12-05; "sold-out last" NOT c
     201001 150, 110001 180, 226001 270, 560001 300, 781001 250, 400001 520 (Mumbai high: check courier list on a real
     order). Fallback slabs still cheapest-based (owner: keep for now). Checkout UI not seen live (needs sign-in).
     Shop CLOSED TUESDAY (owner 2026-12-05): shop processing days skip Tuesday; courier days do not.
-  - NEXT after that PR: Express shipping (owner 2026-12-05): after pincode, radio Standard (median courier) / Express
-    (fastest good-rated courier, its price + date), Express shown only if >=1 day faster; same 1-2 shop days;
-    order stores the choice and booking uses the express courier.
-    Express is NOT free above Rs 5,000 (owner 2026-12-05): Standard stays free there, Express charged its rate.
-    Rule AGREED 2026-12-06 (24-city live sample): Standard = median good surface; air if <= Rs 50 dearer and >= 2
-    days faster; air if no surface (Mumbai). Express shown only if fastest good air >= 2 days faster than Standard.
-  - BUILT as PR #264 (2026-12-05), not released. Contract was: Contract drafted:
-    quote/create-order request `speed: "standard"|"express"`; response `speed` + `shippingOptions {standard:{shipping,
-    delivery}, express:{...}|null}`; one Shiprocket call returns both (rate() keeps standard for process.ts);
-    express full rate even >= Rs 5,000; express requested but gone at create -> price_changed (client re-quotes);
-    migration orders.shipping_speed text default 'standard' + online_order_create copy (latest body in
-    schema/migration_orders_promised_by.sql); checkout radio after pincode; admin sees speed. Owner OKs migration
-    + deploy before go-live.
-  - BUILT as PR #262 (2026-12-05): /collections/shaadi default "Featured" sort = round-robin bride (LE/SA) ->
-    groom (SW/SHR/SJ/S3P) -> gown -> women's suit -> kids, newest within group (today top 16 under Newest are all
-    men's suits; 63 lehengas buried). Same for other wedding pages. Also fix the bugs: Newest sorts productid as TEXT
-    (BC25876 above BC253019) -> sort by real recency; keep Newest/price sorts in the menu.
+  - DONE: Express shipping LIVE (#264). Rules: Express is NOT free above Rs 5,000 (Standard stays free there);
+    Standard = median good surface, air if <= Rs 50 dearer and >= 2 days faster, air if no surface (Mumbai);
+    Express shown only if fastest good air >= 2 days faster than Standard. First real Express order not seen yet.
+  - DONE: wedding Featured round-robin (#262) and Newest by real recency (#263).
   - NEXT SESSION (owner 2026-12-06): Porter Express for Delhi NCR (110/121/122/201): surface already 2 days there, air no
     faster, Porter = only faster local option. Owner 2026-12-06 (later): WANTS faster local delivery -> integrate Porter API in a NEW session (start with integration options research, then build). Path: owner submits form at
     porter.in/api-integrations -> UAT key -> live fare quote at checkout (needs lat/lng geocoding of address,
     2-wheeler 20 kg). Open: fee (live fare vs zone flat fee), promise (next open day vs same-day cutoff),
     Ghaziabad -> Delhi/Gurgaon cross-city on 2-wheeler. Notes: docs/superpowers/specs/2026-12-01-api-notes-porter.md.
-  - NEXT: pick from remaining report ideas below (shipping-cost mismatch first: P2, checkout shows two totals).
-  - Report (private, GA4 figures): ~/dev/BindalsCreation/audits/2026-12-05-ux/REPORT.md. Remaining ideas there:
-    shipping-cost mismatch on checkout, WhatsApp bubble over Checkout, autofill, saree blouse line, red in filter.
+  - DONE: shipping-cost mismatch (one checkout total) + WhatsApp bubble hidden in buying path (#271).
+  - NEXT: remaining report ideas: autofill, saree blouse line, red in filter. Report (private, GA4 figures):
+    ~/dev/BindalsCreation/audits/2026-12-05-ux/REPORT.md.
   Wedding pages LIVE 2026-12-05 (#252). Wedding is PERMANENT: no season wording, no hub page, no header link.
 
 NEXT 2: Refactor audit items 1-3 (private report ~/dev/BindalsCreation/audits/2026-12-05-refactor/REPORT.md):
   1. DONE 2026-12-05: bill_delete_draft RPC LIVE (#255), migration applied + recorded.
-  2. ProductTable paging: done in #251 (now throws/logs) - verify and close.
+  2. DONE: ProductTable paging throws/logs on any failed read (#251 id reads, #268 visible page, with tests).
   3. Unpaged reads stopping at 1000: DONE, LIVE 2026-12-05 (#253 customer form, #254 home category band).
-     Note: products ordered by productid as TEXT (BC25876 sorts above BC253019); pre-existing, newest = string max.
-  Later: shared bill_save payload (app + CLI readable errors), Monthly Sales + customer spend to SQL, unused deps
-  (plotly.js, react-datepicker, web-vitals), dead Navbar.js, two toast systems, duplicated helpers.
+  DONE #268: react-datepicker, web-vitals, dead Navbar.js removed (plotly.js stays: required peer of react-plotly.js).
+  Later: shared bill_save payload (app + CLI readable errors), Monthly Sales + customer spend to SQL, two toast
+  systems, duplicated helpers.
   CustomerTable shows zero spend (not an error) if its bills read fails.
 - InventoryPage still reads profiles itself (could reuse guard profile). ~300 ms lazy-load after guard.
 
@@ -91,7 +90,7 @@ Other open:
   src/seoRender/feed.js feedItem only if stuck/disapproved.
 - Owner/staff: OWNER-QUESTIONS.md S1-S3 (lehenga colours, Rohit size, supplier catch-up); drafts FY26-000494, -000498;
   PR #243 OAuth, PR #229 WhatsApp number, Google Ads.
-- Cleanup: agent worktrees under .claude/worktrees/ (git worktree remove) and merged local branches.
+- BC25022 still has price 0 in admin (checked 2026-12-06), so it stays hidden: owner to set the price.
 - Mockup generator: https://garment-mockup-gen.vercel.app
 
 Owner approvals standing: review-then-merge agent PRs one at a time, verify live after each. Prod migrations still
@@ -118,11 +117,11 @@ Waiting, nothing to do:
 Claude, next:
 - [x] 2026-12-05 gift code cap LIVE: migration applied + recorded, PR #245 merged, run-jobs v40 deployed.
       GET500 header promo removed (PR #246, live-checked).
-- [ ] 2026-12-05 Admin latency (code-only, measured from US): Inventory 8.2 s = 12 sequential products_admin pages
+- [x] 2026-12-05 (DONE #251) Admin latency (code-only, measured from US): Inventory 8.2 s = 12 sequential products_admin pages
       then 4 productsizecolors pages (fetch pages in parallel, variants alongside); every page ~1-2 s of
       claim_admin_invite + profiles (twice on superadmin routes) + order badge queries before content (run invite
       claim once at sign-in, role once, badges non-blocking); Customers loads customers then bills (parallel).
-- [ ] 2026-12-05 Dashboard speed (owner approved migration): one RPC returning the period's bills + items with
+- [x] 2026-12-05 (DONE #250) Dashboard speed (owner approved migration): one RPC returning the period's bills + items with
       cost_price + salesperson ids as jsonb (security invoker; costs via variant_costs, which is is_admin()-filtered),
       replacing ~10 sequential requests (~8.6 s). Keep component logic unchanged. Same PR: no blank cards on
       "Add FY", stop margin line at current month, partial-month marker, "Unassigned" salesperson row,
@@ -141,7 +140,7 @@ Claude, next:
 - [x] Bill PDFs: FY26-000394/395 (2026-11-07) are 175 KB each, down from 5-7 MB.
 - [x] Vercel Oct 8 - Nov 7 (Hobby): Fast Data Transfer 3.29 GB of 100 GB, Fast Origin Transfer 370 MB of 10 GB. CLI `vercel metrics` needs Pro; read the dashboard usage page.
 - [ ] PR #196 LIVE 2026-11-07: customer phone as +91 box + number box (no live reformat), "Add this customer" prefilled from the bill search. Owner to try on the next new customer. Supplier form same field, PR #197 LIVE 2026-11-07 (extra numbers stay free text, no +91: landlines).
-- [ ] Merchant Center: fix what Google flags, then point the source at the full feed (778 items). Held 2026-11-04: review still running. AI labels: owner decided none (2026-11-06).
+- [x] (Full feed switched 2026-11-14) Merchant Center: fix what Google flags, then point the source at the full feed (778 items). Held 2026-11-04: review still running. AI labels: owner decided none (2026-11-06).
 - [ ] Order emails: Gmail filed a real order's emails in Spam. PR #172 is live but unproven: both formats reached the Inbox on the one test account. Check placement on the next real orders. Own-domain sending is the lasting fix, not possible for now.
 - [ ] Shiprocket Brand Name set to Bindals Creation 2026-11-04: confirm on the next Shiprocket email.
 
@@ -155,8 +154,8 @@ Claude, next:
 - Manual tracking number added after "Picked up": send the customer an email? Carrier links: not now. Edit after
   delivery: stays allowed.
 - Storage (~16 GB, Supabase Pro so within quota): `mockups-temp` 8.2 GB = 1,536 unreviewed batch mockups for 716
-  products with no photo (review, shrink to WebP, or drop and mark cards rejected); `mockups` 4.4 GB of archival PNGs
-  never served (copy off Supabase, delete, stop `upload_archival` in mockup-generator `publish.py`).
+  products with no photo (review, shrink to WebP, or drop and mark cards rejected). DONE 2026-12-06 (owner OK): archival PNGs in `mockups` deleted
+  (5 GB freed) and mockup-generator stopped publishing them (its PR #22).
 - Old bill PDFs: new ones are JPEG since #189 (expect ~0.2 MB; confirm on the next saved bill). Regenerating the 386
   stored 6 MB bills needs owner OK. Regenerate path leaves old `-v<timestamp>` files (17 orphans, 108 MB).
 - Bill line discount in ₹ instead of % (deferred 2026-11-11): form state keeps `quickDiscountPct`, so ₹ entry
@@ -192,7 +191,7 @@ return `x-robots-tag: all`, sitemap lists 1,028 photos, feed has 778 valid items
 - [x] Kids collection + header link LIVE 2026-11-06 (PR #191): all five C- categories, 5 kurta pajamas at launch; more join as photos are approved. Indexing requested for `/collections/kids` 2026-11-06 (was "URL is not on Google", referring page none detected).
 - [x] Home offer band LIVE 2026-11-09 (PR #206): gold band under the hero, offer in `HOME_OFFER` (siteConfig.js), hides after `endsOn`. Swap the config when GET500 ends 2026-11-30. GA4 baseline 5-8 Nov: ~11 real visitors, 0 add to cart.
 - [x] 2026-11-09 overnight: "since 2017" hero line (PR #207); KP + saree rails under ₹2,000 lead home (PR #208, live, crawler HTML checked); 10 indexing requests (BC26170, BC25796, BC25784, BC25783, BC25782, BC25876, BC252624, BC252622, BC252621, BC252116). Owner review files at repo root (git-excluded): CATEGORY-ASSESSMENT.md, PHOTO-PRIORITY.md, COUNTER-CARD.pdf.
-- [ ] Owner: online pricing decision; check counter card Hindi; OK to hide sold-out from home rails; slip batch 391-416 blocked on Downloads access (slip-to-cli/runs/2026-11-08/report.md).
+- [ ] Owner: online pricing decision; check counter card Hindi; slip batch 391-416 blocked on Downloads access (slip-to-cli/runs/2026-11-08/report.md).
 - [x] Shipping markup (plan 1.5) LIVE 2026-11-06 (PR #192): free delivery across India at ₹5,000+ only; below that is a courier quote, so no rate stated. Rich Results Test on /contact 2026-11-06: 4 valid (Local business, Organization, Return policy, Shipping policy); warnings were optional `priceRange` (left out: no fixed value stays true) and `refundType` (added as FullRefund, PR #195, live).
 - [x] Decided 2026-11-06 (owner): no AI labels on feed text or photos; owner vets every photo and text in detail. PR #193 closed, branch `feat/feed-ai-text` kept. Risk accepted: Google Merchant Center asks for `structured_title`/`structured_description` and IPTC `DigitalSourceType` on AI content, with no review exemption (support.google.com/merchants/answer/14743464). Revisit if Merchant Center flags items. Do not reopen otherwise.
 - [x] IndexNow LIVE 2026-11-06 (PR #194): daily 08:00 IST workflow sends sitemap changes to Bing and other IndexNow engines; first run sent all 850 pages (status 200; the very first try got 403 SiteVerificationNotCompleted, fine minutes later). A failed run emails via GitHub; state is kept so the next day retries.
@@ -206,9 +205,9 @@ return `x-robots-tag: all`, sitemap lists 1,028 photos, feed has 778 valid items
 - [ ] Rankings baseline 2026-11-14 (Search Console API, 2026-08-14 to 2026-11-13): 887 impressions, 26 clicks; by month Aug 161/5, Sep 55/0, Oct 230/7, Nov 1-13 441/14. All 32 queries are brand queries ("bindals ghaziabad" pos 3.5, "bindal ghaziabad" 4.4, "bindals" 10.1, the last shared with an unrelated Delhi "Bindals" chain). Non-brand: one impression ("kurta pajama for men in ghaziabad", pos 8). Page titles already target "<category> in Ghaziabad", so the gap is index coverage and authority, not markup. Re-run monthly with the same date window length.
 - [ ] AI answers baseline 2026-11-14 (Google AI Mode and ChatGPT; Perplexity needs sign-in, Copilot opened a work account, both skipped). Category questions, shop named in 0 of 8 answers: "best saree shop in Ghaziabad", "where to buy lehenga in Ghaziabad", "kurta pajama shop in Ghaziabad" (both engines), "custom lehenga stitching from photo in Ghaziabad" (AI Mode). Both engines list Maps shops by rating and review count: named shops have 160 to 2,500 reviews at 4.2 to 4.9; this shop has 25 at 3.8. Brand question "Bindal's Creation Ghaziabad": both correct. AI Mode drew on the site and Instagram (since 2017, Sihani Gate, tailoring, WhatsApp); ChatGPT drew on Maps and a WedMeGood listing (bridal budget ₹20,000 to ₹90,000) and missed men's wear and tailoring. Levers, in order: Google reviews (3.2, counter card), more indexed pages. Owner 2026-11-14: JustDial and WedMeGood listings are stale and were made by those sites, not the shop; option is to claim and correct them (owner, phone code), not create new ones.
   - Nearby comparison 2026-11-14 (Google Maps): Turab Nagar / Naya Ganj saree shops Vishal Saree Centre 4.9 (601), Palki 3.9 (522), Aashima 3.8 (368), Nitara 3.6 (83), Jindal Sarees 3.8 (48). Wider central Ghaziabad: Manyavar 4.9 (2,553), Odhni 4.8 (2,100), Frontier Cloth House 5.0 (679), Shagun Sarees 4.1 (530), Shagun Apparel 4.9 (385), Milan Fashion 4.9 (352). Shop: 3.8 (25). Websites: Vishal has an info-only site, Odhni a full online store (Shopify), most market shops none.
-- [ ] Proposed 2026-11-14, awaiting owner go-ahead: Google review line in the bill WhatsApp message (`src/admin/components/BillTable.js` ~178, wording needs owner OK) plus a "Review us on Google" footer link. Review link already on Contact and delivered orders. Unknown: how often staff use the WhatsApp bill button.
+- [x] DONE #247 (2026-12-05), footer link not added: Google review line in the bill WhatsApp message (`src/admin/components/BillTable.js` ~178, wording needs owner OK) plus a "Review us on Google" footer link. Review link already on Contact and delivered orders. Unknown: how often staff use the WhatsApp bill button.
 - Next session: request indexing from BC25003 (10/day). Repeat the same questions monthly.
-- [ ] Titles for the 701 untitled live products drafted 2026-11-14 (photo-checked; 29 held for colour or wrong-photo questions). Review file `TITLE-REVIEW.html` (repo root, git-excluded, self-contained) goes to a reviewer; they send back `title-review-results-*.json`; then apply approved titles to prod after owner sees the summary.
+- [x] (701 of 701 LIVE 2026-11-15) Titles for the 701 untitled live products drafted 2026-11-14 (photo-checked; 29 held for colour or wrong-photo questions). Review file `TITLE-REVIEW.html` (repo root, git-excluded, self-contained) goes to a reviewer; they send back `title-review-results-*.json`; then apply approved titles to prod after owner sees the summary.
 - [ ] Customer title on order lines: PR #198 LIVE 2026-11-08 (owner 2026-11-07: title fine everywhere, incl. bills and Shiprocket; old orders keep the name). Product code next to it for exchanges: PR #199 merged + migration applied 2026-11-08 (customer order lookup, account orders, admin return dialogs live). `order-status` (v24) and `run-jobs` (v31) deployed 2026-11-08, so the order link page and emails show the code too. Check both on the next real order.
 - [x] Needs title list in admin: Inventory toggle, PR #173.
 - [x] Collection intro text removed 2026-11-05 (owner: no page descriptors). Step 2.5 now waits for real buying advice from the owner.
@@ -218,7 +217,7 @@ return `x-robots-tag: all`, sitemap lists 1,028 photos, feed has 778 valid items
 - [ ] Google Ads account, for Keyword Planner volumes (2.1).
 - [x] Merchant Center account 5899745962 set up 2026-11-05: test feed `?sample=25` under review, account shipping flat ₹250 under ₹5,000. Full feed after the review (see Claude, next).
 - [x] Merchant Center 2026-11-14: test feed 49/49 approved, zero issues. Full feed switched on (787 items, 0 file issues). Return window 7 days set, packing days skip Tuesday, customer-service contact added. PR #217 LIVE: feed sends material, product_type and closer Google categories. API access via the reader service account (Admin, owner's choice).
-- [ ] Merchant Center ~2026-11-16: read approvals on all 787 and fix rejections. Early read 2026-11-14 (API): 811 products, 777 approved, 8 pending, 26 disapproved for `image_link_internal_error` ("Image not processed"). All 26 image URLs return 200 webp like approved ones, so Google-side; expect them to clear on the next daily fetch. Phone verification deferred to 2026-11-15: no phone set in Business info yet; owner gives shop number, SMS code goes to the shop phone. Watch for "incorrect shipping cost": account says flat ₹250 under ₹5,000, checkout uses a live quote.
+- [x] (Superseded: see Other open, recheck ~2026-12-12) Merchant Center ~2026-11-16: read approvals on all 787 and fix rejections. Early read 2026-11-14 (API): 811 products, 777 approved, 8 pending, 26 disapproved for `image_link_internal_error` ("Image not processed"). All 26 image URLs return 200 webp like approved ones, so Google-side; expect them to clear on the next daily fetch. Phone verification deferred to 2026-11-15: no phone set in Business info yet; owner gives shop number, SMS code goes to the shop phone. Watch for "incorrect shipping cost": account says flat ₹250 under ₹5,000, checkout uses a live quote.
   - 2026-11-19 read: 812 products, 787 approved, 25 still disapproved `image_link_internal_error` (did not clear after 5 daily fetches). Compared with approved: same webp format (VP8), same sizes, same upload date (2026-10-22), same headers and speed through the `/images/` rewrite. No site-side difference found. Proposed fix (awaiting owner OK): cache-bust only these 25 image URLs (`?v=2`) so Google fetches them as new images.
 - [x] Business Profile website link fixed: Google Search panel shows `http://www.bindalscreations.com/` (checked 2026-11-05), which 308s to `https://www.`.
 - [x] Bing Webmaster Tools site added 2026-11-06 (data takes up to 48 h). Sitemap submitted there 2026-11-07 (property `bindalscreations.com`). AI training and grounding: no setting needed, both default to Allow and the site sends no NoArchive/NoCache (Bing blog 2026-10-30; new rules from 2027-02-01). Check Site Explorer and Search Performance after 2026-11-09.
@@ -253,7 +252,7 @@ Untested against real services: payment on production keys (task above) and Proc
 - Optional: Cashfree API + success-rate alerts (dashboard → Developers); request Net Banking activation.
 
 **Reference**
-- Pricing: live cheapest-courier rate rounded up to ₹10; free ≥ ₹5,000; no-rate fallback by chargeable weight
+- Pricing: median good-rated surface courier (#260; air swap #266, Express #264) rounded up to ₹10; free ≥ ₹5,000; no-rate fallback by chargeable weight
   ≤0.5 kg ₹90, ≤1 ₹140, ≤2 ₹150, ≤3 ₹180, ≤5 ₹230 (PR #79). WhatsApp checkout still flat ₹150.
 - Deploy: `supabase functions deploy <fn> --use-api --import-map supabase/functions/deno.json`. `supabase/config.toml` fixes the
   gateway check for functions that take no user token (webhooks, cron). Check `supabase functions list` after deploying. Secrets propagate without redeploy. Migrations: `npm run migrate` from the
@@ -283,13 +282,13 @@ Untested against real services: payment on production keys (task above) and Proc
 - [ ] Fix BC25022's price in admin (₹0, hidden from the storefront until then).
 - [ ] Decide: product names back on cards? "Diwali Glam" name? sentence-case page titles? Inter body font?
 - [ ] First-order discount terms (amount + how to claim) before it goes on the promo line.
-- [ ] Curate Wedding / Festive collections (hidden until then).
+- [ ] Curate Festive collection (hidden until then). Wedding pages LIVE (#248, #252).
 - [ ] Optional: Diwali 50 swaps via `tasks/diwali-pick-sheet.html`.
 
 **Build later** (details in `tasks/site-review-2026-10-25.md`)
 - [ ] PDP mobile: one sticky action; beige add-to-cart looks disabled.
 - [x] "More like this" mixed men's coat suits with women's 3-pc suits. Done 2026-11-07: owner moved BC26215 (women's kurta suit, sizes 2XL|44) from S3P to ST Suits in admin; title now "Cotton Suits". S3P now holds only men's suits. Future women's 3-pc suits go in ST or RMS, not S3P.
-- [ ] Home: fewer repeating rails; trust bar as a plain fact strip; collections index made visual; nav taxonomy.
+- [ ] Home (rails no longer repeat, #261): trust bar as a plain fact strip; collections index made visual; nav taxonomy.
 - [ ] Mobile footer: compact accordions.
 - [ ] Filters cleanup (fabric bug, greyed options, size groups), after Diwali.
 
