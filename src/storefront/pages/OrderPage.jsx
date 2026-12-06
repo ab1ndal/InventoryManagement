@@ -165,7 +165,7 @@ export default function OrderPage() {
 
   const order = state.order;
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12 space-y-8">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12 space-y-8" data-clarity-mask="True">
       <Seo title="Your order" noindex />
       <div>
         <p className="text-xs font-sans tracking-widest uppercase text-storefront-muted mb-2">Order {order.orderRef}</p>

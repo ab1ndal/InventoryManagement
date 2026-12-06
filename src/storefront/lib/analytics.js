@@ -1,12 +1,18 @@
 // Thin GA4 wrapper. Everything here is a complete no-op unless both
 // REACT_APP_GA4_ID is set AND we're running a production build — so dev
 // and test runs never inject a script or call window.gtag.
+//
+// This file is also the one privacy gate for Microsoft Clarity (clarity.js):
+// Clarity runs only where GA4 may, and stops wherever GA4 pauses.
+import { initClarity, stopClarity } from "./clarity.js";
+
 const GA4_ID = process.env.REACT_APP_GA4_ID;
 const ENABLED = !!GA4_ID && process.env.NODE_ENV === "production";
 
 // GA4 reports the full address by default, and its automatic hits ignore a
-// page_location we set. Order pages carry an access token in `t`, which must never
-// reach a third party, so analytics does not run on them at all.
+// page_location we set. Order pages carry an access token in `t`, and refund
+// choice pages carry one in the path (/refund-choice/<token>). Tokens must never
+// reach a third party, so analytics does not run on those pages at all.
 //
 // The one exception: the order page of an order THIS tab checked out, once the
 // token has been moved out of the address (see resumeAnalyticsOnCleanAddress).
@@ -15,7 +21,7 @@ let cleanOrderRef = null;
 export function isPrivateAddress(pathname, search = "") {
   if (new URLSearchParams(search).has("t")) return true;
   if (cleanOrderRef && pathname === `/order/${cleanOrderRef}`) return false;
-  return /^\/order(\/|$)/.test(pathname);
+  return /^\/(order|refund-choice)(\/|$)/.test(pathname);
 }
 
 function setPaused(paused) {
@@ -25,6 +31,7 @@ function setPaused(paused) {
 // Call before moving within the app to an address that carries a token.
 export function pauseAnalytics() {
   setPaused(true);
+  stopClarity();
 }
 
 // Allows analytics on `/order/<ref>`, but only when the address bar really is
@@ -81,8 +88,10 @@ export function initAnalytics() {
 }
 
 export function trackPageView(path) {
-  if (!ENABLED) return;
   const isPrivate = isPrivateAddress(window.location.pathname, window.location.search);
+  if (isPrivate) stopClarity();
+  else initClarity(window.location.pathname);
+  if (!ENABLED) return;
   setPaused(isPrivate);
   if (isPrivate) return;
   initAnalytics();

@@ -25,6 +25,10 @@ describe("isPrivateAddress", () => {
     expect(isPrivateAddress("/shop", "?t=secret")).toBe(true);
   });
 
+  it("treats refund choice pages as private: the token is in the path", () => {
+    expect(isPrivateAddress("/refund-choice/tok_secret")).toBe(true);
+  });
+
   it("leaves public pages alone", () => {
     expect(isPrivateAddress("/", "")).toBe(false);
     expect(isPrivateAddress("/orders-info", "?utm_source=x")).toBe(false);

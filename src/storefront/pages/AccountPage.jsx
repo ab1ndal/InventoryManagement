@@ -46,7 +46,7 @@ export default function AccountPage() {
   }
 
   return (
-    <div className="max-w-lg mx-auto px-4 sm:px-6 py-12">
+    <div className="max-w-lg mx-auto px-4 sm:px-6 py-12" data-clarity-mask="True">
       <Seo title="My account" noindex />
       <div className="flex items-center justify-between mb-8">
         <h1 className="font-display text-3xl font-semibold text-storefront-charcoal">My account</h1>
