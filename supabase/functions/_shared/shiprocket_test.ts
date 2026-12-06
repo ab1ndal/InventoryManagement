@@ -396,6 +396,61 @@ Deno.test("express: none without standard days, a good air courier, or its days"
   assertEquals(selectExpress(noDays, selectCourier(noDays)), null);
 });
 
+// ---------- standard air swap (owner 2026-12-06) ----------
+
+Deno.test("air swap: standard becomes a good air courier ≤ ₹50 dearer and ≥ 2 days faster than the surface median", () => {
+  const r = selectCourier(serviceability({
+    available_courier_companies: [
+      surface(1, 100, 5),
+      surface(2, 120, 5),
+      surface(3, 140, 5),
+      air(4, 170, 3),
+      // Cheaper still, but poorly rated: never chosen.
+      air(5, 130, 2, { rating: 3.5 }),
+    ],
+  }));
+  assertEquals(r, { rate: 170, courierId: 4, courierName: "Courier 4", etdDays: 3 });
+});
+
+Deno.test("air swap: the cheapest air courier meeting both conditions", () => {
+  const r = selectCourier(serviceability({
+    available_courier_companies: [
+      surface(1, 120, 5),
+      air(2, 170, 3),
+      air(3, 150, 2),
+      // Cheapest air, but only 1 day faster.
+      air(4, 110, 4),
+    ],
+  }));
+  assertEquals(r?.courierId, 3);
+});
+
+Deno.test("air swap: not when ₹51 dearer, only 1 whole day faster, or days unknown", () => {
+  const pick = (a: ReturnType<typeof air>) =>
+    selectCourier(serviceability({ available_courier_companies: [surface(1, 120, 5), a] }))?.courierId;
+  assertEquals(pick(air(2, 170, 3)), 2);
+  assertEquals(pick(air(2, 171, 3)), 1);
+  assertEquals(pick(air(2, 150, 4)), 1);
+  // Part of a day counts as a whole one: 3.2 days → 4.
+  assertEquals(pick(air(2, 150, 3.2)), 1);
+  assertEquals(pick(air(2, 150, 3, { estimated_delivery_days: "" })), 1);
+  assertEquals(
+    selectCourier(serviceability({
+      available_courier_companies: [surface(1, 120, 5, { estimated_delivery_days: "" }), air(2, 150, 1)],
+    }))?.courierId,
+    1,
+  );
+});
+
+Deno.test("air swap: express must still be ≥ 2 days faster than the air standard", () => {
+  const body = (expressDays: number) =>
+    serviceability({ available_courier_companies: [surface(1, 100, 5), air(2, 140, 3), air(3, 400, expressDays)] });
+  assertEquals(selectCourier(body(1))?.courierId, 2);
+  assertEquals(selectExpress(body(1), selectCourier(body(1))), { rate: 400, courierId: 3, courierName: "Courier 3", etdDays: 1 });
+  assertEquals(selectCourier(body(2))?.courierId, 2);
+  assertEquals(selectExpress(body(2), selectCourier(body(2))), null);
+});
+
 Deno.test("fastestGoodAir: null for an empty list", () => {
   assertEquals(fastestGoodAir([]), null);
 });

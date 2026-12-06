@@ -311,7 +311,7 @@ async function ext<T>(step: string, call: () => Promise<T>): Promise<T> {
  * Legacy in-flight orders (claimed before Choose shipper existed, no choice saved) keep
  * the owner rule of 2026-10-30: the quoted courier only; no quote (weight-slab fallback
  * or free shipping): Shiprocket's rate now (selectCourier: the median good-rated courier since
- * 2026-12-05), and only within the shipping the shopper paid. Free shipping has no cap: the
+ * 2026-12-05, air swap since 2026-12-06), and only within the shipping the shopper paid. Free shipping has no cap: the
  * ₹5,000 threshold is meant to cover it.
  */
 async function assignAwb(
