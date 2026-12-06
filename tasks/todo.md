@@ -20,6 +20,18 @@ NEXT 1: Shopper UX fixes (owner picked 3 of 4, 2026-12-05; "sold-out last" NOT c
   - DONE: Add opens cart drawer, Checkout primary, phone toasts top-center LIVE (#258, 2026-12-05): 2250 tests pass
     on merged main; regress.sh 12/12 same before/after; iPhone 13 live check: Add -> drawer with CHECKOUT + View
     cart link, test item removed after.
+  - DONE: Pay button shows no amount before pincode LIVE (#259, 2026-12-05).
+  - DONE 2026-12-06: median courier + delivery date LIVE (#260). Charge = median of good-rated (rating, RTO >= 4)
+    SURFACE couriers (air only if no surface); checkout "Arrives <1st open day + etd> - <2nd open day + etd + 2>";
+    shop closed Tuesday; orders.promised_by (migration applied + recorded); Choose shipper shows promise + Late tags.
+    Functions checkout-quote v29+, create-order, admin-order-action, run-jobs redeployed. Live quotes (2,695 item):
+    201001 150, 110001 180, 226001 270, 560001 300, 781001 250, 400001 520 (Mumbai high: check courier list on a real
+    order). Fallback slabs still cheapest-based (owner: keep for now). Checkout UI not seen live (needs sign-in).
+    Shop CLOSED TUESDAY (owner 2026-12-05): shop processing days skip Tuesday; courier days do not.
+  - NEXT after that PR: Express shipping (owner 2026-12-05): after pincode, radio Standard (median courier) / Express
+    (fastest good-rated courier, its price + date), Express shown only if >=1 day faster; same 1-2 shop days;
+    order stores the choice and booking uses the express courier.
+    Express is NOT free above Rs 5,000 (owner 2026-12-05): Standard stays free there, Express charged its rate.
   - NEXT: pick from remaining report ideas below (shipping-cost mismatch first: P2, checkout shows two totals).
   - Report (private, GA4 figures): ~/dev/BindalsCreation/audits/2026-12-05-ux/REPORT.md. Remaining ideas there:
     shipping-cost mismatch on checkout, WhatsApp bubble over Checkout, autofill, saree blouse line, red in filter.
