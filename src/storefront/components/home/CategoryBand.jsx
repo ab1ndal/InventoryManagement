@@ -72,22 +72,39 @@ export default function CategoryBand() {
 
   useEffect(() => {
     let active = true;
-    // One query for the whole band: every listed product's category, newest
-    // first, to pick each icon's photo.
-    supabase
-      .from("products")
-      .select("productid, categoryid")
-      .order("productid", { ascending: false })
-      .then(({ data }) => {
-        if (!active) return;
-        const picked = pickBandEntries(NAV_LINKS, COLLECTIONS, data || []);
-        setEntries(picked);
+    // Only each collection's newest product is needed. Reading every product
+    // instead stops at Supabase's 1000-row response cap, and a collection with
+    // nothing in the newest 1000 lost its icon.
+    const bySlug = new Map(COLLECTIONS.map((c) => [c.slug, c]));
+    const categorySets = NAV_LINKS.flatMap(({ to }) => {
+      const categoryIds = bySlug.get(to.replace("/collections/", ""))?.categoryIds;
+      return to.startsWith("/collections/") && categoryIds?.length ? [categoryIds] : [];
+    });
+    Promise.all(
+      categorySets.map((categoryIds) =>
+        supabase
+          .from("products")
+          .select("productid, categoryid")
+          .in("categoryid", categoryIds)
+          .order("productid", { ascending: false })
+          .limit(1)
+      )
+    ).then((results) => {
+      if (!active) return;
+      const failed = results.find((r) => r.error);
+      if (failed) console.error("CategoryBand: newest product read failed:", failed.error.message);
+      // Newest first across collections, as pickBandEntries expects.
+      const newest = results
+        .flatMap((r) => r.data || [])
+        .sort((a, b) => (a.productid < b.productid ? 1 : a.productid > b.productid ? -1 : 0));
+      const picked = pickBandEntries(NAV_LINKS, COLLECTIONS, newest);
+      setEntries(picked);
 
-        const ids = [DIWALI.productIds[0], ...picked.map((e) => e.newestProductId)];
-        Promise.all(ids.map((id) => getProductImageUrl(id, ICON_TRANSFORM))).then((urls) => {
-          if (active) setImages(Object.fromEntries(ids.map((id, i) => [id, urls[i]])));
-        });
+      const ids = [DIWALI.productIds[0], ...picked.map((e) => e.newestProductId)];
+      Promise.all(ids.map((id) => getProductImageUrl(id, ICON_TRANSFORM))).then((urls) => {
+        if (active) setImages(Object.fromEntries(ids.map((id, i) => [id, urls[i]])));
       });
+    });
     return () => {
       active = false;
     };
