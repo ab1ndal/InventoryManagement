@@ -24,7 +24,6 @@ import CollectionsIndexPage from "./storefront/pages/CollectionsIndexPage";
 import CollectionPage from "./storefront/pages/CollectionPage";
 import UnauthorizedPage from "./pages/UnauthorizedPage";
 import AppToaster from "components/AppToaster";
-import "react-datepicker/dist/react-datepicker.css";
 import { TooltipProvider } from "components/ui/tooltip";
 import RouteErrorBoundary from "components/RouteErrorBoundary";
 import { lazyWithReload } from "lib/lazyWithReload";

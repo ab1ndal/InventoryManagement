@@ -63,7 +63,7 @@ All database access goes through the Supabase client directly in component effec
 - **Tailwind CSS** with custom theme in `tailwind.config.js` (primary: `#0066cc`)
 - **Sonner** for toast notifications
 - **React Hook Form + Zod** for form validation
-- **Plotly.js** (`react-plotly.js`) for charts/graphs on MockupGraphsPage and TotalValuePage
+- **Plotly.js** (`react-plotly.js/factory` + `plotly.js-basic-dist-min`) for charts on MockupGraphsPage and the dashboard (RevenueChart, HistoricalTrends). The full `plotly.js` package is never imported; it stays in `package.json` only as the required peer of `react-plotly.js`
 - Path alias `@/*` maps to `src/*`
 
 ### State Management

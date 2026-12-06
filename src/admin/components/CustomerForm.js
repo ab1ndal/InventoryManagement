@@ -20,7 +20,6 @@ import PhoneField from "./PhoneField";
 import { formatINR } from "../../utility/formatCurrency";
 import { toast } from "sonner";
 import { z } from "zod";
-import "react-datepicker/dist/react-datepicker.css";
 import {
   Dialog,
   DialogTrigger,

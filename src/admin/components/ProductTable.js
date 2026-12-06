@@ -204,10 +204,16 @@ const ProductTable = forwardRef(
         );
         if (idsForPage.length === 0) return { products: [], variants: [] };
 
-        const [{ data: prods }, { data: vars }] = await Promise.all([
+        const [
+          { data: prods, error: prodsError },
+          { data: vars, error: varsError },
+        ] = await Promise.all([
           supabase.from("products_admin").select("*").in("productid", idsForPage),
           supabase.from("productsizecolors").select("*").in("productid", idsForPage),
         ]);
+        // A failed variant read would otherwise show every product on the page with no stock.
+        if (prodsError) throw prodsError;
+        if (varsError) throw varsError;
 
         const pos = new Map(idsForPage.map((id, i) => [id, i]));
         const byPageOrder = (a, b) =>
@@ -244,10 +250,17 @@ const ProductTable = forwardRef(
       if (!idsLoaded.current) return;
       const loadPage = async () => {
         setLoading(true);
-        const { products: pageProducts, variants: pageVariants } =
-          await fetchPaginatedProducts(filteredProductIds, currentPage);
-        setProducts(pageProducts);
-        setVariants(pageVariants);
+        try {
+          const { products: pageProducts, variants: pageVariants } =
+            await fetchPaginatedProducts(filteredProductIds, currentPage);
+          setProducts(pageProducts);
+          setVariants(pageVariants);
+        } catch (err) {
+          console.error("[ProductTable] page read failed:", err.message);
+          // Rows from another page under this page number would mislead, so show none.
+          setProducts([]);
+          setVariants([]);
+        }
         setLoading(false);
       };
       loadPage();
