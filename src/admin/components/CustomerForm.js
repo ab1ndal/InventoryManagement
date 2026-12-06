@@ -15,6 +15,7 @@ import {
   FormLabel,
 } from "../../components/ui/form";
 import { withIndiaCode } from "../lib/customers";
+import { fetchAllRows } from "../lib/fetchAllRows";
 import PhoneField from "./PhoneField";
 import { formatINR } from "../../utility/formatCurrency";
 import { toast } from "sonner";
@@ -146,10 +147,18 @@ export default function CustomerForm(props) {
 
     let active = true;
     const fetchCustomers = async () => {
-      const { data, error } = await supabase
-        .from("customers")
-        .select("customerid, first_name, last_name, phone");
-      if (!error && active) setCustomers(data || []);
+      try {
+        const rows = await fetchAllRows(() =>
+          supabase
+            .from("customers")
+            .select("customerid, first_name, last_name, phone")
+            .order("customerid"),
+        );
+        if (active) setCustomers(rows);
+      } catch (error) {
+        console.error("Error fetching referrer customers:", error.message);
+        if (active) toast.error("Could not load customers for Referred By");
+      }
     };
     fetchCustomers();
 
