@@ -43,13 +43,34 @@ it("with checkout_live off shows the WhatsApp CTA and never asks for a quote", a
 
 it("renders contact/address fields and the order summary", () => {
   render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
-  expect(screen.getByPlaceholderText(/full name/i)).toBeInTheDocument();
-  expect(screen.getByPlaceholderText(/phone/i)).toBeInTheDocument();
-  expect(screen.getByPlaceholderText(/flat, house no/i)).toBeInTheDocument();
+  expect(screen.getByLabelText(/full name/i)).toBeInTheDocument();
+  expect(screen.getByLabelText(/^phone/i)).toBeInTheDocument();
+  expect(screen.getByLabelText(/flat, house no/i)).toBeInTheDocument();
   expect(screen.getByText("Silk Saree (FREE/Red) ×2")).toBeInTheDocument();
   // subtotal ₹3,000, below ₹5000 threshold → ₹150 shipping shown
   expect(screen.getAllByText("₹3,000").length).toBeGreaterThan(0);
   expect(screen.getByText("₹150")).toBeInTheDocument();
+});
+
+it("shows a visible label, autofill hint and 44px tap target on every address field", () => {
+  render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  const fields = [
+    [/full name/i, "name"],
+    [/^phone/i, "tel-national"],
+    [/^email/i, "email"],
+    [/pincode/i, "postal-code"],
+    [/^city$/i, "address-level2"],
+    [/^state$/i, "address-level1"],
+    [/flat, house no/i, "address-line1"],
+    [/area, street/i, "address-line2"],
+  ];
+  for (const [label, autoComplete] of fields) {
+    const field = screen.getByLabelText(label);
+    expect(field).toHaveAttribute("autocomplete", autoComplete);
+    expect(field).toHaveClass("min-h-[44px]");
+    expect(screen.getByText(label, { selector: "label" })).not.toHaveClass("sr-only");
+  }
+  expect(screen.getByText("Landmark (optional)", { selector: "label" })).not.toHaveClass("sr-only");
 });
 
 it("keeps the place-order button disabled and offers no COD", () => {
@@ -64,13 +85,13 @@ it("enables the WhatsApp control once the address form is valid", async () => {
   // WhatsApp control starts out disabled (form incomplete)
   expect(screen.getByRole("button", { name: /complete your order on whatsapp/i })).toBeDisabled();
 
-  userEvent.type(screen.getByPlaceholderText(/full name/i), "Priya Sharma");
-  userEvent.type(screen.getByPlaceholderText(/^phone/i), "9810873280");
-  userEvent.type(screen.getByPlaceholderText(/pincode/i), "201001");
-  userEvent.type(screen.getByPlaceholderText(/flat, house no/i), "58");
-  userEvent.type(screen.getByPlaceholderText(/area, street/i), "Sihani Gate Market");
-  userEvent.type(screen.getByPlaceholderText(/^landmark/i), "Near Durga Bhabhi Chowk");
-  userEvent.type(screen.getByPlaceholderText(/^city$/i), "Ghaziabad");
+  userEvent.type(screen.getByLabelText(/full name/i), "Priya Sharma");
+  userEvent.type(screen.getByLabelText(/^phone/i), "9810873280");
+  userEvent.type(screen.getByLabelText(/pincode/i), "201001");
+  userEvent.type(screen.getByLabelText(/flat, house no/i), "58");
+  userEvent.type(screen.getByLabelText(/area, street/i), "Sihani Gate Market");
+  userEvent.type(screen.getByLabelText(/^landmark/i), "Near Durga Bhabhi Chowk");
+  userEvent.type(screen.getByLabelText(/^city$/i), "Ghaziabad");
   userEvent.selectOptions(screen.getByRole("combobox"), "Uttar Pradesh");
 
   const whatsappLink = await screen.findByRole("link", { name: /complete your order on whatsapp/i });
@@ -81,27 +102,27 @@ it("enables the WhatsApp control once the address form is valid", async () => {
 
 it("requires the area/street line for delivery", async () => {
   render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
-  userEvent.type(screen.getByPlaceholderText(/full name/i), "Priya Sharma");
-  userEvent.type(screen.getByPlaceholderText(/^phone/i), "9810873280");
-  userEvent.type(screen.getByPlaceholderText(/pincode/i), "201001");
-  userEvent.type(screen.getByPlaceholderText(/flat, house no/i), "58");
-  userEvent.type(screen.getByPlaceholderText(/^city$/i), "Ghaziabad");
+  userEvent.type(screen.getByLabelText(/full name/i), "Priya Sharma");
+  userEvent.type(screen.getByLabelText(/^phone/i), "9810873280");
+  userEvent.type(screen.getByLabelText(/pincode/i), "201001");
+  userEvent.type(screen.getByLabelText(/flat, house no/i), "58");
+  userEvent.type(screen.getByLabelText(/^city$/i), "Ghaziabad");
   userEvent.selectOptions(screen.getByRole("combobox"), "Uttar Pradesh");
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   expect(screen.getByRole("button", { name: /complete your order on whatsapp/i })).toBeDisabled();
-  userEvent.type(screen.getByPlaceholderText(/area, street/i), "Sihani Gate Market");
+  userEvent.type(screen.getByLabelText(/area, street/i), "Sihani Gate Market");
   expect(await screen.findByRole("link", { name: /complete your order on whatsapp/i })).toBeInTheDocument();
 });
 
 it("offers WhatsApp checkout for an address outside Uttar Pradesh", async () => {
   render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
 
-  userEvent.type(screen.getByPlaceholderText(/full name/i), "Priya Sharma");
-  userEvent.type(screen.getByPlaceholderText(/^phone/i), "9810873280");
-  userEvent.type(screen.getByPlaceholderText(/pincode/i), "400001");
-  userEvent.type(screen.getByPlaceholderText(/flat, house no/i), "12");
-  userEvent.type(screen.getByPlaceholderText(/area, street/i), "Marine Drive");
-  userEvent.type(screen.getByPlaceholderText(/^city$/i), "Mumbai");
+  userEvent.type(screen.getByLabelText(/full name/i), "Priya Sharma");
+  userEvent.type(screen.getByLabelText(/^phone/i), "9810873280");
+  userEvent.type(screen.getByLabelText(/pincode/i), "400001");
+  userEvent.type(screen.getByLabelText(/flat, house no/i), "12");
+  userEvent.type(screen.getByLabelText(/area, street/i), "Marine Drive");
+  userEvent.type(screen.getByLabelText(/^city$/i), "Mumbai");
   userEvent.selectOptions(screen.getByRole("combobox"), "Maharashtra");
 
   const whatsappLink = await screen.findByRole("link", { name: /complete your order on whatsapp/i });
@@ -125,12 +146,12 @@ it("offers store pickup on WhatsApp with contact details only", async () => {
   // check (ship branch) resolve first, or its stale result lands last.
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   userEvent.click(screen.getByRole("radio", { name: /pick up at the shop/i }));
-  expect(screen.queryByPlaceholderText(/flat, house no/i)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/flat, house no/i)).not.toBeInTheDocument();
   expect(screen.getByText("Free (store pickup)")).toBeInTheDocument();
   expect(screen.queryByTestId("free-shipping-nudge")).not.toBeInTheDocument();
 
-  userEvent.type(screen.getByPlaceholderText(/full name/i), "Priya Sharma");
-  userEvent.type(screen.getByPlaceholderText(/^phone/i), "9810873280");
+  userEvent.type(screen.getByLabelText(/full name/i), "Priya Sharma");
+  userEvent.type(screen.getByLabelText(/^phone/i), "9810873280");
 
   const whatsappLink = await screen.findByRole("link", { name: /complete your order on whatsapp/i });
   const text = decodeURIComponent(whatsappLink.getAttribute("href").split("?text=")[1]);

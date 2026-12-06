@@ -56,12 +56,12 @@ function renderPage() {
 }
 
 function fillAddress() {
-  userEvent.type(screen.getByPlaceholderText(/full name/i), "Priya Sharma");
-  userEvent.type(screen.getByPlaceholderText(/^phone/i), "9810873280");
-  userEvent.type(screen.getByPlaceholderText(/pincode/i), "201001");
-  userEvent.type(screen.getByPlaceholderText(/flat, house no/i), "58");
-  userEvent.type(screen.getByPlaceholderText(/area, street/i), "Sihani Gate Market");
-  userEvent.type(screen.getByPlaceholderText(/^city$/i), "Ghaziabad");
+  userEvent.type(screen.getByLabelText(/full name/i), "Priya Sharma");
+  userEvent.type(screen.getByLabelText(/^phone/i), "9810873280");
+  userEvent.type(screen.getByLabelText(/pincode/i), "201001");
+  userEvent.type(screen.getByLabelText(/flat, house no/i), "58");
+  userEvent.type(screen.getByLabelText(/area, street/i), "Sihani Gate Market");
+  userEvent.type(screen.getByLabelText(/^city$/i), "Ghaziabad");
   userEvent.selectOptions(screen.getByRole("combobox"), "Uttar Pradesh");
 }
 
