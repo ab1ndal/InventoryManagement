@@ -14,10 +14,12 @@ NEXT 1: Shopper UX fixes (owner picked 3 of 4, 2026-12-05; "sold-out last" NOT c
   no regression -> run ~/dev/BindalsCreation/audits/2026-12-05-ux/regress.sh before AND after every merge (12 live
   checks: status + content + region); revert at once if any differs.
   - DONE: server region bom1 LIVE (#256): uncached TTFB 1.1-1.9 s -> 0.35-0.47 s (from US); 12/12 checks same.
-  - IN FLIGHT (background agents at session end; look for their PRs): feat/phone-add-to-checkout (Add opens cart
-    drawer, Checkout primary, toast off the add bar) and feat/size-guide-by-category (men chest/waist, women bust,
-    kids; hide guide on Free Size/Unstitched; agent checks whether men's size numbers are chest inches). If no PR
-    exists, rebuild from REPORT.md items 1-2. Review, merge one at a time, regress.sh, screenshot on 390px.
+  - DONE: size guide by category LIVE (#257): men chest/waist, women bust, kids age; link hidden on Free Size /
+    Unstitched / Semi-stitched. Open (owner): kids KP codes "6|26" second number meaning; add Trousers/Jeans/dhoti/
+    safari sets to men's guide?; OK to hide guide on Semi-stitched?
+  - NEXT: PR #258 (phone Add opens cart drawer, Checkout primary, storefront phone toasts top-center) - reviewed by
+    agent, tests 2239 pass, NOT merged. Merge with regress.sh before/after; check on 390px live (remove any test
+    cart item after: adds place a stock hold). Screens: scratchpad ux-cart (temp).
   - Report (private, GA4 figures): ~/dev/BindalsCreation/audits/2026-12-05-ux/REPORT.md. Remaining ideas there:
     shipping-cost mismatch on checkout, WhatsApp bubble over Checkout, autofill, saree blouse line, red in filter.
   Wedding pages LIVE 2026-12-05 (#252). Wedding is PERMANENT: no season wording, no hub page, no header link.
