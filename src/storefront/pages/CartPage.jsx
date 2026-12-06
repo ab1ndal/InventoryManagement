@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import Seo from "../components/Seo";
+import BrowseOptions from "../components/BrowseOptions";
 import FreeShippingNudge from "../components/FreeShippingNudge";
 import HoldCountdown from "../components/cart/HoldCountdown";
 import HoldNote from "../components/cart/HoldNote";
@@ -56,10 +57,8 @@ export default function CartPage() {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center">
         <Seo title="Your cart" noindex />
-        <h1 className="font-display text-2xl font-semibold text-storefront-charcoal mb-3">Your cart is empty</h1>
-        <Link to="/shop" className="text-xs font-sans tracking-widest uppercase text-storefront-gold hover:underline">
-          Continue shopping
-        </Link>
+        <h1 className="font-display text-2xl font-semibold text-storefront-charcoal mb-6">Your cart is empty</h1>
+        <BrowseOptions />
       </div>
     );
   }

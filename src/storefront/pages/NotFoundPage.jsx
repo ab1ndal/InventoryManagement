@@ -1,6 +1,6 @@
 import React from "react";
-import { Link } from "react-router-dom";
 import Seo from "../components/Seo";
+import BrowseOptions from "../components/BrowseOptions";
 
 export default function NotFoundPage() {
   return (
@@ -16,20 +16,7 @@ export default function NotFoundPage() {
       <p className="font-sans text-sm text-storefront-muted mb-8 max-w-md">
         The page you’re looking for doesn’t exist or may have moved.
       </p>
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        <Link
-          to="/shop"
-          className="bg-storefront-charcoal text-storefront-cream font-sans text-xs tracking-widest uppercase px-6 py-3 hover:bg-storefront-warm transition-colors duration-150"
-        >
-          Continue shopping
-        </Link>
-        <Link
-          to="/"
-          className="font-sans text-xs tracking-widest uppercase px-6 py-3 border border-storefront-border text-storefront-charcoal hover:border-storefront-charcoal transition-colors duration-150"
-        >
-          Home
-        </Link>
-      </div>
+      <BrowseOptions />
     </div>
   );
 }

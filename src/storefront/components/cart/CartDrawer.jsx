@@ -7,6 +7,7 @@ import { maxQuantity } from "../../lib/cartLogic";
 import FreeShippingNudge from "../FreeShippingNudge";
 import HoldCountdown from "./HoldCountdown";
 import HoldNote from "./HoldNote";
+import BrowseOptions from "../BrowseOptions";
 import { trackEvent } from "../../lib/analytics";
 import { cartPayload } from "../../lib/ecommerceEvents";
 
@@ -150,13 +151,7 @@ export default function CartDrawer() {
               <p className="font-sans text-sm text-storefront-muted">
                 Your cart is empty.
               </p>
-              <Link
-                to="/shop"
-                onClick={closeCart}
-                className="text-xs font-sans tracking-widest uppercase text-storefront-charcoal border border-storefront-charcoal px-6 py-2.5 hover:bg-storefront-charcoal hover:text-storefront-cream transition-colors"
-              >
-                Shop Now
-              </Link>
+              <BrowseOptions onNavigate={closeCart} />
             </div>
           ) : (
             <div>

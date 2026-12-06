@@ -70,9 +70,11 @@ describe("CartDrawer — empty state", () => {
     expect(screen.getByText("Your cart is empty.")).toBeInTheDocument();
   });
 
-  it("shows Shop Now link when empty", () => {
-    setupDrawer();
-    expect(screen.getByRole("link", { name: /shop now/i })).toBeInTheDocument();
+  it("offers search and the categories when empty, and following one closes the drawer", () => {
+    const cart = setupDrawer();
+    expect(screen.getByRole("search")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Sarees" }));
+    expect(cart.closeCart).toHaveBeenCalled();
   });
 
   it("does not show Checkout link when empty", () => {

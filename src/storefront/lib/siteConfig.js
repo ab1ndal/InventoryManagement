@@ -35,6 +35,9 @@ export const NAV_LINKS = [
   { label: "Shop All", to: "/shop" },
 ];
 
+// The plain category pages from the header, used wherever a page offers "browse instead".
+export const CATEGORY_LINKS = NAV_LINKS.filter((l) => l.to.startsWith("/collections/") && !l.highlight);
+
 // Extra links shown only in the mobile drawer (desktop reaches them via footer).
 export const DRAWER_LINKS = [
   { label: "About", to: "/about" },

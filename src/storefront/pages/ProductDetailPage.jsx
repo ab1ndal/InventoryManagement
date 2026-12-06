@@ -27,6 +27,7 @@ import { flyToCart } from "../lib/flyToCart";
 import MoreLikeThis from "../components/product/MoreLikeThis";
 import { useCart } from "../context/CartContext";
 import Seo from "../components/Seo";
+import BrowseOptions from "../components/BrowseOptions";
 import LoadError from "../components/shop/LoadError";
 import { DELIVERY_ESTIMATE, PRICE_NOTE, RETURNS_BADGE, stockNote, heldNote } from "../lib/deliveryEstimate";
 import { stripMarkdown, whatsappProductUrl } from "../lib/productText";
@@ -215,15 +216,10 @@ function ProductNotFound() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 min-h-svh text-center">
       <Seo title="Product not found" noindex />
-      <p className="font-sans text-storefront-muted text-sm mb-4">
+      <p className="font-sans text-storefront-muted text-sm mb-6">
         Product not found.
       </p>
-      <Link
-        to="/shop"
-        className="text-xs font-sans tracking-widest uppercase text-storefront-gold hover:underline"
-      >
-        ← Back to Shop
-      </Link>
+      <BrowseOptions />
     </div>
   );
 }
