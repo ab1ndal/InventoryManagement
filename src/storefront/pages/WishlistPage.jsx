@@ -1,8 +1,8 @@
 import React from "react";
-import { Link } from "react-router-dom";
 import Seo from "../components/Seo";
 import { useWishlist } from "../context/WishlistContext";
 import ProductCard from "../components/ProductCard";
+import BrowseOptions from "../components/BrowseOptions";
 
 export default function WishlistPage() {
   const { items } = useWishlist();
@@ -11,12 +11,10 @@ export default function WishlistPage() {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center">
         <Seo title="Wishlist" noindex />
-        <h1 className="font-display text-2xl font-semibold text-storefront-charcoal mb-3">
+        <h1 className="font-display text-2xl font-semibold text-storefront-charcoal mb-6">
           No saved items yet
         </h1>
-        <Link to="/shop" className="text-xs font-sans tracking-widest uppercase text-storefront-gold hover:underline">
-          Continue shopping
-        </Link>
+        <BrowseOptions />
       </div>
     );
   }

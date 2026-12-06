@@ -7,6 +7,7 @@ import { COLLECTIONS } from "../../storefront/lib/collections";
 import { HERO_SLIDES } from "../../storefront/lib/heroSlides";
 import { CATEGORY_RAILS, POOL_PAGE, planHomeRails, railHref } from "../../storefront/lib/homeRails";
 import { istDayKey } from "../../storefront/lib/productOrder";
+import { CATEGORY_LINKS } from "../../storefront/lib/siteConfig";
 import { buildSitemap, sitemapResponse } from "../sitemap";
 
 const shell = fs.readFileSync(path.join(__dirname, "../../../public/index.html"), "utf8");
@@ -592,5 +593,20 @@ describe("renderResponse", () => {
     const r = await renderResponse({ path: "nope", shell, rest: rest(), log });
     expect([r.status, r.cacheControl]).toEqual([404, CACHE_DEGRADED]);
     expect(r.html).toContain('id="root"');
+  });
+
+  test.each([
+    ["product/BC253135", 410],
+    ["nope", 404],
+  ])("%s stays noindex and offers a search box and the category pages", async (p, status) => {
+    const r = await renderResponse({ path: p, query: {}, shell, rest: rest(), log });
+    expect(r.status).toBe(status);
+    expect(r.html).toContain('<meta data-ssr name="robots" content="noindex"/>');
+    expect(r.html).toContain('<form action="/search" method="get" role="search">');
+    expect(r.html).toContain('name="q"');
+    for (const { to, label } of CATEGORY_LINKS) {
+      expect(r.html).toContain(`<li><a href="${to}">${label}</a></li>`);
+    }
+    expect(r.html).toContain('<li><a href="/shop">Shop all products</a></li>');
   });
 });

@@ -464,6 +464,9 @@ describe("ProductDetailPage — address", () => {
     (path) => {
       renderRoute(path);
       expect(screen.getByText("Product not found.")).toBeInTheDocument();
+      // The same way forward the server's 410 page offers.
+      expect(screen.getByRole("search")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Lehengas" })).toHaveAttribute("href", "/collections/lehengas");
       expect(useProduct).not.toHaveBeenCalled();
       expect(getProductImagePaths).not.toHaveBeenCalled();
       expect(supabase.from).not.toHaveBeenCalled();

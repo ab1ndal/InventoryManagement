@@ -1,9 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { NAV_LINKS } from "../lib/siteConfig";
+import { CATEGORY_LINKS } from "../lib/siteConfig";
 import { whatsappSearchUrl } from "../lib/productText";
-
-const CATEGORY_LINKS = NAV_LINKS.filter((l) => l.to.startsWith("/collections/") && !l.highlight);
 
 // Shown when a search finds nothing: a way back into the catalogue, and the shop's WhatsApp.
 export default function SearchNoResults({ query, onNavigate }) {

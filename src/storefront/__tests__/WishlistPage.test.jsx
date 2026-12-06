@@ -33,10 +33,12 @@ describe("WishlistPage", () => {
     expect(screen.queryByText("Old Kurta")).not.toBeInTheDocument();
   });
 
-  it("shows an empty state with a link to shop when there are no items", () => {
+  it("shows an empty state with a search box and the categories when there are no items", () => {
     mockUseWishlist.mockReturnValue({ items: [] });
     render(<MemoryRouter><WishlistPage /></MemoryRouter>);
     expect(screen.getByText(/no saved items yet/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /continue shopping/i })).toHaveAttribute("href", "/shop");
+    expect(screen.getByRole("search")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Shop all" })).toHaveAttribute("href", "/shop");
+    expect(screen.getByRole("link", { name: "Kids" })).toHaveAttribute("href", "/collections/kids");
   });
 });
