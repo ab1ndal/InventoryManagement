@@ -10,6 +10,7 @@ import {
   computeAvailability,
   fabricCodesFor,
   mapAvailability,
+  orderByCount,
 } from "./shopAvailability";
 import { fetchFilterOptions } from "./filterOptionsCache";
 import { readFilters, readSort, writeFilters, writeSort } from "./shopUrlState";
@@ -47,7 +48,7 @@ async function fetchAvailableOptions(filters, fabricIndex, colorIndex, scopeRows
   if (scopeRows !== undefined) {
     if (!scopeRows) return null;
     return mapAvailability(
-      computeAvailability(scopeRows, args),
+      computeAvailability(scopeRows, args, colorIndex.codeToFamilies),
       colorIndex.codeToFamilies,
       fabricIndex.codeToFamilies
     );
@@ -490,6 +491,14 @@ export default function useShopFilters({
     return colorCodesFor(families, colorIndexRef.current.familyToCodes);
   }, [filters, scopeColors, optionsReady]);
 
+  // Ordered by the scope's unfiltered counts, so the list stays put while the
+  // shopper filters.
+  const colorCounts = baseOptions?.colorCounts ?? null;
+  const orderedColorOptions = useMemo(
+    () => orderByCount(colorOptions, colorCounts),
+    [colorOptions, colorCounts]
+  );
+
   const activeCount =
     filters.categories.length +
     filters.colors.length +
@@ -515,7 +524,7 @@ export default function useShopFilters({
     clearField,
     activeCount,
     categoryOptions,
-    colorOptions,
+    colorOptions: orderedColorOptions,
     colorFamilyHex,
     sizeOptions,
     sizeDisplayMap,

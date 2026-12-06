@@ -612,6 +612,53 @@ describe("filters and sort in the URL", () => {
     act(() => result.current.toggle("colors", "Blue"));
     await waitFor(() => expect(result.current.photoColors).toEqual(["NAVY"]));
   });
+
+  describe("colour order", () => {
+    const COLOUR_OPTIONS = {
+      color_families: [
+        { family: "Blue", hex: "#00f" },
+        { family: "Green", hex: "#0f0" },
+        { family: "Pink", hex: "#f0c" },
+        { family: "Red", hex: "#f00" },
+      ],
+      colors: [
+        { code: "NAVY", families: ["Blue"] },
+        { code: "OLIVE", families: ["Green"] },
+        { code: "ROSE", families: ["Pink"] },
+        { code: "RED", families: ["Red"] },
+      ],
+    };
+
+    function mockColourRpc(availability) {
+      supabase.rpc.mockImplementation((name) =>
+        Promise.resolve(
+          name === "get_shop_filter_options"
+            ? { data: COLOUR_OPTIONS, error: null }
+            : { data: availability, error: null }
+        )
+      );
+    }
+
+    test("lists the colours most products in the scope have first", async () => {
+      recordQueries();
+      mockColourRpc({
+        color_codes: ["NAVY", "OLIVE", "ROSE", "RED"],
+        color_family_counts: { Blue: 3, Green: 1, Pink: 3, Red: 9 },
+      });
+      const { result } = renderShop({ scopeCategoryIds: ["SA"] }, "/collections/sarees");
+      await waitFor(() => expect(result.current.baseOptions).not.toBeNull());
+      // Ties (Blue, Pink) keep the colour table's order.
+      expect(result.current.colorOptions).toEqual(["Red", "Blue", "Pink", "Green"]);
+    });
+
+    test("keeps the colour table's order when the RPC sends no counts", async () => {
+      recordQueries();
+      mockColourRpc({ color_codes: ["NAVY", "OLIVE", "ROSE", "RED"] });
+      const { result } = renderShop({ scopeCategoryIds: ["SA"] }, "/collections/sarees");
+      await waitFor(() => expect(result.current.baseOptions).not.toBeNull());
+      expect(result.current.colorOptions).toEqual(["Blue", "Green", "Pink", "Red"]);
+    });
+  });
 });
 
 describe("scopeFilters", () => {
