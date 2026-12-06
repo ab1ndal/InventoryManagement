@@ -399,14 +399,12 @@ function ProductDetail({ publicId, param }) {
       from: event.currentTarget,
       image: photo ? imageUrl(photo, { width: 150 }) : null,
     });
-    const message =
-      added < quantity ? `Only ${maxQty} in stock — your cart now has all of them` : "Added to cart";
-    toast.success(message, {
-      action: {
-        label: "View cart",
-        onClick: openCart,
-      },
-    });
+    // The open drawer is the confirmation, one tap from Checkout; a success
+    // toast on top of it covered the phone's sticky Add bar.
+    openCart();
+    if (added < quantity) {
+      toast.info(`Only ${maxQty} in stock — your cart now has all of them`);
+    }
   }
 
   // Until a variant is chosen both Add to Cart buttons take the shopper to the

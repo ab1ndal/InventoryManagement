@@ -1,6 +1,6 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 import CartDrawer from "../components/cart/CartDrawer";
 import { CartContext } from "../context/CartContext";
 
@@ -106,6 +106,45 @@ describe("CartDrawer — with items", () => {
   it("renders View cart link", () => {
     setupDrawer({ items: [ITEM_A], itemCount: 2 });
     expect(screen.getByRole("link", { name: /view cart/i })).toBeInTheDocument();
+  });
+});
+
+describe("CartDrawer — checkout", () => {
+  function setupRoutedDrawer() {
+    const ctx = makeCtx({ items: [ITEM_A], itemCount: 2 });
+    render(
+      <MemoryRouter initialEntries={["/product/p1"]}>
+        <CartContext.Provider value={ctx}>
+          <CartDrawer />
+          <Routes>
+            <Route path="/product/:id" element={<p>Product page</p>} />
+            <Route path="/checkout" element={<p>Checkout page</p>} />
+            <Route path="/cart" element={<p>Cart page</p>} />
+          </Routes>
+        </CartContext.Provider>
+      </MemoryRouter>
+    );
+    return ctx;
+  }
+
+  it("goes straight to checkout and closes the drawer", () => {
+    const cart = setupRoutedDrawer();
+    fireEvent.click(screen.getByRole("link", { name: "Checkout" }));
+    expect(screen.getByText("Checkout page")).toBeInTheDocument();
+    expect(cart.closeCart).toHaveBeenCalled();
+  });
+
+  it("still opens the cart page from View cart", () => {
+    const cart = setupRoutedDrawer();
+    fireEvent.click(screen.getByRole("link", { name: /view cart/i }));
+    expect(screen.getByText("Cart page")).toBeInTheDocument();
+    expect(cart.closeCart).toHaveBeenCalled();
+  });
+
+  it("lists Checkout before View cart", () => {
+    setupRoutedDrawer();
+    const links = screen.getAllByRole("link").map((link) => link.textContent);
+    expect(links.indexOf("Checkout")).toBeLessThan(links.indexOf("View cart"));
   });
 });
 

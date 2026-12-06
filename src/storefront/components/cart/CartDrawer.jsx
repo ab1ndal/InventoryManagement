@@ -169,9 +169,16 @@ export default function CartDrawer() {
               </span>
             </div>
             <Link
-              to="/cart"
+              to="/checkout"
               onClick={closeCart}
               className="block w-full text-center bg-storefront-charcoal text-storefront-cream font-sans text-xs tracking-widest uppercase py-4 hover:bg-storefront-warm transition-colors"
+            >
+              Checkout
+            </Link>
+            <Link
+              to="/cart"
+              onClick={closeCart}
+              className="block w-fit mx-auto mt-1 py-2 font-sans text-xs text-storefront-charcoal underline underline-offset-2 hover:text-storefront-warm transition-colors"
             >
               View cart
             </Link>

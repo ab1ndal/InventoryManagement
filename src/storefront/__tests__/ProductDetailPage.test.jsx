@@ -28,8 +28,9 @@ jest.mock("../lib/productImage", () => ({
   imageColor: (path) => ({ "green.png": "Green", "peach.png": "Peach" })[path] ?? null,
 }));
 const mockAddItem = jest.fn();
+const mockOpenCart = jest.fn();
 jest.mock("../context/CartContext", () => ({
-  useCart: () => ({ addItem: mockAddItem, openCart: jest.fn() }),
+  useCart: () => ({ addItem: mockAddItem, openCart: mockOpenCart }),
 }));
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), info: jest.fn() } }));
 jest.mock("../lib/flyToCart", () => ({ flyToCart: jest.fn() }));
@@ -522,18 +523,33 @@ describe("ProductDetailPage — stock limit", () => {
     fireEvent.click(screen.getByRole("button", { name: /add to cart/i }));
   }
 
-  it("passes the variant's stock to the cart and animates a real add", async () => {
+  it("passes the variant's stock to the cart, animates a real add and opens the cart drawer", async () => {
     mockAddItem.mockReturnValue(1);
     await addPeach();
     expect(mockAddItem).toHaveBeenCalledWith(expect.objectContaining({ variant_id: "v2", stock: 1 }));
     expect(flyToCart).toHaveBeenCalled();
-    expect(toast.success).toHaveBeenCalledWith("Added to cart", expect.anything());
+    expect(mockOpenCart).toHaveBeenCalledTimes(1);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.info).not.toHaveBeenCalled();
   });
 
-  it("says so, without the animation, when the cart already holds all the stock", async () => {
+  it("opens the drawer and says so when only part of the quantity fits the stock", async () => {
+    mockAddItem.mockReturnValue(1);
+    await renderPage(PRODUCT, [VARIANTS[0], { ...VARIANTS[1], stock: 2 }]);
+    fireEvent.click(screen.getByRole("button", { name: "Peach" }));
+    fireEvent.click(screen.getByRole("button", { name: "+" }));
+    fireEvent.click(screen.getByRole("button", { name: /add to cart/i }));
+    expect(mockAddItem).toHaveBeenCalledWith(expect.objectContaining({ quantity: 2 }));
+    expect(mockOpenCart).toHaveBeenCalledTimes(1);
+    expect(toast.info).toHaveBeenCalledWith("Only 2 in stock — your cart now has all of them");
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("says so, without the animation or the drawer, when the cart already holds all the stock", async () => {
     mockAddItem.mockReturnValue(0);
     await addPeach();
     expect(flyToCart).not.toHaveBeenCalled();
+    expect(mockOpenCart).not.toHaveBeenCalled();
     expect(toast.info).toHaveBeenCalledWith("The last piece is already in your cart", expect.anything());
   });
 });
