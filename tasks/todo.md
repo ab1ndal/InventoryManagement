@@ -32,6 +32,13 @@ NEXT 1: Shopper UX fixes (owner picked 3 of 4, 2026-12-05; "sold-out last" NOT c
     (fastest good-rated courier, its price + date), Express shown only if >=1 day faster; same 1-2 shop days;
     order stores the choice and booking uses the express courier.
     Express is NOT free above Rs 5,000 (owner 2026-12-05): Standard stays free there, Express charged its rate.
+    Rule AGREED 2026-12-06 (24-city live sample): Standard = median good surface; air if <= Rs 50 dearer and >= 2
+    days faster; air if no surface (Mumbai). Express shown only if fastest good air >= 2 days faster than Standard.
+  - PARKED (owner 2026-12-06): Porter Express for Delhi NCR (110/121/122/201): surface already 2 days there, air no
+    faster, Porter = only faster local option. Owner wants the Porter API connected: owner submits form at
+    porter.in/api-integrations -> UAT key -> live fare quote at checkout (needs lat/lng geocoding of address,
+    2-wheeler 20 kg). Open: fee (live fare vs zone flat fee), promise (next open day vs same-day cutoff),
+    Ghaziabad -> Delhi/Gurgaon cross-city on 2-wheeler. Notes: docs/superpowers/specs/2026-12-01-api-notes-porter.md.
   - NEXT: pick from remaining report ideas below (shipping-cost mismatch first: P2, checkout shows two totals).
   - Report (private, GA4 figures): ~/dev/BindalsCreation/audits/2026-12-05-ux/REPORT.md. Remaining ideas there:
     shipping-cost mismatch on checkout, WhatsApp bubble over Checkout, autofill, saree blouse line, red in filter.
