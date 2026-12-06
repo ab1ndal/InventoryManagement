@@ -34,8 +34,15 @@ NEXT 1: Shopper UX fixes (owner picked 3 of 4, 2026-12-05; "sold-out last" NOT c
     Express is NOT free above Rs 5,000 (owner 2026-12-05): Standard stays free there, Express charged its rate.
     Rule AGREED 2026-12-06 (24-city live sample): Standard = median good surface; air if <= Rs 50 dearer and >= 2
     days faster; air if no surface (Mumbai). Express shown only if fastest good air >= 2 days faster than Standard.
+  - RESUME HERE (2026-12-06, fresh session): build Express (not started; empty branch deleted). Contract drafted:
+    quote/create-order request `speed: "standard"|"express"`; response `speed` + `shippingOptions {standard:{shipping,
+    delivery}, express:{...}|null}`; one Shiprocket call returns both (rate() keeps standard for process.ts);
+    express full rate even >= Rs 5,000; express requested but gone at create -> price_changed (client re-quotes);
+    migration orders.shipping_speed text default 'standard' + online_order_create copy (latest body in
+    schema/migration_orders_promised_by.sql); checkout radio after pincode; admin sees speed. Owner OKs migration
+    + deploy before go-live.
   - PARKED (owner 2026-12-06): Porter Express for Delhi NCR (110/121/122/201): surface already 2 days there, air no
-    faster, Porter = only faster local option. Owner wants the Porter API connected: owner submits form at
+    faster, Porter = only faster local option. Owner 2026-12-06: RESEARCH ONLY for now (API integration options), no build. Path: owner submits form at
     porter.in/api-integrations -> UAT key -> live fare quote at checkout (needs lat/lng geocoding of address,
     2-wheeler 20 kg). Open: fee (live fare vs zone flat fee), promise (next open day vs same-day cutoff),
     Ghaziabad -> Delhi/Gurgaon cross-city on 2-wheeler. Notes: docs/superpowers/specs/2026-12-01-api-notes-porter.md.
