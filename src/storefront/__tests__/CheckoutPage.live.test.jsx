@@ -71,12 +71,12 @@ function renderPage() {
 }
 
 function fillAddress(pincode = "201001", state = "Uttar Pradesh") {
-  userEvent.type(screen.getByPlaceholderText(/full name/i), "Priya Sharma");
-  userEvent.type(screen.getByPlaceholderText(/^phone/i), "9810873280");
-  userEvent.type(screen.getByPlaceholderText(/pincode/i), pincode);
-  userEvent.type(screen.getByPlaceholderText(/flat, house no/i), "58");
-  userEvent.type(screen.getByPlaceholderText(/area, street/i), "Sihani Gate Market");
-  userEvent.type(screen.getByPlaceholderText(/^city$/i), "Ghaziabad");
+  userEvent.type(screen.getByLabelText(/full name/i), "Priya Sharma");
+  userEvent.type(screen.getByLabelText(/^phone/i), "9810873280");
+  userEvent.type(screen.getByLabelText(/pincode/i), pincode);
+  userEvent.type(screen.getByLabelText(/flat, house no/i), "58");
+  userEvent.type(screen.getByLabelText(/area, street/i), "Sihani Gate Market");
+  userEvent.type(screen.getByLabelText(/^city$/i), "Ghaziabad");
   userEvent.selectOptions(screen.getByRole("combobox"), state);
 }
 
@@ -135,8 +135,8 @@ it("hides the old Pay amount while a new pincode re-quotes", async () => {
   mockApi.quote.mockImplementation(
     () => new Promise((resolve) => { release = () => resolve(quoteResponse({ quote: { shipping: 120, gatewayAmount: 3120, amountDue: 3120 } })); })
   );
-  userEvent.clear(screen.getByPlaceholderText(/pincode/i));
-  userEvent.type(screen.getByPlaceholderText(/pincode/i), "400001");
+  userEvent.clear(screen.getByLabelText(/pincode/i));
+  userEvent.type(screen.getByLabelText(/pincode/i), "400001");
   await waitFor(() => expect(screen.getByTestId("quote-to-pay")).toHaveTextContent("Calculating…"));
   expect(screen.queryByRole("button", { name: /pay ₹/i })).not.toBeInTheDocument();
   await waitFor(() => expect(release).toBeDefined());
@@ -279,8 +279,8 @@ describe("delivery speed", () => {
     userEvent.click(await screen.findByRole("radio", { name: /express/i }));
     await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("₹240"));
     offered = false;
-    userEvent.clear(screen.getByPlaceholderText(/pincode/i));
-    userEvent.type(screen.getByPlaceholderText(/pincode/i), "400001");
+    userEvent.clear(screen.getByLabelText(/pincode/i));
+    userEvent.type(screen.getByLabelText(/pincode/i), "400001");
     await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("₹80"));
     await waitFor(() => expect(mockApi.quote).toHaveBeenLastCalledWith(expect.objectContaining({ speed: "standard" })));
     expect(screen.queryByRole("radio", { name: /express/i })).not.toBeInTheDocument();
@@ -392,13 +392,13 @@ it("tapping Pay with a blank form shows every error, focuses the first and sends
   await screen.findByTestId("quote-shipping");
   const pay = screen.getByRole("button", { name: /pay|place order/i });
   expect(pay).toBeEnabled();
-  userEvent.type(screen.getByPlaceholderText(/full name/i), "Priya Sharma");
+  userEvent.type(screen.getByLabelText(/full name/i), "Priya Sharma");
   userEvent.click(pay);
   expect(await screen.findByText("Enter a valid 10-digit Indian mobile number")).toBeInTheDocument();
   expect(screen.getByText("Enter a valid 6-digit pincode")).toBeInTheDocument();
   expect(screen.getByText("Enter your flat, house no. or building")).toBeInTheDocument();
   expect(screen.getByText("Enter your area, street or village")).toBeInTheDocument();
-  expect(screen.getByPlaceholderText(/^phone/i)).toHaveFocus();
+  expect(screen.getByLabelText(/^phone/i)).toHaveFocus();
   expect(mockApi.createOrder).not.toHaveBeenCalled();
   expect(mockApi.loadCashfree).not.toHaveBeenCalled();
 });
@@ -455,7 +455,7 @@ it("accepts a +91 number with spaces and sends the bare 10 digits", async () => 
   mockApi.createOrder.mockResolvedValue({ orderRef: "WEB-000008", accessToken: "tok", paymentSessionId: "s", cashfreeMode: "sandbox", paid: false });
   renderPage();
   fillAddress();
-  const phone = screen.getByPlaceholderText(/^phone/i);
+  const phone = screen.getByLabelText(/^phone/i);
   expect(phone).toHaveAttribute("type", "tel");
   expect(phone).toHaveAttribute("inputmode", "tel");
   expect(phone).toHaveAttribute("autocomplete", "tel-national");
@@ -495,9 +495,9 @@ describe("Indian address format", () => {
     const ids = Array.from(document.querySelectorAll(fields)).map((el) => el.id || el.value); // eslint-disable-line testing-library/no-node-access
     expect(ids).toEqual(["name", "phone", "email", "ship", "pincode", "city", "state", "line1", "line2", "landmark", "pickup"]);
     expect(screen.getByRole("radio", { name: /pick up at the shop \(no shipping fees\)/i })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Flat, House no., Building, Apartment")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Area, Street, Sector, Village (required)")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/^Landmark \(optional\)/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Flat, House no., Building, Apartment")).toBeInTheDocument();
+    expect(screen.getByLabelText("Area, Street, Sector, Village (required)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Landmark (optional)")).toBeInTheDocument();
   });
 
   it("fills City and State from the pincode lookup in the quote", async () => {
@@ -505,17 +505,17 @@ describe("Indian address format", () => {
       p.pincode ? quoteResponse({ pincode: { ok: true, inUp: true, city: "Ghaziabad", state: "Uttar Pradesh" } }) : quoteResponse({ pincode: null })
     );
     renderPage();
-    userEvent.type(screen.getByPlaceholderText(/pincode/i), "201001");
+    userEvent.type(screen.getByLabelText(/pincode/i), "201001");
     // Shown read-only once filled ...
     expect(await screen.findByTestId("pincode-place")).toHaveTextContent("Ghaziabad, Uttar Pradesh");
-    expect(screen.queryByPlaceholderText(/^city$/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^city$/i)).not.toBeInTheDocument();
     // ... and editable again behind Edit.
     userEvent.click(screen.getByRole("button", { name: "Edit" }));
-    expect(screen.getByPlaceholderText(/^city$/i)).toHaveValue("Ghaziabad");
+    expect(screen.getByLabelText(/^city$/i)).toHaveValue("Ghaziabad");
     expect(screen.getByRole("combobox")).toHaveValue("Uttar Pradesh");
-    userEvent.clear(screen.getByPlaceholderText(/^city$/i));
-    userEvent.type(screen.getByPlaceholderText(/^city$/i), "Modinagar");
-    expect(screen.getByPlaceholderText(/^city$/i)).toHaveValue("Modinagar");
+    userEvent.clear(screen.getByLabelText(/^city$/i));
+    userEvent.type(screen.getByLabelText(/^city$/i), "Modinagar");
+    expect(screen.getByLabelText(/^city$/i)).toHaveValue("Modinagar");
   });
 
   it("replaces its own autofill on a new pincode but never a city the shopper typed", async () => {
@@ -525,7 +525,7 @@ describe("Indian address format", () => {
       return place ? quoteResponse({ pincode: { ok: true, inUp: false, city: place[0], state: place[1] } }) : quoteResponse({ pincode: null });
     });
     renderPage();
-    const pincode = screen.getByPlaceholderText(/pincode/i);
+    const pincode = screen.getByLabelText(/pincode/i);
     userEvent.type(pincode, "201001");
     expect(await screen.findByTestId("pincode-place")).toHaveTextContent("Ghaziabad, Uttar Pradesh");
     userEvent.clear(pincode);
@@ -533,7 +533,7 @@ describe("Indian address format", () => {
     await waitFor(() => expect(screen.getByTestId("pincode-place")).toHaveTextContent("Mumbai, Maharashtra"));
 
     userEvent.click(screen.getByRole("button", { name: "Edit" }));
-    const city = screen.getByPlaceholderText(/^city$/i);
+    const city = screen.getByLabelText(/^city$/i);
     userEvent.clear(city);
     userEvent.type(city, "Navi Mumbai");
     userEvent.clear(pincode);
@@ -547,7 +547,7 @@ describe("Indian address format", () => {
     mockApi.quote.mockImplementation(async () => quoteResponse({ quote: { gatewayAmount: 0, amountDue: 0, voucherApplied: 3080 } }));
     renderPage();
     fillAddress();
-    userEvent.type(screen.getByPlaceholderText(/^landmark/i), " Near Durga Bhabhi Chowk ");
+    userEvent.type(screen.getByLabelText(/^landmark/i), " Near Durga Bhabhi Chowk ");
     const place = await screen.findByRole("button", { name: "Place order" });
     await waitFor(() => expect(place).toBeEnabled());
     userEvent.click(place);
@@ -567,8 +567,8 @@ describe("Indian address format", () => {
   it("shows a field's error only after the shopper leaves it", async () => {
     renderPage();
     await screen.findByTestId("quote-shipping");
-    const line1 = screen.getByPlaceholderText(/flat, house no/i);
-    userEvent.type(screen.getByPlaceholderText(/pincode/i), "2010");
+    const line1 = screen.getByLabelText(/flat, house no/i);
+    userEvent.type(screen.getByLabelText(/pincode/i), "2010");
     expect(screen.queryByText("Enter a valid 6-digit pincode")).not.toBeInTheDocument();
     userEvent.click(line1);
     expect(await screen.findByText("Enter a valid 6-digit pincode")).toBeInTheDocument();
@@ -638,8 +638,8 @@ describe("store pickup", () => {
     expect(screen.getByTestId("free-shipping-nudge")).toBeInTheDocument();
 
     userEvent.click(screen.getByRole("radio", { name: /pick up at the shop/i }));
-    expect(screen.queryByPlaceholderText(/flat, house no/i)).not.toBeInTheDocument();
-    expect(screen.queryByPlaceholderText(/pincode/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/flat, house no/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/pincode/i)).not.toBeInTheDocument();
     expect(screen.getByText("58 Sihani Gate Market, Near Durga Bhabhi Chowk, Ghaziabad, UP 201001")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("Free (store pickup)"));
     expect(screen.getByTestId("quote-to-pay")).toHaveTextContent("₹3,000");
@@ -647,7 +647,7 @@ describe("store pickup", () => {
     expect(mockApi.quote).toHaveBeenLastCalledWith({ items: [{ variantId: "v1", qty: 2 }], fulfilment: "pickup", speed: "standard", holderKey: HOLDER_KEY });
 
     userEvent.click(screen.getByRole("radio", { name: /ship to me/i }));
-    expect(screen.getByPlaceholderText(/flat, house no/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/flat, house no/i)).toBeInTheDocument();
     await waitFor(() => expect(mockApi.quote).toHaveBeenLastCalledWith({ items: [{ variantId: "v1", qty: 2 }], fulfilment: "ship", speed: "standard", holderKey: HOLDER_KEY }));
   });
 
@@ -660,8 +660,8 @@ describe("store pickup", () => {
     // check (ship branch) resolve first, or its stale result lands last.
     await screen.findByTestId("quote-shipping");
     userEvent.click(screen.getByRole("radio", { name: /pick up at the shop/i }));
-    userEvent.type(screen.getByPlaceholderText(/full name/i), "Priya Sharma");
-    userEvent.type(screen.getByPlaceholderText(/^phone/i), "9810873280");
+    userEvent.type(screen.getByLabelText(/full name/i), "Priya Sharma");
+    userEvent.type(screen.getByLabelText(/^phone/i), "9810873280");
     const pay = await screen.findByRole("button", { name: "Pay ₹3,000" });
     await waitFor(() => expect(pay).toBeEnabled());
     userEvent.click(pay);
@@ -684,8 +684,8 @@ describe("store pickup", () => {
     // check (ship branch) resolve first, or its stale result lands last.
     await screen.findByTestId("quote-shipping");
     userEvent.click(screen.getByRole("radio", { name: /pick up at the shop/i }));
-    userEvent.type(screen.getByPlaceholderText(/full name/i), "Priya Sharma");
-    userEvent.type(screen.getByPlaceholderText(/^phone/i), "9810873280");
+    userEvent.type(screen.getByLabelText(/full name/i), "Priya Sharma");
+    userEvent.type(screen.getByLabelText(/^phone/i), "9810873280");
     await waitFor(() => expect(mockApi.quote).toHaveBeenLastCalledWith(expect.objectContaining({ fulfilment: "pickup" })));
     await waitFor(() => expect(screen.getByTestId("quote-to-pay")).not.toHaveTextContent("Calculating…"));
     const pay = screen.getByRole("button", { name: /^pay/i });

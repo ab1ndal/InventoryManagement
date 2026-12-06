@@ -137,36 +137,36 @@ export default function CheckoutPage() {
             <h2 className="font-sans text-xs tracking-widest uppercase text-storefront-muted mb-4">Contact</h2>
             <div className="space-y-3">
               <div>
-                <label htmlFor="name" className="sr-only">Full name</label>
+                <label htmlFor="name" className="block text-xs font-sans tracking-wide text-storefront-charcoal mb-1">Full name</label>
                 <input
                   id="name"
+                  autoComplete="name"
                   {...register("name")}
-                  placeholder="Full name"
-                  className="w-full border border-storefront-border px-3 py-2 text-sm font-sans"
+                  className="w-full min-h-[44px] border border-storefront-border px-3 py-3 text-sm font-sans"
                 />
                 {errors.name && <p className="text-xs text-red-600 mt-1">{errors.name.message}</p>}
               </div>
               <div>
-                <label htmlFor="phone" className="sr-only">Phone</label>
+                <label htmlFor="phone" className="block text-xs font-sans tracking-wide text-storefront-charcoal mb-1">Phone</label>
                 <input
                   id="phone"
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel-national"
                   {...register("phone")}
-                  placeholder="Phone (10-digit mobile)"
-                  className="w-full border border-storefront-border px-3 py-2 text-sm font-sans"
+                  placeholder="10-digit mobile"
+                  className="w-full min-h-[44px] border border-storefront-border px-3 py-3 text-sm font-sans"
                 />
                 {errors.phone && <p className="text-xs text-red-600 mt-1">{errors.phone.message}</p>}
               </div>
               <div>
-                <label htmlFor="email" className="sr-only">Email (optional)</label>
+                <label htmlFor="email" className="block text-xs font-sans tracking-wide text-storefront-charcoal mb-1">Email (optional)</label>
                 <input
                   id="email"
                   type="email"
+                  autoComplete="email"
                   {...register("email")}
-                  placeholder="Email (optional)"
-                  className="w-full border border-storefront-border px-3 py-2 text-sm font-sans"
+                  className="w-full min-h-[44px] border border-storefront-border px-3 py-3 text-sm font-sans"
                 />
                 {errors.email && <p className="text-xs text-red-600 mt-1">{errors.email.message}</p>}
               </div>
@@ -184,14 +184,13 @@ export default function CheckoutPage() {
                 {!pickup && (
                   <div className="space-y-3 px-3 pb-4">
                     <div>
-                      <label htmlFor="pincode" className="sr-only">Pincode</label>
+                      <label htmlFor="pincode" className="block text-xs font-sans tracking-wide text-storefront-charcoal mb-1">Pincode</label>
                       <input
                         id="pincode"
                         {...register("pincode")}
-                        placeholder="Pincode"
                         inputMode="numeric"
                         autoComplete="postal-code"
-                        className="w-full border border-storefront-border px-3 py-2 text-sm font-sans"
+                        className="w-full min-h-[44px] border border-storefront-border px-3 py-3 text-sm font-sans"
                       />
                       {errors.pincode && <p className="text-xs text-red-600 mt-1">{errors.pincode.message}</p>}
                     </div>
@@ -211,21 +210,22 @@ export default function CheckoutPage() {
                     ) : (
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label htmlFor="city" className="sr-only">City</label>
+                          <label htmlFor="city" className="block text-xs font-sans tracking-wide text-storefront-charcoal mb-1">City</label>
                           <input
                             id="city"
+                            autoComplete="address-level2"
                             {...register("city")}
-                            placeholder="City"
-                            className="w-full border border-storefront-border px-3 py-2 text-sm font-sans"
+                            className="w-full min-h-[44px] border border-storefront-border px-3 py-3 text-sm font-sans"
                           />
                           {errors.city && <p className="text-xs text-red-600 mt-1">{errors.city.message}</p>}
                         </div>
                         <div>
-                          <label htmlFor="state" className="sr-only">State</label>
+                          <label htmlFor="state" className="block text-xs font-sans tracking-wide text-storefront-charcoal mb-1">State</label>
                           <select
                             id="state"
+                            autoComplete="address-level1"
                             {...register("state")}
-                            className="w-full border border-storefront-border px-3 py-2 text-sm font-sans bg-white"
+                            className="w-full min-h-[44px] border border-storefront-border px-3 py-3 text-sm font-sans bg-white"
                           >
                             <option value="">Select state</option>
                             {INDIAN_STATES.map((s) => (
@@ -237,33 +237,33 @@ export default function CheckoutPage() {
                       </div>
                     )}
                     <div>
-                      <label htmlFor="line1" className="sr-only">Flat, House no., Building, Apartment</label>
+                      <label htmlFor="line1" className="block text-xs font-sans tracking-wide text-storefront-charcoal mb-1">Flat, House no., Building, Apartment</label>
                       <input
                         id="line1"
+                        autoComplete="address-line1"
                         {...register("line1")}
-                        placeholder="Flat, House no., Building, Apartment"
-                        className="w-full border border-storefront-border px-3 py-2 text-sm font-sans"
+                        className="w-full min-h-[44px] border border-storefront-border px-3 py-3 text-sm font-sans"
                       />
                       {errors.line1 && <p className="text-xs text-red-600 mt-1">{errors.line1.message}</p>}
                     </div>
                     <div>
-                      <label htmlFor="line2" className="sr-only">Area, Street, Sector, Village (required)</label>
+                      <label htmlFor="line2" className="block text-xs font-sans tracking-wide text-storefront-charcoal mb-1">Area, Street, Sector, Village (required)</label>
                       <input
                         id="line2"
                         {...register("line2")}
+                        autoComplete="address-line2"
                         aria-required="true"
-                        placeholder="Area, Street, Sector, Village (required)"
-                        className="w-full border border-storefront-border px-3 py-2 text-sm font-sans"
+                        className="w-full min-h-[44px] border border-storefront-border px-3 py-3 text-sm font-sans"
                       />
                       {errors.line2 && <p className="text-xs text-red-600 mt-1">{errors.line2.message}</p>}
                     </div>
                     <div>
-                      <label htmlFor="landmark" className="sr-only">Landmark (optional)</label>
+                      <label htmlFor="landmark" className="block text-xs font-sans tracking-wide text-storefront-charcoal mb-1">Landmark (optional)</label>
                       <input
                         id="landmark"
                         {...register("landmark")}
-                        placeholder="Landmark (optional), e.g. Near Durga Bhabhi Chowk"
-                        className="w-full border border-storefront-border px-3 py-2 text-sm font-sans"
+                        placeholder="e.g. Near Durga Bhabhi Chowk"
+                        className="w-full min-h-[44px] border border-storefront-border px-3 py-3 text-sm font-sans"
                       />
                       {errors.landmark && <p className="text-xs text-red-600 mt-1">{errors.landmark.message}</p>}
                     </div>
