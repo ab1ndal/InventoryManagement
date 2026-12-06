@@ -25,9 +25,14 @@ function shippingText(q, shippingSource, hasPincode, calculating) {
   return `₹${formatRupees(q.shipping)}`;
 }
 
+// Shared with the Pay button, so it never shows a figure the summary doesn't.
+export function isToPayKnown(q, hasPincode) {
+  return hasPincode || q.shipping === 0;
+}
+
 function toPayText(q, hasPincode, calculating) {
   if (calculating) return CALCULATING;
-  if (!hasPincode && q.shipping > 0) return NEED_PINCODE;
+  if (!isToPayKnown(q, hasPincode)) return NEED_PINCODE;
   return `₹${formatRupees(q.gatewayAmount)}`;
 }
 

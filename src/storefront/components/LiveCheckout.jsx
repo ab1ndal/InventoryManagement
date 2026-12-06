@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import FreeShippingNudge from "./FreeShippingNudge";
-import CheckoutSummary from "./CheckoutSummary";
+import CheckoutSummary, { isToPayKnown } from "./CheckoutSummary";
 import { useStorefrontAuth } from "../context/StorefrontAuthContext";
 import { formatSize } from "../lib/sizes";
 import {
@@ -71,6 +71,12 @@ function unavailableText(entry, items) {
   return entry.available > 0
     ? `Only ${entry.available} left of ${label}. Please reduce the quantity in your cart.`
     : `${label} isn't available right now (sold out, or in someone else's cart). Remove it, or try again in a few minutes.`;
+}
+
+// Until shipping is known the summary shows no total, so the button shows no amount either.
+function payLabel(q, hasPincode) {
+  if (!q || q.gatewayAmount <= 0) return "Place order";
+  return isToPayKnown(q, hasPincode) ? `Pay ₹${formatRupees(q.gatewayAmount)}` : "Pay";
 }
 
 // Online checkout (checkout_live = true): every total comes from the
@@ -408,7 +414,7 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
           onClick={onPay}
           className="w-full bg-storefront-charcoal text-storefront-cream font-sans text-xs tracking-widest uppercase py-4 px-8 disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          {q && q.gatewayAmount > 0 ? `Pay ₹${formatRupees(q.gatewayAmount)}` : "Place order"}
+          {payLabel(q, Boolean(pincode))}
         </button>
         <Link to="/cart" className="text-xs font-sans text-storefront-muted hover:text-storefront-charcoal underline underline-offset-2 text-center">
           Back to cart
