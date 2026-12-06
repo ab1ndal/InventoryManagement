@@ -4,6 +4,7 @@ import useShopFilters from "../hooks/useShopFilters";
 import FilterSidebar from "../components/shop/FilterSidebar";
 import FilterDrawer from "../components/shop/FilterDrawer";
 import ProductGrid from "../components/shop/ProductGrid";
+import LoadError from "../components/shop/LoadError";
 import SortControl from "../components/shop/SortControl";
 import Seo from "../components/Seo";
 import { SHOP_DESCRIPTION, SHOP_TITLE } from "../lib/seoText";
@@ -56,29 +57,10 @@ function productCountLabel(n) {
   return `${n.toLocaleString("en-IN")} ${n === 1 ? "product" : "products"}`;
 }
 
-function LoadError({ message, onRetry }) {
-  return (
-    <div role="alert" className="py-24 text-center">
-      <p className="font-display text-2xl text-storefront-charcoal mb-2">
-        Couldn't load products
-      </p>
-      <p className="font-sans text-sm text-storefront-muted mb-6">{message}</p>
-      {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="bg-storefront-charcoal text-storefront-cream font-sans text-[11px] font-medium tracking-widest uppercase px-8 py-2.5 hover:bg-storefront-warm transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-storefront-gold focus-visible:ring-offset-2"
-        >
-          Retry
-        </button>
-      )}
-    </div>
-  );
-}
-
 // Also renders collections: category ones (/collections/suits) limited to
 // `scopeCategoryIds`, size ones (/collections/plus-size) limited to
-// `scopeSizes`, and curated lists (/collections/diwali) limited to
+// `scopeSizes`, colour ones (/collections/haldi) also limited to `scopeColors`,
+// and curated lists (/collections/diwali) limited to
 // `scopeProductIds`, which also get a "Featured" (list order) sort.
 export default function ShopPage({
   title = "Shop",
@@ -87,6 +69,7 @@ export default function ShopPage({
   scopeCategoryIds = null,
   scopeProductIds = null,
   scopeSizes = null,
+  scopeColors = null,
 }) {
   const {
     filters,
@@ -115,7 +98,8 @@ export default function ShopPage({
     baseOptions,
     error,
     retry,
-  } = useShopFilters({ scopeCategoryIds, scopeProductIds, scopeSizes });
+    photoColors,
+  } = useShopFilters({ scopeCategoryIds, scopeProductIds, scopeSizes, scopeColors });
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Stable so the drawer's open effect (focus, scroll lock) runs once per open.
@@ -204,6 +188,7 @@ export default function ShopPage({
               loadingMore={loadingMore}
               hasMore={hasMore}
               fetchNextPage={fetchNextPage}
+              photoColors={photoColors}
             />
           )}
         </div>

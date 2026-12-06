@@ -12,10 +12,12 @@ const WEIGHTS = { sameCategory: 3, price: 3, colour: 2, fabric: 1 };
  * The header category collection that contains `categoryid` (e.g. "ST" →
  * Suits, which also holds "RMS"). Small raw categories borrow from their
  * siblings so the rail is not empty. Null when the category is ungrouped.
+ * Colour-limited pages are skipped: a sharara would otherwise get a
+ * yellow-only rail from the Haldi page.
  */
 export function categoryGroup(categoryid) {
   return (
-    COLLECTIONS.find((c) => !c.productIds && c.categoryIds?.includes(categoryid)) || null
+    COLLECTIONS.find((c) => !c.productIds && !c.colors && c.categoryIds?.includes(categoryid)) || null
   );
 }
 

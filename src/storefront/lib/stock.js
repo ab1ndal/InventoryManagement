@@ -29,3 +29,16 @@ export function orderImagesByStock(images, variants) {
   };
   return [...images].sort((a, b) => soldOut(a) - soldOut(b));
 }
+
+// While a list is filtered by colour (a colour page such as Haldi, or the shop's
+// Colour filter), photos of a matching colour go first, so the card shows the
+// yellow kurta rather than the green one. `colours` are variant colour codes;
+// `colourOf` reads an image's colour tag. The order within each group is kept,
+// so in-stock colours stay ahead (orderImagesByStock). No matching photo, or no
+// colour filter, leaves the order as it is.
+export function orderImagesByColour(images, colours, colourOf = (img) => img.productcolor) {
+  if (!Array.isArray(images) || !colours?.length) return images;
+  const wanted = new Set(colours.map((c) => String(c).trim().toLowerCase()));
+  const matches = (img) => wanted.has(String(colourOf(img) ?? "").trim().toLowerCase());
+  return [...images].sort((a, b) => matches(b) - matches(a));
+}

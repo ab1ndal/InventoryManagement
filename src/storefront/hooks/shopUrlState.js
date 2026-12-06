@@ -13,14 +13,14 @@ function readPrice(params, name) {
   return Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-// Picking a category or size replaces the page's scope (scopeFilters), so a link must not use one from
-// outside it to show lehengas on the sarees page.
-export function readFilters(params, { scopeCategoryIds = null, scopeSizes = null } = {}) {
+// Picking a category, size or colour replaces the page's scope (scopeFilters), so a link must not use one
+// from outside it to show lehengas on the sarees page.
+export function readFilters(params, { scopeCategoryIds = null, scopeSizes = null, scopeColors = null } = {}) {
   const list = (field) => [...new Set(params.getAll(LIST_PARAMS[field]).filter(Boolean))];
   const within = (values, scope) => (scope?.length ? values.filter((v) => scope.includes(v)) : values);
   return {
     categories: within(list("categories"), scopeCategoryIds),
-    colors: list("colors"),
+    colors: within(list("colors"), scopeColors),
     sizes: within(list("sizes"), scopeSizes),
     fabrics: list("fabrics"),
     priceMin: readPrice(params, PRICE_PARAMS.priceMin),

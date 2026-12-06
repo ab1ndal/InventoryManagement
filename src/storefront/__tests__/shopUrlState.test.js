@@ -31,6 +31,12 @@ describe("readFilters", () => {
     expect(filters.categories).toEqual(["SA"]);
     expect(filters.sizes).toEqual(["4XL|48"]);
   });
+
+  test("a link cannot pick a colour outside a colour page's families", () => {
+    const params = new URLSearchParams("color=Blue&color=Yellow");
+    expect(readFilters(params, { scopeColors: ["Yellow", "Orange"] }).colors).toEqual(["Yellow"]);
+    expect(readFilters(params).colors).toEqual(["Blue", "Yellow"]);
+  });
 });
 
 describe("writeFilters", () => {

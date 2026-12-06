@@ -35,7 +35,7 @@ import {
 } from "../storefront/pages/allProductsContent";
 import { DELIVERY_ESTIMATE, RETURNS_BADGE } from "../storefront/lib/deliveryEstimate";
 import { compareSizes, formatSize } from "../storefront/lib/sizes";
-import { orderImagesByStock } from "../storefront/lib/stock";
+import { orderImagesByColour, orderImagesByStock } from "../storefront/lib/stock";
 import { FREE_SHIPPING_THRESHOLD } from "../storefront/lib/freeShipping";
 import { categoryAudience } from "./audience";
 import { SITE_NAME, SITE_URL, esc } from "./html";
@@ -133,18 +133,19 @@ const sortedImages = (product) =>
     product.productsizecolors
   );
 
-function firstImage(product, width) {
-  const [first] = sortedImages(product);
+// `colours`: on a colour collection, a photo in one of its codes comes first, as on the app's cards.
+function firstImage(product, width, colours = null) {
+  const [first] = orderImagesByColour(sortedImages(product), colours);
   return first ? imageUrl(first.imageurl, { width }) : null;
 }
 
 const rupees = (n) => `₹${Number(n).toLocaleString("en-IN")}`;
 
-function productList(products) {
+function productList(products, colours = null) {
   if (!products.length) return "";
   const cards = products.map((p) => {
-    const src = firstImage(p, 150);
-    const alt = productImageAlt(p.name, sortedImages(p)[0]?.productcolor);
+    const src = firstImage(p, 150, colours);
+    const alt = productImageAlt(p.name, orderImagesByColour(sortedImages(p), colours)[0]?.productcolor);
     const img = src ? `<img src="${esc(src)}" alt="${esc(alt)}" width="150" loading="lazy"/>` : "";
     return `<li><a href="${esc(productPath(p))}">${img}${esc(p.name)}</a> ${esc(rupees(p.retailprice))}</li>`;
   });
@@ -399,27 +400,50 @@ async function allProductsPage(rest) {
   };
 }
 
-function collectionQuery(collection, extraSelect = "") {
+// PostgREST `in` list of quoted values: size and colour codes hold "|", spaces and brackets.
+function quotedList(values) {
+  return encodeURIComponent(values.map((v) => `"${v}"`).join(","));
+}
+
+// `colorCodes` limits a category collection with `colors` to variants in those codes
+// (see colorCodesForCollection), matched the way the shop page does.
+function collectionQuery(collection, extraSelect = "", colorCodes = null) {
   const select = `select=${LIST_FIELDS}${extraSelect}`;
   if (collection.productIds) return `${select}&productid=in.(${collection.productIds.join(",")})`;
+  if (collection.categoryIds && colorCodes)
+    return (
+      `${select},match:productsizecolors!inner(productid)` +
+      `&categoryid=in.(${collection.categoryIds.join(",")})&match.color=in.(${quotedList(colorCodes)})`
+    );
   if (collection.categoryIds) return `${select}&categoryid=in.(${collection.categoryIds.join(",")})`;
   if (collection.segments) return `${select}&or=(${segmentsFilter(collection.segments)})`;
-  // Size lives on variant rows, so this matches them the way the shop page does. Codes hold "|".
-  const sizes = collection.sizes.map((s) => `"${s}"`).join(",");
-  return `${select},match:productsizecolors!inner(productid)&match.size=in.(${encodeURIComponent(sizes)})`;
+  // Size lives on variant rows, so this matches them the way the shop page does.
+  return `${select},match:productsizecolors!inner(productid)&match.size=in.(${quotedList(collection.sizes)})`;
+}
+
+// Variants store colour codes; a code can belong to several families, so this asks which codes
+// list any of the collection's families, as the shop page's colour filter does.
+async function colorCodesForCollection(collection, rest) {
+  if (!collection.colors) return null;
+  const families = encodeURIComponent(`{${collection.colors.map((f) => `"${f}"`).join(",")}}`);
+  const rows = await rest(`colors?select=code&families=ov.${families}`);
+  return rows.map((r) => r.code);
 }
 
 async function collectionPage(slug, rest) {
   const collection = getCollection(slug);
   if (!collection) return NOT_FOUND;
   const path = `/collections/${slug}`;
-  const products = await rest(`products?${collectionQuery(collection)}&order=productid.desc&limit=${LISTED_PRODUCTS}`);
+  const colorCodes = await colorCodesForCollection(collection, rest);
+  const products = await rest(
+    `products?${collectionQuery(collection, "", colorCodes)}&order=productid.desc&limit=${LISTED_PRODUCTS}`
+  );
   return {
     status: 200,
     title: collection.seoTitle,
     description: collection.description,
     canonical: path,
-    bodyHtml: frame(`<h1>${esc(collection.title)}</h1>${productList(products)}`),
+    bodyHtml: frame(`<h1>${esc(collection.title)}</h1>${productList(products, colorCodes)}`),
     jsonLd: [
       breadcrumbs(["Home", "/"], ["Collections", "/collections"], [collection.title, path]),
       ...(products.length ? [itemList(products)] : []),

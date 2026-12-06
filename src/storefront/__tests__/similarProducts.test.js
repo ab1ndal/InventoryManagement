@@ -24,6 +24,14 @@ describe("categoryGroup", () => {
     expect(categoryGroup("LE").slug).toBe("lehengas");
     expect(categoryGroup("NOPE")).toBeNull();
   });
+
+  it("skips colour-limited pages, so a sharara never gets a one-colour rail", () => {
+    const { getCollection } = require("../lib/collections");
+    expect(getCollection("haldi").categoryIds).toContain("SHR");
+    expect(getCollection("haldi").colors).toBeDefined();
+    expect(categoryGroup("SHR").colors).toBeUndefined();
+    expect(categoryGroup("SHR").slug).toBe("sangeet");
+  });
 });
 
 describe("rankSimilar", () => {

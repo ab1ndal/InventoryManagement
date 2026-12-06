@@ -1,6 +1,6 @@
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import useShopFilters from "../hooks/useShopFilters";
+import useShopFilters, { scopeFilters } from "../hooks/useShopFilters";
 import { clearFilterOptionsCache } from "../hooks/filterOptionsCache";
 
 jest.mock("lib/supabaseClient", () => ({
@@ -483,5 +483,73 @@ describe("filters and sort in the URL", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.filters.categories).toEqual([]);
     expect(queries[0]).toContainEqual(["in", "categoryid", ["SA"]]);
+  });
+
+  test("a colour page waits for the colour map, then limits queries to its families until the shopper picks one", async () => {
+    const queries = recordQueries();
+    const options = deferred();
+    supabase.rpc.mockImplementation((name) =>
+      name === "get_shop_filter_options" ? options.promise : Promise.resolve({ data: null, error: null })
+    );
+    const { result } = renderShop(
+      { scopeCategoryIds: ["ST", "LE"], scopeColors: ["Yellow", "Orange"] },
+      "/collections/haldi?color=Blue"
+    );
+    await act(async () => {});
+    expect(queries).toHaveLength(0);
+    // A link's colour from outside the page is dropped.
+    expect(result.current.filters.colors).toEqual([]);
+
+    await act(async () => {
+      options.resolve({
+        data: {
+          color_families: [
+            { family: "Blue", hex: "#00f" },
+            { family: "Yellow", hex: "#ff0" },
+            { family: "Orange", hex: "#f80" },
+          ],
+          colors: [
+            { code: "NAVY", families: ["Blue"] },
+            { code: "HALDI", families: ["Yellow"] },
+            { code: "MARIGOLD", families: ["Yellow", "Orange"] },
+          ],
+        },
+        error: null,
+      });
+    });
+    await waitFor(() => expect(queries).toHaveLength(1));
+    expect(queries[0]).toContainEqual(["in", "match.color", ["HALDI", "MARIGOLD"]]);
+    expect(queries[0]).toContainEqual(["in", "categoryid", ["ST", "LE"]]);
+    expect(result.current.colorOptions).toEqual(["Yellow", "Orange"]);
+    expect(result.current.photoColors).toEqual(["HALDI", "MARIGOLD"]);
+
+    act(() => result.current.toggle("colors", "Orange"));
+    await waitFor(() => expect(queries).toHaveLength(2));
+    expect(queries[1]).toContainEqual(["in", "match.color", ["MARIGOLD"]]);
+    expect(result.current.photoColors).toEqual(["MARIGOLD"]);
+  });
+
+  test("a list with no colour filter asks cards for no particular photo", async () => {
+    recordQueries();
+    supabase.rpc.mockResolvedValue({ data: { colors: [{ code: "NAVY", families: ["Blue"] }] }, error: null });
+    const { result } = renderShop();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.photoColors).toBeNull();
+    act(() => result.current.toggle("colors", "Blue"));
+    await waitFor(() => expect(result.current.photoColors).toEqual(["NAVY"]));
+  });
+});
+
+describe("scopeFilters", () => {
+  const NONE = { categories: [], colors: [], sizes: [], fabrics: [], priceMin: null, priceMax: null };
+
+  test("a colour scope applies only until the shopper picks a colour", () => {
+    expect(scopeFilters(NONE, ["SA"], null, ["Red", "Pink"])).toEqual({
+      ...NONE,
+      categories: ["SA"],
+      colors: ["Red", "Pink"],
+    });
+    expect(scopeFilters({ ...NONE, colors: ["Pink"] }, ["SA"], null, ["Red", "Pink"]).colors).toEqual(["Pink"]);
+    expect(scopeFilters(NONE, ["SA"])).toEqual({ ...NONE, categories: ["SA"] });
   });
 });

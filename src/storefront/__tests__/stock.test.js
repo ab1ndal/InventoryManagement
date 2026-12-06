@@ -1,4 +1,4 @@
-import { isSoldOut, orderImagesByStock } from "../lib/stock";
+import { isSoldOut, orderImagesByColour, orderImagesByStock } from "../lib/stock";
 
 describe("isSoldOut", () => {
   it("is true when every variant has no stock", () => {
@@ -103,5 +103,41 @@ describe("orderImagesByStock", () => {
     const images = [img("A"), img("B")];
     orderImagesByStock(images, [{ color: "A", stock: 0 }, { color: "B", stock: 1 }]);
     expect(images.map((i) => i.productcolor)).toEqual(["A", "B"]);
+  });
+});
+
+describe("orderImagesByColour", () => {
+  const img = (productcolor) => ({ imageurl: `${productcolor}.webp`, productcolor });
+  const colours = (images) => images.map((i) => i.productcolor);
+
+  it("leads with a photo in a filtered colour, case-insensitively, keeping the rest in order", () => {
+    const images = [img("Green"), img("Purple"), img("Yellow"), img("Pink")];
+    expect(colours(orderImagesByColour(images, ["yellow ", "MARIGOLD"]))).toEqual([
+      "Yellow",
+      "Green",
+      "Purple",
+      "Pink",
+    ]);
+  });
+
+  it("keeps in-stock order among several matching photos", () => {
+    const images = [img("Green"), img("Orange"), img("Yellow")];
+    expect(colours(orderImagesByColour(images, ["Yellow", "Orange"]))).toEqual(["Orange", "Yellow", "Green"]);
+  });
+
+  it("falls back to the current order when no photo matches", () => {
+    const images = [img("Green"), img("Pink"), { imageurl: "untagged.webp", productcolor: null }];
+    expect(orderImagesByColour(images, ["Yellow"])).toEqual(images);
+  });
+
+  it("leaves the order alone with no colour filter", () => {
+    const images = [img("Green"), img("Yellow")];
+    expect(orderImagesByColour(images, null)).toBe(images);
+    expect(orderImagesByColour(images, [])).toBe(images);
+  });
+
+  it("reads colour tags through `colourOf`, for plain photo URLs", () => {
+    const tags = { "a.webp": "Green", "b.webp": "Yellow" };
+    expect(orderImagesByColour(["a.webp", "b.webp"], ["Yellow"], (url) => tags[url])).toEqual(["b.webp", "a.webp"]);
   });
 });

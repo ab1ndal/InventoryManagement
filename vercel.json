@@ -21,6 +21,10 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     }
   ],
+  "redirects": [
+    { "source": "/collections/groom", "destination": "/collections/shaadi", "statusCode": 301 },
+    { "source": "/collections/wedding-guest", "destination": "/collections/shaadi", "statusCode": 301 }
+  ],
   "rewrites": [
     {
       "source": "/images/:path*",

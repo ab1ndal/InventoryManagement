@@ -62,12 +62,14 @@ async function fetchAvailableOptions(filters, fabricIndex, colorIndex, scopeRows
 
 // A category page (e.g. Suits = ["ST", "RMS"]) limits every query to its
 // categories until the shopper narrows further with the Category filter; a
-// size page (Plus Size = 4XL and up) does the same with its sizes.
-export function scopeFilters(filters, scopeCategoryIds, scopeSizes = null) {
+// size page (Plus Size = 4XL and up) does the same with its sizes, and a
+// colour page (Haldi = Yellow, Orange) with its colour families.
+export function scopeFilters(filters, scopeCategoryIds, scopeSizes = null, scopeColors = null) {
   let scoped = filters;
   if (scopeCategoryIds?.length && !filters.categories.length)
     scoped = { ...scoped, categories: scopeCategoryIds };
   if (scopeSizes?.length && !filters.sizes.length) scoped = { ...scoped, sizes: scopeSizes };
+  if (scopeColors?.length && !filters.colors.length) scoped = { ...scoped, colors: scopeColors };
   return scoped;
 }
 
@@ -85,12 +87,13 @@ async function fetchScopeRows(scopeProductIds) {
   return data;
 }
 
-// `scopeCategoryIds` / `scopeProductIds` / `scopeSizes` must be stable for the
-// hook's lifetime; callers remount (key) when they change.
+// `scopeCategoryIds` / `scopeProductIds` / `scopeSizes` / `scopeColors` must be
+// stable for the hook's lifetime; callers remount (key) when they change.
 export default function useShopFilters({
   scopeCategoryIds = null,
   scopeProductIds = null,
   scopeSizes = null,
+  scopeColors = null,
 } = {}) {
   if (scopeProductIds && scopeProductIds.length > MAX_SCOPED_PRODUCT_IDS) {
     throw new Error(
@@ -100,7 +103,7 @@ export default function useShopFilters({
 
   const [searchParams, setSearchParams] = useSearchParams();
   // Compared as text, so a change to any other parameter does not re-run the queries.
-  const filtersKey = JSON.stringify(readFilters(searchParams, { scopeCategoryIds, scopeSizes }));
+  const filtersKey = JSON.stringify(readFilters(searchParams, { scopeCategoryIds, scopeSizes, scopeColors }));
   const filters = useMemo(() => JSON.parse(filtersKey), [filtersKey]);
   const defaultSort = scopeProductIds ? CURATED_SORT : "newest";
   const sortOptions = sortOptionsFor(Boolean(scopeProductIds));
@@ -174,8 +177,10 @@ export default function useShopFilters({
 
       const colorFams = data.color_families || [];
       if (colorFams.length) {
-        // Filter buckets = families, ordered by color_families.sort_order.
-        setColorOptions(colorFams.map((f) => f.family));
+        // Filter buckets = families, ordered by color_families.sort_order. A
+        // colour page offers only its own families, like a size page.
+        const families = colorFams.map((f) => f.family);
+        setColorOptions(scopeColors ? families.filter((f) => scopeColors.includes(f)) : families);
         setColorFamilyHex(Object.fromEntries(colorFams.map((f) => [f.family, f.hex])));
       }
 
@@ -235,7 +240,7 @@ export default function useShopFilters({
       // reference sizes never stocked. Runs after the indices above are set
       // because code -> family mapping depends on them.
       const base = await fetchAvailableOptions(
-        scopeFilters(INITIAL_FILTERS, scopeCategoryIds, scopeSizes),
+        scopeFilters(INITIAL_FILTERS, scopeCategoryIds, scopeSizes, scopeColors),
         fabricIndexRef.current,
         colorIndexRef.current,
         scopeRowsRef.current
@@ -251,7 +256,7 @@ export default function useShopFilters({
       setSizeOptions(scopeSizes ? shopSizes.filter((s) => scopeSizes.includes(s)) : shopSizes);
     }
     fetchOptions();
-  }, [scopeCategoryIds, scopeProductIds, scopeSizes]);
+  }, [scopeCategoryIds, scopeProductIds, scopeSizes, scopeColors]);
 
   // Debounced server-side available options — fires only when filters are active
   useEffect(() => {
@@ -276,7 +281,7 @@ export default function useShopFilters({
     clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(async () => {
       const available = await fetchAvailableOptions(
-        scopeFilters(filters, scopeCategoryIds, scopeSizes),
+        scopeFilters(filters, scopeCategoryIds, scopeSizes, scopeColors),
         fabricIndexRef.current,
         colorIndexRef.current,
         scopeRowsRef.current
@@ -286,10 +291,10 @@ export default function useShopFilters({
     }, 200);
 
     return () => clearTimeout(debounceRef.current);
-  }, [filters, optionsReady, scopeCategoryIds, scopeSizes]);
+  }, [filters, optionsReady, scopeCategoryIds, scopeSizes, scopeColors]);
 
   const runQuery = useCallback(async (requestedFilters, currentOffset, append, currentSort) => {
-    const currentFilters = scopeFilters(requestedFilters, scopeCategoryIds, scopeSizes);
+    const currentFilters = scopeFilters(requestedFilters, scopeCategoryIds, scopeSizes, scopeColors);
     const generation = append ? queryGenerationRef.current : ++queryGenerationRef.current;
     const isStale = () => generation !== queryGenerationRef.current;
     append ? setLoadingMore(true) : setLoading(true);
@@ -376,10 +381,12 @@ export default function useShopFilters({
         setLoadingMore(false);
       }
     }
-  }, [scopeCategoryIds, scopeProductIds, scopeSizes]);
+  }, [scopeCategoryIds, scopeProductIds, scopeSizes, scopeColors]);
 
-  // A plain list does not wait, and does not run twice when the options arrive.
-  const queryReady = optionsReady || (filters.colors.length === 0 && filters.fabrics.length === 0);
+  // A plain list does not wait, and does not run twice when the options arrive. A colour page
+  // always waits: its colours are a filter too.
+  const queryReady =
+    optionsReady || (filters.colors.length === 0 && !scopeColors?.length && filters.fabrics.length === 0);
 
   useEffect(() => {
     if (!queryReady) return;
@@ -417,10 +424,10 @@ export default function useShopFilters({
   const setFilters = useCallback(
     (change) => {
       updateParams((params) =>
-        writeFilters(params, change(readFilters(params, { scopeCategoryIds, scopeSizes })))
+        writeFilters(params, change(readFilters(params, { scopeCategoryIds, scopeSizes, scopeColors })))
       );
     },
-    [updateParams, scopeCategoryIds, scopeSizes]
+    [updateParams, scopeCategoryIds, scopeSizes, scopeColors]
   );
 
   const setSortBy = useCallback(
@@ -459,6 +466,14 @@ export default function useShopFilters({
     }
   }, [setFilters]);
 
+  // Colour codes the list is filtered by (the shopper's pick, else the page's colours), so each card can
+  // lead with a photo in a matching colour. Null until the colour map is in, or when no colour applies.
+  const photoColors = useMemo(() => {
+    const families = filters.colors.length ? filters.colors : scopeColors || [];
+    if (!families.length || !optionsReady) return null;
+    return colorCodesFor(families, colorIndexRef.current.familyToCodes);
+  }, [filters, scopeColors, optionsReady]);
+
   const activeCount =
     filters.categories.length +
     filters.colors.length +
@@ -494,5 +509,6 @@ export default function useShopFilters({
     baseOptions,
     error,
     retry,
+    photoColors,
   };
 }

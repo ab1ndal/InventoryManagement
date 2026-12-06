@@ -5,9 +5,10 @@ import ProductCard from "../components/ProductCard";
 import { productPath } from "../lib/productPath";
 
 const mockImagePaths = jest.fn();
+const mockImageColours = { "green.png": "Green", "yellow.png": "Yellow" };
 jest.mock("../lib/productImage", () => ({
   getProductImagePaths: (...args) => mockImagePaths(...args),
-  imageColor: () => null,
+  imageColor: (url) => mockImageColours[url] ?? null,
 }));
 jest.mock("../components/BlurFillImage", () => ({ alt }) => <img alt={alt} />);
 jest.mock("../context/WishlistContext", () => ({
@@ -24,10 +25,10 @@ const base = {
   categories: { name: "Saree" },
 };
 
-function renderCard(product) {
+function renderCard(product, photoColors) {
   return render(
     <MemoryRouter>
-      <ProductCard product={product} />
+      <ProductCard product={product} photoColors={photoColors} />
     </MemoryRouter>
   );
 }
@@ -63,6 +64,23 @@ describe("ProductCard", () => {
     expect(screen.getByAltText("Silk Saree, view 2")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Silk Saree")).not.toBeInTheDocument());
     expect(screen.getByRole("link", { name: /silk saree/i })).toBeInTheDocument();
+  });
+
+  it("leads with a photo in the filtered colour, else keeps the first photo", async () => {
+    mockImagePaths.mockResolvedValue(["green.png", "yellow.png"]);
+    const { unmount } = renderCard(base, ["Yellow", "Haldi Orange"]);
+    expect(await screen.findByAltText("Silk Saree in Yellow, view 1")).toBeInTheDocument();
+    expect(screen.getByAltText("Silk Saree in Green, view 2")).toBeInTheDocument();
+    unmount();
+
+    renderCard(base, ["Pink"]);
+    expect(await screen.findByAltText("Silk Saree in Green, view 1")).toBeInTheDocument();
+  });
+
+  it("keeps the photo order with no colour filter", async () => {
+    mockImagePaths.mockResolvedValue(["green.png", "yellow.png"]);
+    renderCard(base);
+    expect(await screen.findByAltText("Silk Saree in Green, view 1")).toBeInTheDocument();
   });
 
   it("uses the de-hyphenated name in the wishlist button label", () => {
