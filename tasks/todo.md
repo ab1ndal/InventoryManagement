@@ -12,7 +12,7 @@ reference facts still needed.
   switched; rollback SQL + scripts in ~/dev/BindalsCreation/audits/2026-12-06-recrop/. PR #270 (adaptive contain
   fallback for tall photos) MERGED + live 2026-12-06 (owner: keep generator sizes as today; regress no diff).
   New lehengas titled (BC252864/867, BC25208-217) + colour renames; 14 new lehenga URLs unknown to Google, owner
-  requests indexing manually (10/day). Open: men's page names OK?, add SJ-3P + S3P to /collections/men?
+  requests indexing manually (10/day). Men page names OK (owner 2026-12-06); SJ-3P + S3P added to /collections/men (#272 LIVE).
 
 Shipped and live 2026-12-05: #244 Monthly Sales paging + expired discounts, #245 gift code cap (10%, max 1,000),
 #246 GET500 promo removed, #247 Vouchers tab removed + Google review line in bill WhatsApp, #248 /collections/groom
