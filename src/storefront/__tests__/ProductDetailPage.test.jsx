@@ -377,7 +377,7 @@ describe("ProductDetailPage — layout stability", () => {
 
   it("does not wait for photos when the product is not found", () => {
     getProductImagePaths.mockReturnValue(new Promise(() => {}));
-    useProduct.mockReturnValue({ product: null, variants: [], loading: false, error: new Error("not found") });
+    useProduct.mockReturnValue({ product: null, variants: [], loading: false, error: null, notFound: true });
     renderRoute("/product/silk-lehenga-zzzzz");
     expect(screen.getByText("Product not found.")).toBeInTheDocument();
   });
@@ -452,10 +452,21 @@ describe("ProductDetailPage — address", () => {
   );
 
   it("shows not found when the product row is hidden or missing", () => {
-    useProduct.mockReturnValue({ product: null, variants: [], loading: false, error: { code: "PGRST116" } });
+    useProduct.mockReturnValue({ product: null, variants: [], loading: false, error: null, notFound: true });
     renderRoute("/product/silk-lehenga-k7x2m");
     expect(screen.getByText("Product not found.")).toBeInTheDocument();
+    expect(document.querySelector('meta[name="robots"][content="noindex"]')).not.toBeNull();
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("shows a retry, without noindex, when the product read fails", () => {
+    const retry = jest.fn();
+    useProduct.mockReturnValue({ product: null, variants: [], loading: false, error: { message: "fetch failed" }, notFound: false, retry });
+    renderRoute("/product/silk-lehenga-k7x2m");
+    expect(screen.queryByText("Product not found.")).not.toBeInTheDocument();
+    expect(document.querySelector('meta[name="robots"][content="noindex"]')).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retry).toHaveBeenCalled();
   });
 
   it("puts the product address, not the internal code, in the WhatsApp page link", async () => {
