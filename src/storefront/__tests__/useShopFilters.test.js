@@ -309,6 +309,80 @@ describe("product-id scope (curated collections)", () => {
     expect(supabase.rpc).not.toHaveBeenCalledWith("get_shop_available_options", expect.anything());
   });
 
+  describe("wedding Featured sort on a category scope", () => {
+    const SCOPE = ["LE", "SA", "S3P", "C-KP"];
+    // Database order (text) puts the men's suits first; 3 groups of 10 rows.
+    const WEDDING_ROWS = [
+      ...Array.from({ length: 10 }, (_, i) => ({ productid: `BC25${900 + i}`, categoryid: "S3P" })),
+      ...Array.from({ length: 10 }, (_, i) => ({ productid: `BC25${100 + i}`, categoryid: "LE" })),
+      ...Array.from({ length: 10 }, (_, i) => ({ productid: `BC25${500 + i}`, categoryid: "C-KP" })),
+    ].map((r) => ({ ...r, name: r.productid, retailprice: 1000, productsizecolors: [] }));
+
+    test("defaults to Featured and pages the group rotation client-side", async () => {
+      const queries = mockProducts(() => ({ data: WEDDING_ROWS, count: WEDDING_ROWS.length, error: null }));
+      const { result } = renderShop({ scopeCategoryIds: SCOPE, featuredSort: true }, "/collections/sangeet");
+
+      expect(result.current.sortBy).toBe("featured");
+      expect(result.current.sortOptions.map((o) => o.value)).toEqual([
+        "featured",
+        "newest",
+        "price_asc",
+        "price_desc",
+      ]);
+      await waitFor(() => expect(result.current.products).toHaveLength(24));
+      expect(result.current.products.slice(0, 6).map((p) => p.productid)).toEqual([
+        "BC25109",
+        "BC25909",
+        "BC25509",
+        "BC25108",
+        "BC25908",
+        "BC25508",
+      ]);
+      expect(result.current.hasMore).toBe(true);
+
+      const listQuery = queries.find((c) => c.some(([m, col]) => m === "in" && col === "categoryid"));
+      expect(listQuery).toContainEqual(["in", "categoryid", SCOPE]);
+      expect(listQuery.some(([m]) => m === "range" || m === "order")).toBe(false);
+
+      act(() => result.current.fetchNextPage());
+      await waitFor(() => expect(result.current.products).toHaveLength(30));
+      expect(result.current.hasMore).toBe(false);
+    });
+
+    test("logs when the response holds fewer rows than the scope", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      mockProducts(() => ({ data: WEDDING_ROWS, count: 1200, error: null }));
+      const { result } = renderShop({ scopeCategoryIds: SCOPE, featuredSort: true }, "/collections/sangeet");
+      await waitFor(() => expect(result.current.products).toHaveLength(24));
+      expect(console.error).toHaveBeenCalledWith(
+        "useShopFilters: featured scope truncated",
+        expect.objectContaining({ count: 1200, received: 30 })
+      );
+      console.error.mockRestore();
+    });
+
+    test("Newest still orders and pages in the database", async () => {
+      const queries = mockProducts(() => ({ data: [], count: 0, error: null }));
+      const { result } = renderShop({ scopeCategoryIds: SCOPE, featuredSort: true }, "/collections/sangeet");
+      act(() => result.current.setSortBy("newest"));
+      await waitFor(() =>
+        expect(queries.some((c) => c.some(([m, col]) => m === "order" && col === "productid"))).toBe(true)
+      );
+      const newest = queries.find((c) => c.some(([m, col]) => m === "order" && col === "productid"));
+      expect(newest).toContainEqual(["range", 0, 23]);
+    });
+
+    test("the shop without featuredSort keeps Newest as its default", async () => {
+      const queries = mockProducts(() => ({ data: [], count: 0, error: null }));
+      const { result } = renderShop();
+      expect(result.current.sortBy).toBe("newest");
+      expect(result.current.sortOptions.map((o) => o.value)).toEqual(["newest", "price_asc", "price_desc"]);
+      await waitFor(() => expect(queries.some((c) => c.some(([m]) => m === "range"))).toBe(true));
+      const listQuery = queries.find((c) => c.some(([m]) => m === "range"));
+      expect(listQuery).toContainEqual(["order", "productid", { ascending: false }]);
+    });
+  });
+
   test("rejects a product list too large to load client-side", () => {
     const tooMany = Array.from({ length: 201 }, (_, i) => `BC${i}`);
     jest.spyOn(console, "error").mockImplementation(() => {});

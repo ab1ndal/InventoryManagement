@@ -61,7 +61,8 @@ function productCountLabel(n) {
 // `scopeCategoryIds`, size ones (/collections/plus-size) limited to
 // `scopeSizes`, colour ones (/collections/haldi) also limited to `scopeColors`,
 // and curated lists (/collections/diwali) limited to
-// `scopeProductIds`, which also get a "Featured" (list order) sort.
+// `scopeProductIds`, which also get a "Featured" (list order) sort. Wedding
+// function pages set `featuredSort` for a "Featured" group rotation.
 export default function ShopPage({
   title = "Shop",
   seoTitle = SHOP_TITLE,
@@ -70,6 +71,7 @@ export default function ShopPage({
   scopeProductIds = null,
   scopeSizes = null,
   scopeColors = null,
+  featuredSort = false,
 }) {
   const {
     filters,
@@ -99,7 +101,7 @@ export default function ShopPage({
     error,
     retry,
     photoColors,
-  } = useShopFilters({ scopeCategoryIds, scopeProductIds, scopeSizes, scopeColors });
+  } = useShopFilters({ scopeCategoryIds, scopeProductIds, scopeSizes, scopeColors, featuredSort });
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Stable so the drawer's open effect (focus, scroll lock) runs once per open.
