@@ -4,6 +4,7 @@ import { supabase } from "lib/supabaseClient";
 import { getProductImageUrl } from "../lib/productImage";
 import { SUGGEST_GAP_LIMIT, freeShippingProgress } from "../lib/freeShipping";
 import { productPath } from "../lib/productPath";
+import BlurFillImage from "./BlurFillImage";
 
 const SUGGESTION_COUNT = 4;
 
@@ -132,12 +133,12 @@ export default function FreeShippingNudge({ amount, cartItems = [], onNavigate }
                 <Link to={productPath(p)} onClick={onNavigate} className="block group">
                   <div className="aspect-[3/4] bg-storefront-cream overflow-hidden mb-1">
                     {p.image_url && (
-                      <img
-                        src={p.image_url}
+                      <BlurFillImage
+                        path={p.image_url}
                         alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover group-hover:opacity-90 transition-opacity"
+                        width={150}
+                        fit="auto"
+                        className="group-hover:opacity-90 transition-opacity"
                       />
                     )}
                   </div>
