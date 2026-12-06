@@ -1,12 +1,12 @@
 import React from "react";
-import { MEASURE_INTRO, SIZE_CHART } from "../../pages/sizeGuideContent";
+import { SIZE_GUIDES } from "../../pages/sizeGuideContent";
 
 // Shared by the /size-guide page and the PDP size-guide modal so the two
-// never drift apart.
-export function SizeGuideIntro() {
+// never drift apart. `group` is a SIZE_GUIDES key (lib/sizeGuide.js picks it).
+export function SizeGuideIntro({ group = "women" }) {
   return (
     <div className="space-y-4 mb-8">
-      {MEASURE_INTRO.map((para, i) => (
+      {SIZE_GUIDES[group].intro.map((para, i) => (
         <p key={i} className="text-sm text-storefront-muted font-sans leading-relaxed">
           {para}
         </p>
@@ -15,7 +15,8 @@ export function SizeGuideIntro() {
   );
 }
 
-export function SizeGuideTable() {
+export function SizeGuideTable({ group = "women" }) {
+  const { column, chart } = SIZE_GUIDES[group];
   return (
     <div className="mb-8">
       <table className="w-full max-w-xs text-sm font-sans border-collapse">
@@ -25,17 +26,17 @@ export function SizeGuideTable() {
               Size
             </th>
             <th scope="col" className="py-2 pl-3 font-display font-semibold text-storefront-charcoal text-right">
-              Fits bust (inches)
+              {column}
             </th>
           </tr>
         </thead>
         <tbody>
-          {SIZE_CHART.map(({ size, bust }) => (
+          {chart.map(({ size, fits }) => (
             <tr key={size} className="border-b border-storefront-border/60">
               <th scope="row" className="py-2 pr-4 text-left font-normal text-storefront-charcoal">
                 {size}
               </th>
-              <td className="py-2 pl-3 text-right text-storefront-muted tabular-nums">{bust}</td>
+              <td className="py-2 pl-3 text-right text-storefront-muted tabular-nums">{fits}</td>
             </tr>
           ))}
         </tbody>

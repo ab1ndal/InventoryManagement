@@ -6,7 +6,7 @@ import { useProduct } from "../hooks/useProduct";
 import { useVariantAvailability } from "../hooks/useVariantAvailability";
 import { getProductImagePaths } from "../lib/productImage";
 import ProductDetailPage from "../pages/ProductDetailPage";
-import { MEASURE_INTRO } from "../pages/sizeGuideContent";
+import { SIZE_GUIDES } from "../pages/sizeGuideContent";
 import { toast } from "sonner";
 import { flyToCart } from "../lib/flyToCart";
 import { DELIVERY_ESTIMATE } from "../lib/deliveryEstimate";
@@ -112,17 +112,47 @@ afterEach(() => {
 });
 
 describe("ProductDetailPage", () => {
+  const SIZED_VARIANTS = [
+    { variantid: "s1", size: "M|38", color: "Green", stock: 1 },
+    { variantid: "s2", size: "XL|42", color: "Green", stock: 1 },
+  ];
+
   it("opens the size guide in a modal without leaving the page", async () => {
-    await renderPage();
+    await renderPage(PRODUCT, SIZED_VARIANTS);
     fireEvent.click(screen.getByRole("button", { name: /size guide/i }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: /size guide/i })).toBeInTheDocument();
-    expect(within(dialog).getByText(MEASURE_INTRO[0])).toBeInTheDocument();
+    expect(within(dialog).getByText(SIZE_GUIDES.women.intro[0])).toBeInTheDocument();
+    expect(within(dialog).getByRole("columnheader", { name: /fits bust/i })).toBeInTheDocument();
     expect(within(dialog).getByRole("row", { name: "XL 42" })).toBeInTheDocument();
     // Still on the product page underneath.
     expect(
       screen.getByRole("heading", { level: 1, name: "Silk-Lehenga", hidden: true })
     ).toBeInTheDocument();
+  });
+
+  it("gives a men's suit the chest guide, not the bust one", async () => {
+    await renderPage({ ...PRODUCT, categoryid: "SJ-2P", categories: { name: "Suit (Jodhpuri) - 2Pc" } }, SIZED_VARIANTS);
+    fireEvent.click(screen.getByRole("button", { name: /size guide/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(SIZE_GUIDES.men.intro[0])).toBeInTheDocument();
+    expect(within(dialog).getByRole("columnheader", { name: /fits chest/i })).toBeInTheDocument();
+    expect(within(dialog).queryByText(/bust/i)).not.toBeInTheDocument();
+  });
+
+  it("gives a kids' piece the age guide", async () => {
+    await renderPage({ ...PRODUCT, categoryid: "C-KP", categories: { name: "Kurta-Pajama (Child)" } }, [
+      { variantid: "k1", size: "6|26", color: "Green", stock: 1 },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /size guide/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("columnheader", { name: /fits age/i })).toBeInTheDocument();
+    expect(within(dialog).queryByText(/bust/i)).not.toBeInTheDocument();
+  });
+
+  it("has no size guide link when the piece is only unstitched or free size", async () => {
+    await renderPage();
+    expect(screen.queryByRole("button", { name: /size guide/i })).not.toBeInTheDocument();
   });
 
   it("renders the description without markdown asterisks", async () => {

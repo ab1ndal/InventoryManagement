@@ -476,14 +476,14 @@ function ProductDetail({ publicId, param }) {
                     onVariantSelect={handleVariantSelect}
                     onSizeChange={handleSizeChange}
                     highlight={highlightRow}
-                    sizeAction={<SizeGuideDialog />}
+                    sizeAction={<SizeGuideDialog categoryid={product.categoryid} sizes={variants.map((v) => v.size)} />}
                   />
                 ) : (
                   <div className="flex items-center justify-between gap-4">
                     <p className="text-xs text-storefront-muted font-sans">
                       No variants available.
                     </p>
-                    <SizeGuideDialog />
+                    <SizeGuideDialog categoryid={product.categoryid} />
                   </div>
                 )}
               </div>
