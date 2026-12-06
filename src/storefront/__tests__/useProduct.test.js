@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { useProduct } from "../hooks/useProduct";
 
 jest.mock("lib/supabaseClient", () => ({
@@ -76,12 +76,36 @@ describe("useProduct", () => {
     ]);
   });
 
-  it("returns error when product fetch fails", async () => {
+  it("returns error, not notFound, when the read fails", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
     mockProductError();
     const { result } = renderHook(() => useProduct("k7x2m"));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.error).toEqual({ message: "Not found" });
+    expect(result.current.notFound).toBe(false);
     expect(result.current.product).toBeNull();
+    expect(console.error).toHaveBeenCalledWith("useProduct: product read failed", expect.objectContaining({ publicId: "k7x2m" }));
+    console.error.mockRestore();
+  });
+
+  it("returns notFound, not error, when no row matches", async () => {
+    mockQuery({ data: null, error: { code: "PGRST116", message: "0 rows" } });
+    const { result } = renderHook(() => useProduct("k7x2m"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.notFound).toBe(true);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("reads again on retry", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    mockProductError();
+    const { result } = renderHook(() => useProduct("k7x2m"));
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    mockQuery({ data: { ...MOCK_PRODUCT, productsizecolors: MOCK_VARIANTS }, error: null });
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.product).not.toBeNull());
+    expect(result.current.error).toBeNull();
+    console.error.mockRestore();
   });
 
   it("does nothing when productId is undefined", () => {
