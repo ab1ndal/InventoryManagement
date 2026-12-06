@@ -48,6 +48,7 @@ function CollectionBody({ slug, collection }) {
         scopeSizes={collection.sizes || null}
         scopeColors={collection.colors || null}
         featuredSort={WEDDING_FUNCTION_SLUGS.includes(slug)}
+        listId={`collection_${slug}`}
       />
     );
   }
@@ -118,6 +119,7 @@ function SegmentCollection({ collection }) {
       seoTitle={collection.seoTitle}
       seoDescription={collection.description}
       scopeProductIds={productIds}
+      listId={`collection_${collection.slug}`}
     />
   );
 }

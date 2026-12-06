@@ -34,6 +34,8 @@ jest.mock("../context/CartContext", () => ({
 }));
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), info: jest.fn() } }));
 jest.mock("../lib/flyToCart", () => ({ flyToCart: jest.fn() }));
+const mockTrack = jest.fn();
+jest.mock("../lib/analytics", () => ({ trackEvent: (...a) => mockTrack(...a) }));
 jest.mock("../components/ProductCard", () => (props) => (
   <div data-testid="product-card">{props.product.name}</div>
 ));
@@ -334,6 +336,23 @@ describe("ProductDetailPage", () => {
   it("renders one add-to-cart button until the sticky bar is needed", async () => {
     await renderPage();
     expect(screen.getAllByRole("button", { name: /choose a/i })).toHaveLength(1);
+  });
+});
+
+describe("ProductDetailPage — analytics", () => {
+  it("sends view_item once for the product, not again on a re-render", async () => {
+    mockTrack.mockReset();
+    const { rerenderRoutes } = await renderPage();
+    rerenderRoutes();
+    await screen.findByRole("heading", { level: 1, hidden: true });
+    const views = mockTrack.mock.calls.filter(([n]) => n === "view_item");
+    expect(views).toEqual([
+      ["view_item", {
+        currency: "INR",
+        value: 12500,
+        items: [{ item_id: "BC252742", item_name: "Silk-Lehenga", item_category: "Lehenga", price: 12500 }],
+      }],
+    ]);
   });
 });
 

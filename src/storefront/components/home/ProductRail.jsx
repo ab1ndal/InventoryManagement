@@ -1,7 +1,8 @@
-import React, { useRef } from "react";
+import React, { useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import ProductCard from "../ProductCard";
+import useItemListView from "../../hooks/useItemListView";
 import { IN_STOCK_COLUMN, IN_STOCK_EMBED, RAIL_SIZE } from "../../lib/homeRails";
 
 // Columns used by ProductCard, plus the in-stock embed; shared by every home rail query,
@@ -38,8 +39,11 @@ export default function ProductRail({
   viewAllHref,
   viewAllLabel = "View all",
   tone = "white",
+  listId = null,
 }) {
   const scrollRef = useRef(null);
+  const list = useMemo(() => (listId ? { id: listId, name: title } : null), [listId, title]);
+  useItemListView(list, products, loading);
 
   if (!loading && products.length === 0) return null;
 
@@ -81,9 +85,9 @@ export default function ProductRail({
         >
           {loading
             ? Array.from({ length: 6 }).map((_, i) => <ProductSkeleton key={i} />)
-            : products.map((p) => (
+            : products.map((p, i) => (
                 <div key={p.productid} className={`${ITEM_CLASS} snap-start`}>
-                  <ProductCard product={p} />
+                  <ProductCard product={p} list={list} position={i} />
                 </div>
               ))}
         </div>

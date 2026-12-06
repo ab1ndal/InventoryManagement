@@ -35,6 +35,8 @@ import { productImageAlt, productMetaDescription } from "../lib/seoText";
 import { categoryGroup } from "../lib/similarProducts";
 import { isSoldOut } from "../lib/stock";
 import { parseProductParam, productPath } from "../lib/productPath";
+import { trackEvent } from "../lib/analytics";
+import { viewItemPayload } from "../lib/ecommerceEvents";
 
 const TRUST_POINTS = [
   { icon: Heart, label: "Handpicked with love" },
@@ -302,6 +304,14 @@ function ProductDetail({ publicId, param }) {
     };
   }, [productid]);
 
+  // Once per product: the ref survives re-renders and StrictMode's effect replay.
+  const viewTracked = useRef(null);
+  useEffect(() => {
+    if (!product || viewTracked.current === product.productid) return;
+    viewTracked.current = product.productid;
+    trackEvent("view_item", viewItemPayload(product));
+  }, [product]);
+
   useEffect(() => {
     if (!highlightRow) return;
     const timer = setTimeout(() => setHighlightRow(null), HIGHLIGHT_MS);
@@ -388,6 +398,7 @@ function ProductDetail({ publicId, param }) {
       product_id: productid,
       quantity,
       name: product.name,
+      category: categoryName,
       size: selectedVariant.size,
       color: selectedVariant.color,
       price,

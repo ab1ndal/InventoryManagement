@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { X, ShoppingBag, Trash2 } from "lucide-react";
 import { useCart } from "../../context/CartContext";
@@ -7,6 +7,8 @@ import { maxQuantity } from "../../lib/cartLogic";
 import FreeShippingNudge from "../FreeShippingNudge";
 import HoldCountdown from "./HoldCountdown";
 import HoldNote from "./HoldNote";
+import { trackEvent } from "../../lib/analytics";
+import { cartPayload } from "../../lib/ecommerceEvents";
 
 function CartItem({ item }) {
   const { removeItem, updateQty } = useCart();
@@ -87,6 +89,20 @@ export default function CartDrawer() {
     renewHolds();
     revalidateCart();
   }, [isOpen, revalidateCart, renewHolds]);
+
+  // One view_cart per opening, with the cart as it was when it opened.
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const viewSent = useRef(false);
+  useEffect(() => {
+    if (!isOpen) {
+      viewSent.current = false;
+      return;
+    }
+    if (viewSent.current || !itemsRef.current.length) return;
+    viewSent.current = true;
+    trackEvent("view_cart", cartPayload(itemsRef.current));
+  }, [isOpen]);
 
   return (
     <>

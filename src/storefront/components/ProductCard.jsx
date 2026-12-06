@@ -7,6 +7,8 @@ import { isSoldOut, orderImagesByColour } from "../lib/stock";
 import { productPath } from "../lib/productPath";
 import { useWishlist } from "../context/WishlistContext";
 import BlurFillImage from "./BlurFillImage";
+import { trackEvent } from "../lib/analytics";
+import { selectItemPayload } from "../lib/ecommerceEvents";
 
 // No visible title on the card (owner: the photo and fabric tag already say it),
 // so the name lives only in image alt text, or here as sr-only text when there
@@ -46,7 +48,8 @@ function stockBadge(variants) {
 }
 
 // `photoColors`: colour codes the list is filtered by; a photo in one of them leads the carousel.
-export default function ProductCard({ product, priority = false, photoColors = null }) {
+// `list` ({ id, name }) and `position`: the product list this card sits in and its place there, for select_item.
+export default function ProductCard({ product, priority = false, photoColors = null, list = null, position = 0 }) {
   const [images, setImages] = useState([]); // storage object paths
   const [index, setIndex] = useState(0);
   const touchX = useRef(null);
@@ -101,6 +104,7 @@ export default function ProductCard({ product, priority = false, photoColors = n
   return (
     <Link
       to={productPath(product)}
+      onClick={list ? () => trackEvent("select_item", selectItemPayload(list, product, position)) : undefined}
       className="group block bg-white overflow-hidden border border-storefront-border/60 hover:border-storefront-gold/60 transition-colors duration-200"
     >
       {/* Image / carousel */}

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { X, SlidersHorizontal } from "lucide-react";
 import useShopFilters from "../hooks/useShopFilters";
 import FilterSidebar from "../components/shop/FilterSidebar";
@@ -72,6 +72,7 @@ export default function ShopPage({
   scopeSizes = null,
   scopeColors = null,
   featuredSort = false,
+  listId = "shop",
 }) {
   const {
     filters,
@@ -103,6 +104,7 @@ export default function ShopPage({
     photoColors,
   } = useShopFilters({ scopeCategoryIds, scopeProductIds, scopeSizes, scopeColors, featuredSort });
 
+  const list = useMemo(() => ({ id: listId, name: title }), [listId, title]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Stable so the drawer's open effect (focus, scroll lock) runs once per open.
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
@@ -191,6 +193,7 @@ export default function ShopPage({
               hasMore={hasMore}
               fetchNextPage={fetchNextPage}
               photoColors={photoColors}
+              list={list}
             />
           )}
         </div>

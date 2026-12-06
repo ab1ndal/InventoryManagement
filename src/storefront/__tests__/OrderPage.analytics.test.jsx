@@ -29,7 +29,7 @@ function order(status, over = {}) {
     orderRef: "WEB-000001",
     status,
     fulfilment: "ship",
-    items: [{ name: "Silk Saree", size: "FREE", color: "Red", qty: 2, status: "ordered" }],
+    items: [{ name: "Silk Saree", productId: "BC25001", size: "FREE", color: "Red", qty: 2, status: "ordered" }],
     totals: { subtotal: 3000, promoDiscount: 200, shipping: 80, voucherApplied: 0, creditApplied: 0, gatewayAmount: 2880 },
     trackingUrl: null,
     leftoverVoucher: null,
@@ -92,7 +92,7 @@ it("sends purchase once, with order money and no personal fields", async () => {
     value: 2880,
     currency: "INR",
     shipping: 80,
-    items: [{ item_name: "Silk Saree", quantity: 2 }],
+    items: [{ item_id: "BC25001", item_name: "Silk Saree", item_variant: "FREE / Red", quantity: 2 }],
   });
   expect(JSON.stringify(mockCalls.events)).not.toMatch(/tok_secret|Priya|9810873280|a@b\.c|Gate/);
 });

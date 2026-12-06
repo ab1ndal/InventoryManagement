@@ -3,7 +3,10 @@ import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { supabase } from "lib/supabaseClient";
 import ProductCard from "../ProductCard";
+import useItemListView from "../../hooks/useItemListView";
 import { categoryGroup, rankSimilar } from "../../lib/similarProducts";
+
+const LIST = { id: "more_like_this", name: "More like this" };
 
 // Newest pieces in the category group, ranked client-side. Groups top out
 // around 200 visible products, so one capped query covers the whole pool.
@@ -16,6 +19,7 @@ export default function MoreLikeThis({ product, colours }) {
   const [products, setProducts] = useState([]);
   const { productid, categoryid } = product;
   const group = categoryGroup(categoryid);
+  useItemListView(LIST, products);
 
   useEffect(() => {
     if (!categoryid) return;
@@ -68,12 +72,12 @@ export default function MoreLikeThis({ product, colours }) {
       </div>
       {/* Swipe row on phones and tablets; full grid on desktop so no card hides off-screen. */}
       <div className="flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:pb-0">
-        {products.map((p) => (
+        {products.map((p, i) => (
           <div
             key={p.productid}
             className="w-[46%] sm:w-[31%] lg:w-auto flex-shrink-0 snap-start"
           >
-            <ProductCard product={p} />
+            <ProductCard product={p} list={LIST} position={i} />
           </div>
         ))}
       </div>

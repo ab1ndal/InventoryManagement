@@ -27,6 +27,7 @@ jest.mock("../lib/analytics", () => ({
 }));
 
 const ITEM = { variant_id: "v1", product_id: "BC1", quantity: 2, name: "Silk Saree", size: "FREE", color: "Red", price: 1500, image_url: null };
+const ITEM_EVENT = { item_id: "BC1", item_name: "Silk Saree", item_variant: "FREE / Red", price: 1500, quantity: 2 };
 
 function quoteResponse(over = {}) {
   return {
@@ -83,12 +84,12 @@ it("sends begin_checkout once when the live form shows, then add_shipping_info o
   renderPage();
   await screen.findByTestId("quote-shipping");
   expect(named("begin_checkout")).toHaveLength(1);
-  expect(named("begin_checkout")[0][1]).toMatchObject({ value: 3000, currency: "INR" });
+  expect(named("begin_checkout")[0][1]).toEqual({ value: 3000, currency: "INR", items: [ITEM_EVENT] });
   expect(named("add_shipping_info")).toHaveLength(0);
 
   fillAddress();
   await waitFor(() => expect(named("add_shipping_info")).toHaveLength(1));
-  expect(named("add_shipping_info")[0][1]).toEqual({ shipping_tier: "delivery", value: 2800, currency: "INR" });
+  expect(named("add_shipping_info")[0][1]).toEqual({ shipping_tier: "delivery", value: 2800, currency: "INR", items: [ITEM_EVENT] });
   expect(named("begin_checkout")).toHaveLength(1);
 });
 
@@ -112,6 +113,6 @@ it("sends add_payment_info only for a valid Pay tap, and carries no personal fie
   await waitFor(() => expect(pay).toBeEnabled());
   userEvent.click(pay);
   await waitFor(() => expect(mockApi.createOrder).toHaveBeenCalledTimes(1));
-  expect(named("add_payment_info")).toEqual([["add_payment_info", { value: 2800, currency: "INR" }]]);
+  expect(named("add_payment_info")).toEqual([["add_payment_info", { value: 2800, currency: "INR", items: [ITEM_EVENT] }]]);
   expect(JSON.stringify(mockTrack.mock.calls)).not.toMatch(/Priya|9810873280|Sihani/);
 });
