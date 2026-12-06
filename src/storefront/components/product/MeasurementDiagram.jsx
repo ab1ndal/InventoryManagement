@@ -1,6 +1,6 @@
 import React from "react";
 
-// How a tailor in India takes measurements, in inches. Only the bust picks a
+// How a tailor in India takes measurements, in inches. Only the bust/chest picks a
 // ready-made size (see SIZE_CHART); the rest are what we ask for blouse
 // stitching and alterations.
 export const MEASUREMENTS = [
@@ -90,7 +90,7 @@ export default function MeasurementDiagram() {
       <div>
         <h2 className="font-display text-xl font-semibold text-storefront-charcoal mb-1">How to measure</h2>
         <p className="font-sans text-xs text-storefront-muted mb-4">
-          In inches, with a soft tape, snug but not tight. Your bust picks the size; we use the rest for
+          In inches, with a soft tape, snug but not tight. Your bust or chest picks the size; we use the rest for
           blouse stitching and alterations.
         </p>
         <ol className="space-y-2">

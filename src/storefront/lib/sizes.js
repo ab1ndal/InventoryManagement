@@ -33,6 +33,11 @@ export function formatSize(code) {
   return `${head} (${tail})`;
 }
 
+/** True for codes that are not a fitted size: free size, unstitched, semi-stitched. */
+export function isSpecialSize(code) {
+  return Boolean(SPECIAL_LABELS[code]);
+}
+
 // Letter sizes first (smallest to largest), then numeric sizes in number
 // order, then special codes, then anything unrecognised alphabetically.
 function sortKey(code) {

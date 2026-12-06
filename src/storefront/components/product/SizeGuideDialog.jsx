@@ -2,10 +2,15 @@ import React from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Ruler, X } from "lucide-react";
 import { SizeGuideIntro, SizeGuideTable, SizeGuideHelp } from "./SizeGuideBody";
+import { sizeGuideGroup, showsSizeGuide } from "../../lib/sizeGuide";
 
 // Opens the size guide over the product page so shoppers keep their place
 // (and their selected size) instead of navigating away to /size-guide.
-export default function SizeGuideDialog() {
+// Shows the guide for the product's category group (women, men or kids), and
+// nothing when the product has no fitted size to pick (free size, unstitched).
+export default function SizeGuideDialog({ categoryid, sizes }) {
+  if (!showsSizeGuide(sizes)) return null;
+  const group = sizeGuideGroup(categoryid);
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
@@ -34,8 +39,8 @@ export default function SizeGuideDialog() {
               <X size={18} />
             </Dialog.Close>
           </div>
-          <SizeGuideIntro />
-          <SizeGuideTable />
+          <SizeGuideIntro group={group} />
+          <SizeGuideTable group={group} />
           <SizeGuideHelp />
         </Dialog.Content>
       </Dialog.Portal>

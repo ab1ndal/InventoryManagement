@@ -26,7 +26,7 @@ import { categoryGroup, rankSimilar } from "../storefront/lib/similarProducts";
 import { ABOUT } from "../storefront/pages/aboutContent";
 import { CUSTOMIZE } from "../storefront/pages/customizeContent";
 import { FAQ_ITEMS } from "../storefront/pages/faqContent";
-import { MEASURE_INTRO, SIZE_CHART } from "../storefront/pages/sizeGuideContent";
+import { SIZE_GUIDES } from "../storefront/pages/sizeGuideContent";
 import { PRIVACY, RETURNS, SHIPPING, TERMS } from "../storefront/pages/policies/policyContent";
 import {
   ALL_PRODUCTS_DESCRIPTION,
@@ -263,10 +263,16 @@ const STATIC_PAGES = {
       "/size-guide",
       "Size Guide",
       "How to measure and choose the right size at Bindal's Creation. Unsure? Message us on WhatsApp.",
-      paragraphs(MEASURE_INTRO) +
-        `<table><thead><tr><th>Size</th><th>Bust (inches)</th></tr></thead><tbody>${SIZE_CHART.map(
-          (s) => `<tr><td>${esc(s.size)}</td><td>${esc(s.bust)}</td></tr>`
-        ).join("")}</tbody></table>`
+      Object.values(SIZE_GUIDES)
+        .map(
+          (g) =>
+            `<h2>${esc(g.label)}</h2>` +
+            paragraphs(g.intro) +
+            `<table><thead><tr><th>Size</th><th>${esc(g.column)}</th></tr></thead><tbody>${g.chart
+              .map((s) => `<tr><td>${esc(s.size)}</td><td>${esc(s.fits)}</td></tr>`)
+              .join("")}</tbody></table>`
+        )
+        .join("")
     ),
   "/policies/shipping": () =>
     policyPage("/policies/shipping", "Shipping Policy", "How and when Bindal's Creation dispatches and delivers orders.", SHIPPING),
