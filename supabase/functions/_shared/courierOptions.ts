@@ -4,10 +4,16 @@
  * Package ranges mirror the CHECK constraints on orders.package_* (numeric(5,1) kg, int cm).
  */
 
-import { cheaperFirst, type CourierOption, type PackageInput } from "./shiprocket.ts";
+import { deliveryWindow } from "./delivery.ts";
+import {
+  cheaperFirst,
+  type CourierOption,
+  type PackageInput,
+  RECOMMEND_MIN_RATING,
+  RECOMMEND_MIN_RTO,
+} from "./shiprocket.ts";
 
-export const RECOMMEND_MIN_RATING = 4;
-export const RECOMMEND_MIN_RTO = 4;
+export { RECOMMEND_MIN_RATING, RECOMMEND_MIN_RTO };
 /** A re-quote that differs from the price the admin saw by more than this needs a fresh confirmation. */
 export const PRICE_DRIFT_RUPEES = 10;
 export const PORTER_PIN_PREFIXES = ["110", "121", "122", "201"];
@@ -22,15 +28,38 @@ const DIM_MAX_CM = 150;
 
 export type RiskFlag = "address_mismatch" | "bad_phone" | "earlier_rto";
 
-/** Cheapest option meeting the rating and RTO thresholds, else cheapest overall; ties go to the lower etdHours. */
-export function recommendOption(opts: CourierOption[]): number | null {
+/** A Choose shipper row: late = it would arrive after the date promised at checkout. */
+export type ShipperOption = CourierOption & { late: boolean };
+
+/**
+ * Would a courier booked now arrive after `promisedBy`? Dispatch is the next open shop day
+ * after IST today, arrival that plus etdDays (the earliest date of delivery.ts deliveryWindow).
+ * No promise (fallback rate, pickup, older order) or unknown etdDays → not late: a courier is
+ * not marked late on a guess.
+ */
+export function courierLate(etdDays: number | null, promisedBy: string | null, now: Date): boolean {
+  if (promisedBy === null) return false;
+  const arrival = deliveryWindow(now, etdDays);
+  return arrival !== null && arrival.earliest > promisedBy;
+}
+
+export function markLate(opts: CourierOption[], promisedBy: string | null, now: Date): ShipperOption[] {
+  return opts.map((o) => ({ ...o, late: courierLate(o.etdDays, promisedBy, now) }));
+}
+
+/**
+ * Cheapest option meeting the rating and RTO thresholds that is not late, else the cheapest
+ * meeting the thresholds, else the cheapest overall; ties go to the lower etdHours.
+ */
+export function recommendOption(opts: ShipperOption[]): number | null {
   if (opts.length === 0) return null;
-  const cheapest = (list: CourierOption[]) => [...list].sort(cheaperFirst)[0];
+  const cheapest = (list: ShipperOption[]) => [...list].sort(cheaperFirst)[0];
   const passing = opts.filter((o) =>
     o.rating !== null && o.rating >= RECOMMEND_MIN_RATING &&
     o.rtoPerformance !== null && o.rtoPerformance >= RECOMMEND_MIN_RTO
   );
-  return cheapest(passing.length > 0 ? passing : opts).courierId;
+  const onTime = passing.filter((o) => !o.late);
+  return cheapest(onTime.length > 0 ? onTime : passing.length > 0 ? passing : opts).courierId;
 }
 
 export function porterEligible(pincode: string): boolean {

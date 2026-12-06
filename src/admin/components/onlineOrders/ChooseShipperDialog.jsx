@@ -14,6 +14,7 @@ import {
 import { action, newOpKey } from "./onlineOrdersApi";
 import TrackingFields, { EMPTY_TRACKING } from "./TrackingFields";
 import { BUSY_MESSAGE, RISK_FLAG_TEXT, billedWeightKg, formatPrice, parsePackage } from "./orderHelpers";
+import { formatDeliveryDate } from "../../../storefront/lib/deliveryWindow";
 
 const PRICES_CHANGED = "Prices changed — check and choose again";
 // Shiprocket usually prices in 2–5 s; past this the dialog says so and offers Try again.
@@ -211,6 +212,8 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
   const priced = Boolean(quote && parsed.pkg && samePackage(parsed.pkg, quote.package));
   // The size changed after the last prices: the old rows stay visible, faded.
   const stale = Boolean(quote && !pricesLoading && !priced);
+  // The latest date checkout showed the customer; absent on older answers and orders with no promise.
+  const promisedBy = formatDeliveryDate(quote?.promisedBy);
   const chosen = pricesLoading ? null : (quote?.options.find((o) => srKey(o.courierId) === selected) ?? null);
   const fare = parseFare(fareText);
   const manualChosen = selected === "porter" || selected === "self";
@@ -341,6 +344,8 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
 
           {notice && <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-900">{notice}</p>}
 
+          {promisedBy && <p data-testid="promised-by">Promised to arrive by {promisedBy}</p>}
+
           <div data-testid="courier-list" role="radiogroup" aria-label="Shipper" className="space-y-2">
             {/* Always mounted, so screen readers announce the status text when it changes. */}
             <div className={pricesLoading ? "flex flex-wrap items-center gap-2 text-muted-foreground" : "sr-only"}>
@@ -400,6 +405,8 @@ export default function ChooseShipperDialog({ order, open, onClose, onDone, onCo
                       </div>
                       <div className="text-xs">
                         {deliveryText(o)} · {pickupText(o)}
+                        {/* Only a tag: a cheaper late courier may still be the right call. */}
+                        {o.late && <span className="ml-2 rounded bg-amber-100 px-1.5 font-medium text-amber-900">Late</span>}
                       </div>
                       <div className="text-xs text-muted-foreground">
                         Scores out of 5: overall {score(o.rating)} · delivery {score(o.deliveryPerformance)} · pickup{" "}

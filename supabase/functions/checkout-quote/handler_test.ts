@@ -9,7 +9,11 @@ Deno.test("checkout-quote: contract shape with CORS for the allowed origin", asy
   assertEquals(res.status, 200);
   assertEquals(res.headers.get("access-control-allow-origin"), ORIGIN);
   const j = await res.json();
-  assertEquals(Object.keys(j).sort(), ["code", "creditAvailable", "live", "pincode", "quote", "shippingSource", "unavailable"]);
+  assertEquals(Object.keys(j).sort(), [
+    "code", "creditAvailable", "delivery", "live", "pincode", "quote", "shippingSource", "unavailable",
+  ]);
+  // Friday 23 Oct (IST): dispatch Sat/Sun, + the fake courier's 3 days.
+  assertEquals(j.delivery, { earliest: "2026-10-27", latest: "2026-10-30" });
   assertEquals(Object.keys(j.quote).sort(), [
     "amountDue", "creditApplied", "freeShippingGap", "gatewayAmount", "lines", "promoDiscount", "shipping", "subtotal", "voucherApplied",
   ]);

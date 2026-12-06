@@ -292,7 +292,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         }
         const result = action === "package_guess"
           ? await runPackageGuess(ship, orderId)
-          : await runCourierOptions(ship, orderId, pkg);
+          : await runCourierOptions(ship, orderId, pkg, deps.now ?? (() => new Date()));
         return json(200, { ok: true, ...result }, cors);
       }
 

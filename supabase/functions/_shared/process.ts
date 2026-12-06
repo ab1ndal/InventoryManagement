@@ -29,11 +29,13 @@ import {
 import { chargeableWeightKg, parcelPackage, parcelWeightKg } from "./shipping.ts";
 import {
   chargeableKg,
+  markLate,
   phoneLooksValid,
   porterEligible,
   priceDrifted,
   recommendOption,
   type RiskFlag,
+  type ShipperOption,
   validatePackage,
 } from "./courierOptions.ts";
 
@@ -102,6 +104,8 @@ export type OrderRow = {
   /** Shipping the shopper paid; refunded only when the whole order is. */
   shipping: number | string;
   quoted_courier_id: number | null;
+  /** India date (YYYY-MM-DD) promised at checkout as the latest delivery; null = no promise. */
+  promised_by: string | null;
   /** Measured package saved by Choose shipper (null until then). */
   package_weight_kg: number | string | null;
   package_length_cm: number | null;
@@ -304,8 +308,9 @@ async function ext<T>(step: string, call: () => Promise<T>): Promise<T> {
  * owner chooses again.
  * Legacy in-flight orders (claimed before Choose shipper existed, no choice saved) keep
  * the owner rule of 2026-10-30: the quoted courier only; no quote (weight-slab fallback
- * or free shipping): the cheapest courier now, and only within the shipping the shopper
- * paid. Free shipping has no cap: the ₹5,000 threshold is meant to cover it.
+ * or free shipping): Shiprocket's rate now (selectCourier: the median good-rated courier since
+ * 2026-12-05), and only within the shipping the shopper paid. Free shipping has no cap: the
+ * ₹5,000 threshold is meant to cover it.
  */
 async function assignAwb(
   sr: ShiprocketClient,
@@ -343,10 +348,10 @@ async function assignAwb(
   const paid = Number(o.shipping);
   if (paid > 0 && quote.rate > paid) {
     throw new Error(
-      `cheapest courier ${quote.courierName} (${quote.courierId}) costs ₹${quote.rate}, more than the ₹${paid} shipping paid; not booked`,
+      `rated courier ${quote.courierName} (${quote.courierId}) costs ₹${quote.rate}, more than the ₹${paid} shipping paid; not booked`,
     );
   }
-  logEvent("info", "awb_cheapest_courier", {
+  logEvent("info", "awb_rate_courier", {
     order_ref: o.order_ref,
     courier_id: quote.courierId,
     rate: quote.rate,
@@ -653,7 +658,7 @@ async function returnToProcessed(
 /**
  * Claims 'process' and books the courier, resuming from the first missing checkpoint.
  * The order's saved package and chosen courier drive the booking; a legacy in-flight order
- * without them keeps the category guess and the quoted / cheapest courier.
+ * without them keeps the category guess and the quoted / rated courier.
  */
 async function processOrder(
   deps: ShipDeps,
@@ -968,8 +973,10 @@ export type PackageGuess = {
 };
 
 export type CourierOptionsResult = PackageGuess & {
-  options: CourierOption[];
+  options: ShipperOption[];
   recommendedId: number | null;
+  /** orders.promised_by: the latest delivery date shown at checkout; null = no promise. */
+  promisedBy: string | null;
   /** The courier list failed; Porter / own delivery stay usable (RF4). */
   optionsError: string | null;
   walletBalance: number | null;
@@ -1035,13 +1042,15 @@ export async function runPackageGuess(deps: ShipDeps, orderId: string): Promise<
 
 /**
  * The Choose shipper list: every usable courier for the package (the saved one, else the
- * category guess, unless the dialog sends one), the recommended row, Porter eligibility,
- * wallet balance and order risk flags. Nothing is written.
+ * category guess, unless the dialog sends one), each marked late when it would miss the date
+ * promised at checkout, the recommended row, Porter eligibility, wallet balance and order risk
+ * flags. Nothing is written.
  */
 export async function runCourierOptions(
   deps: ShipDeps,
   orderId: string,
   pkg: PackageInput | null,
+  now: () => Date,
 ): Promise<CourierOptionsResult> {
   const { db, shiprocket: sr } = deps;
   const { o, lines, guess } = await shipperBasics(db, orderId, pkg);
@@ -1073,10 +1082,13 @@ export async function runCourierOptions(
   if (mismatch) flags.push("address_mismatch");
   if (!phoneLooksValid(o.contact_phone)) flags.push("bad_phone");
   if (earlierRto) flags.push("earlier_rto");
+  const promisedBy = o.promised_by ?? null;
+  const options = markLate(list.options, promisedBy, now());
   return {
     ...guess,
-    options: list.options,
-    recommendedId: recommendOption(list.options),
+    options,
+    recommendedId: recommendOption(options),
+    promisedBy,
     optionsError: list.error,
     walletBalance,
     flags,

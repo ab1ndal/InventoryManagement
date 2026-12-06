@@ -131,6 +131,63 @@ it("labels flat-rate shipping as the standard rate", async () => {
   expect(screen.getByTestId("quote-shipping")).toHaveTextContent("₹99");
 });
 
+describe("delivery window", () => {
+  const DELIVERY = { earliest: "2026-12-11", latest: "2026-12-13" };
+
+  it("shows the promised dates under Shipping once the pincode is in", async () => {
+    mockApi.quote.mockImplementation(async () => quoteResponse({ delivery: DELIVERY }));
+    renderPage();
+    await screen.findByTestId("quote-shipping");
+    expect(screen.queryByTestId("quote-delivery")).not.toBeInTheDocument();
+    fillAddress();
+    expect(await screen.findByTestId("quote-delivery")).toHaveTextContent("Arrives Fri 11 – Sun 13 Dec");
+  });
+
+  it("hides the dates while a re-quote is in flight", async () => {
+    mockApi.quote.mockImplementation(async () => quoteResponse({ delivery: DELIVERY }));
+    renderPage();
+    await screen.findByTestId("quote-shipping");
+    let release;
+    mockApi.quote.mockImplementation(() => new Promise((resolve) => { release = () => resolve(quoteResponse({ delivery: DELIVERY })); }));
+    fillAddress();
+    await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("Calculating…"));
+    expect(screen.queryByTestId("quote-delivery")).not.toBeInTheDocument();
+    await waitFor(() => expect(release).toBeDefined());
+    release();
+    expect(await screen.findByTestId("quote-delivery")).toHaveTextContent("Arrives Fri 11 – Sun 13 Dec");
+  });
+
+  it("shows nothing when the server makes no promise", async () => {
+    mockApi.quote.mockImplementation(async () => quoteResponse({ delivery: null }));
+    renderPage();
+    fillAddress();
+    await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("₹80"));
+    expect(screen.queryByTestId("quote-delivery")).not.toBeInTheDocument();
+  });
+
+  it("shows the dates with free shipping too", async () => {
+    mockApi.quote.mockImplementation(async () =>
+      quoteResponse({ delivery: DELIVERY, shippingSource: "free", quote: { shipping: 0, gatewayAmount: 3000, amountDue: 3000 } })
+    );
+    renderPage();
+    fillAddress();
+    expect(await screen.findByTestId("quote-delivery")).toHaveTextContent("Arrives Fri 11 – Sun 13 Dec");
+    expect(screen.getByTestId("quote-shipping")).toHaveTextContent("Free");
+  });
+
+  it("shows no dates for store pickup, even with a pincode typed earlier", async () => {
+    mockApi.quote.mockImplementation(async (p) =>
+      p.fulfilment === "pickup" ? pickupQuote({ delivery: DELIVERY }) : quoteResponse({ delivery: DELIVERY })
+    );
+    renderPage();
+    fillAddress();
+    await screen.findByTestId("quote-delivery");
+    userEvent.click(screen.getByRole("radio", { name: /pick up at the shop/i }));
+    await waitFor(() => expect(screen.getByTestId("quote-shipping")).toHaveTextContent("Free (store pickup)"));
+    expect(screen.queryByTestId("quote-delivery")).not.toBeInTheDocument();
+  });
+});
+
 it("passes subtotal minus promo discount to the free-shipping nudge", async () => {
   mockApi.quote.mockImplementation(async () => quoteResponse({ quote: { promoDiscount: 300 } }));
   renderPage();

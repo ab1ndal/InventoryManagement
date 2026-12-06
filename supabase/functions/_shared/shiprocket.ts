@@ -23,6 +23,13 @@ export const TOKEN_REFRESH_MARGIN_MS = 24 * 60 * 60 * 1000;
 /** Checkout lookups (rate, postcode): spec §7 "no rate within 5 s → flat fee" (₹150 since 2026-10-26). */
 export const LOOKUP_TIMEOUT_MS = 5_000;
 export const CALL_TIMEOUT_MS = 20_000;
+/**
+ * A "good-rated" courier: Shiprocket rating and RTO performance both at least this (out of 5).
+ * Used by selectCourier (checkout) and courierOptions.ts recommendOption (Choose shipper); here
+ * because courierOptions.ts imports this file.
+ */
+export const RECOMMEND_MIN_RATING = 4;
+export const RECOMMEND_MIN_RTO = 4;
 const BILLING_CITY_MAX = 30;
 
 export class ShiprocketError extends Error {
@@ -219,10 +226,12 @@ export function cheaperFirst(
 }
 
 /**
- * R18 (owner decision 2026-10-26): the cheapest usable courier, ties broken
- * by the lower etd_hours (missing sorts last). Shiprocket's recommended
- * courier is ignored: it was often dearer and the shopper pays the rate.
- * Usable = not blocked, finite rate > 0. Numbers may arrive as strings.
+ * R18 (owner 2026-12-05, replacing "cheapest" of 2026-10-26): the median good-rated courier,
+ * whose rate is the checkout shipping charge and whose days set the promised delivery date.
+ * The admin may still book a cheaper courier that arrives in time (Choose shipper). Good-rated = rating and rto_performance ≥ 4; when none is, every usable
+ * courier counts. Sorted by cheaperFirst (rate, ties to the lower etd_hours, missing last),
+ * then the middle one, the lower middle for an even count. Shiprocket's recommended courier is
+ * ignored. Usable = not blocked, finite rate > 0. Numbers may arrive as strings.
  */
 export function selectCourier(body: unknown): RateQuote | null {
   const b = body as Json | null;
@@ -234,10 +243,13 @@ export function selectCourier(body: unknown): RateQuote | null {
     rate: num(c.rate),
     etdHours: num(c.etd_hours),
     etdDays: num(c.estimated_delivery_days),
+    goodRated: num(c.rating) >= RECOMMEND_MIN_RATING && num(c.rto_performance) >= RECOMMEND_MIN_RTO,
   }));
   if (usable.length === 0) return null;
 
-  const pick = [...usable].sort(cheaperFirst)[0];
+  const good = usable.filter((c) => c.goodRated);
+  const ranked = [...(good.length > 0 ? good : usable)].sort(cheaperFirst);
+  const pick = ranked[Math.floor((ranked.length - 1) / 2)];
   return {
     rate: pick.rate,
     courierId: pick.courierId,
