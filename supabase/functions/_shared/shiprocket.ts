@@ -58,6 +58,12 @@ export type ShippingRates = { standard: RateQuote | null; express: RateQuote | n
 
 /** Express is offered only when it arrives at least this many days before standard (owner 2026-12-06). */
 export const EXPRESS_MIN_DAYS_FASTER = 2;
+/**
+ * Standard swaps the surface median for a good-rated air courier that costs at most this much more
+ * and arrives at least STANDARD_AIR_MIN_DAYS_FASTER days sooner (owner 2026-12-06).
+ */
+export const STANDARD_AIR_MAX_EXTRA_RUPEES = 50;
+export const STANDARD_AIR_MIN_DAYS_FASTER = 2;
 
 export type SrOrderInput = {
   /** Our ref (WEB-000001), sent as Shiprocket `order_id`. */
@@ -243,6 +249,9 @@ export function cheaperFirst(
  * R18 (owner 2026-12-05, replacing "cheapest" of 2026-10-26): the median good-rated surface
  * courier (air only when no surface courier serves),
  * whose rate is the checkout shipping charge and whose days set the promised delivery date.
+ * Air swap (owner 2026-12-06): when a good-rated air courier costs at most
+ * STANDARD_AIR_MAX_EXTRA_RUPEES more than that median and arrives STANDARD_AIR_MIN_DAYS_FASTER or
+ * more whole courier days sooner, the cheapest such air courier (cheaperFirst) is standard instead.
  * The admin may still book a cheaper courier that arrives in time (Choose shipper). Good-rated = rating and rto_performance ≥ 4; when none is, every usable
  * courier counts. Sorted by cheaperFirst (rate, ties to the lower etd_hours, missing last),
  * then the middle one, the lower middle for an even count. Shiprocket's recommended courier is
@@ -269,7 +278,15 @@ export function selectCourier(body: unknown): RateQuote | null {
   const pool = surface.length > 0 ? surface : usable;
   const good = pool.filter((c) => c.goodRated);
   const ranked = [...(good.length > 0 ? good : pool)].sort(cheaperFirst);
-  const pick = ranked[Math.floor((ranked.length - 1) / 2)];
+  const median = ranked[Math.floor((ranked.length - 1) / 2)];
+  const airSwap = median.air || !Number.isFinite(median.etdDays) ? [] : usable
+    .filter((c) =>
+      c.air && c.goodRated && Number.isFinite(c.etdDays) &&
+      c.rate <= median.rate + STANDARD_AIR_MAX_EXTRA_RUPEES &&
+      Math.ceil(c.etdDays) + STANDARD_AIR_MIN_DAYS_FASTER <= Math.ceil(median.etdDays)
+    )
+    .sort(cheaperFirst);
+  const pick = airSwap[0] ?? median;
   return {
     rate: pick.rate,
     courierId: pick.courierId,
