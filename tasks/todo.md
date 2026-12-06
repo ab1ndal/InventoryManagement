@@ -13,6 +13,7 @@ and /collections/wedding-guest, #249 home rails in-stock only, #250 Dashboard on
 MERGED 2026-12-06 (owner: "Lets merge all the PRs"; regress.sh before/after each, no diff): #261 home rails
   (live: 96 product links, no repeats), #262 wedding Featured order, #265 noindex-on-error + price-led snippets
   (live meta checked). Request indexing for the * products in audits/2026-12-05-seo/REPORT.md now.
+  8 wedding pages: all "Submitted and indexed" by Google on 2026-12-06 (URL Inspection) - no request needed.
 STILL OPEN (owner said merge all, but the auto-mode classifier blocks prod `supabase db query` writes; owner runs
 the migration or allows it):
   - #263 DRAFT Newest: apply schema/migration_products_added_seq.sql + `_migrations` row (dry-run OK), rebase, merge.
