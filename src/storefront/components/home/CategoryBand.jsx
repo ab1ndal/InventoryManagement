@@ -86,7 +86,7 @@ export default function CategoryBand() {
           .from("products")
           .select("productid, categoryid")
           .in("categoryid", categoryIds)
-          .order("productid", { ascending: false })
+          .order("added_seq", { ascending: false })
           .limit(1)
       )
     ).then((results) => {
