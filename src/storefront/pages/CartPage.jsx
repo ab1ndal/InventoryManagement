@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import Seo from "../components/Seo";
@@ -9,6 +9,7 @@ import { useCart } from "../context/CartContext";
 import { formatSize } from "../lib/sizes";
 import { maxQuantity } from "../lib/cartLogic";
 import { trackEvent } from "../lib/analytics";
+import { cartPayload } from "../lib/ecommerceEvents";
 
 const WHATSAPP = "919810873280";
 
@@ -40,6 +41,14 @@ export default function CartPage() {
     }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Once per visit, as soon as the cart has lines (a signed-in cart can arrive after mount).
+  const viewSent = useRef(false);
+  useEffect(() => {
+    if (viewSent.current || !items.length) return;
+    viewSent.current = true;
+    trackEvent("view_cart", cartPayload(items));
+  }, [items]);
 
   const subtotal = subtotalOf(items);
 

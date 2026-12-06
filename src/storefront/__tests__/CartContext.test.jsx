@@ -28,6 +28,8 @@ jest.mock("lib/supabaseClient", () => ({
   },
 }));
 jest.mock("sonner", () => ({ toast: { warning: jest.fn() } }));
+const mockTrack = jest.fn();
+jest.mock("../lib/analytics", () => ({ trackEvent: (...a) => mockTrack(...a) }));
 
 // jsdom has no Web Crypto; the guest holder key needs getRandomValues.
 beforeAll(() => {
@@ -107,6 +109,20 @@ describe("CartContext — initial state", () => {
 });
 
 describe("CartContext — addItem", () => {
+  it("sends add_to_cart with a GA4 item for only the units added", () => {
+    mockTrack.mockReset();
+    renderHarness();
+    fireEvent.click(screen.getByRole("button", { name: "add-v1" }));
+    fireEvent.click(screen.getByRole("button", { name: "add-v1-qty3" }));
+    const adds = mockTrack.mock.calls.filter(([n]) => n === "add_to_cart");
+    expect(adds).toHaveLength(2);
+    expect(adds[1][1]).toEqual({
+      currency: "INR",
+      value: 3600,
+      items: [{ item_id: "p1", item_name: "Silk Kurta", item_variant: "M / Red", price: 1200, quantity: 3 }],
+    });
+  });
+
   it("adds a new item", () => {
     renderHarness();
     fireEvent.click(screen.getByRole("button", { name: "add-v1" }));

@@ -12,6 +12,7 @@ import {
 import { cartHold } from "../lib/ordersApi";
 import { guestHolderKey } from "../lib/holder";
 import { trackEvent } from "../lib/analytics";
+import { addToCartPayload } from "../lib/ecommerceEvents";
 
 const STORAGE_KEY = "bc_cart";
 // cart-hold request limits: per-line quantity and lines per call.
@@ -161,7 +162,7 @@ export function CartProvider({ children }) {
       const row = next.find((i) => i.variant_id === variant_id);
       persist(variant_id, { product_id, quantity: row.quantity });
       syncHolds([row], false, true);
-      trackEvent("add_to_cart", { product_id, variant_id, quantity: added });
+      trackEvent("add_to_cart", addToCartPayload(row, added));
       return added;
     },
     [persist, syncHolds]

@@ -30,9 +30,10 @@ export default function HomePage() {
         products={curated}
         loading={loading}
         viewAllHref={`/collections/${CURATED.slug}`}
+        listId={`home_${CURATED.slug}`}
       />
       <TailoringBand />
-      <ProductRail title="New Arrivals" products={newArrivals} loading={loading} viewAllHref="/shop" tone="cream" />
+      <ProductRail title="New Arrivals" products={newArrivals} loading={loading} viewAllHref="/shop" tone="cream" listId="home_new_arrivals" />
       {CATEGORY_RAILS.map((rail, i) => (
         <ProductRail
           key={rail.slug}
@@ -40,6 +41,7 @@ export default function HomePage() {
           products={rails[i] || []}
           loading={loading}
           viewAllHref={railHref(rail)}
+          listId={`home_${rail.slug}`}
           tone={i % 2 === 0 ? "white" : "cream"}
         />
       ))}

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import ProductCard from "../ProductCard";
+import useItemListView from "../../hooks/useItemListView";
 
 function ProductSkeleton() {
   return (
@@ -24,8 +25,10 @@ export default function ProductGrid({
   hasMore,
   fetchNextPage,
   photoColors = null,
+  list = null,
 }) {
   const sentinelRef = useRef(null);
+  useItemListView(list, products, loading);
   const autoLoad = products.length < AUTO_LOAD_LIMIT;
 
   useEffect(() => {
@@ -70,7 +73,7 @@ export default function ProductGrid({
     <>
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-5">
         {products.map((p, i) => (
-          <ProductCard key={p.productid} product={p} priority={i < 4} photoColors={photoColors} />
+          <ProductCard key={p.productid} product={p} priority={i < 4} photoColors={photoColors} list={list} position={i} />
         ))}
       </div>
 

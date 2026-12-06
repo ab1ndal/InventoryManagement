@@ -17,6 +17,7 @@ import {
 import { rememberPendingOrder } from "../lib/pendingOrder";
 import { guestHolderKey } from "../lib/holder";
 import { pauseAnalytics, trackEvent } from "../lib/analytics";
+import { cartPayload } from "../lib/ecommerceEvents";
 import { INDIAN_STATES } from "../lib/checkout";
 
 const QUOTE_DEBOUNCE_MS = 300;
@@ -238,7 +239,7 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
       return;
     }
     setSubmitting(true);
-    trackEvent("add_payment_info", { value: q.subtotal - q.promoDiscount, currency: "INR" });
+    trackEvent("add_payment_info", cartPayload(items, { value: q.subtotal - q.promoDiscount }));
     try {
       const payload = {
         attemptKey,
@@ -306,17 +307,13 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
   useEffect(() => {
     if (beginTracked.current) return;
     beginTracked.current = true;
-    trackEvent("begin_checkout", {
-      value: items.reduce((s, i) => s + i.price * i.quantity, 0),
-      currency: "INR",
-      items: items.map((i) => ({ item_id: i.product_id, item_variant: i.variant_id, quantity: i.quantity, price: i.price })),
-    });
+    trackEvent("begin_checkout", cartPayload(items));
   }, [items]);
   useEffect(() => {
     if (!shippingReady || shippingTracked.current) return;
     shippingTracked.current = true;
-    trackEvent("add_shipping_info", { shipping_tier: pickup ? "pickup" : "delivery", value: itemsValue, currency: "INR" });
-  }, [shippingReady, pickup, itemsValue]);
+    trackEvent("add_shipping_info", cartPayload(items, { shipping_tier: pickup ? "pickup" : "delivery", value: itemsValue }));
+  }, [shippingReady, pickup, itemsValue, items]);
   const nudgeAmount = q ? q.subtotal - q.promoDiscount : items.reduce((s, i) => s + i.price * i.quantity, 0);
 
   // Only after a quote for this pincode, and only when express is offered there.

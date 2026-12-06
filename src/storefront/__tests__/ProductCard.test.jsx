@@ -14,6 +14,8 @@ jest.mock("../components/BlurFillImage", () => ({ alt }) => <img alt={alt} />);
 jest.mock("../context/WishlistContext", () => ({
   useWishlist: () => ({ has: () => false, toggle: jest.fn() }),
 }));
+const mockTrack = jest.fn();
+jest.mock("../lib/analytics", () => ({ trackEvent: (...a) => mockTrack(...a) }));
 
 
 const base = {
@@ -37,6 +39,30 @@ describe("ProductCard", () => {
   beforeEach(() => {
     mockImagePaths.mockReset();
     mockImagePaths.mockResolvedValue([]);
+  });
+
+  it("sends select_item with its list and position when clicked from a list", () => {
+    mockTrack.mockReset();
+    render(
+      <MemoryRouter>
+        <ProductCard product={base} list={{ id: "shop", name: "Shop" }} position={5} />
+      </MemoryRouter>
+    );
+    screen.getByRole("link").click();
+    expect(mockTrack).toHaveBeenCalledWith("select_item", {
+      item_list_id: "shop",
+      item_list_name: "Shop",
+      items: [
+        { item_id: "BC25001", item_name: "Silk-Saree", item_category: "Saree", price: 2499, item_list_id: "shop", item_list_name: "Shop", index: 5 },
+      ],
+    });
+  });
+
+  it("sends nothing on click outside a tracked list", () => {
+    mockTrack.mockReset();
+    renderCard(base);
+    screen.getByRole("link").click();
+    expect(mockTrack).not.toHaveBeenCalled();
   });
 
   it("shows price and fabric, with no visible title or category tag", () => {

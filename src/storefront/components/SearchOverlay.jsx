@@ -6,6 +6,10 @@ import { SEARCH_MIN_CHARS } from "../lib/searchUtils";
 import { isSoldOut } from "../lib/stock";
 import { productPath } from "../lib/productPath";
 import SearchNoResults from "./SearchNoResults";
+import { trackEvent } from "../lib/analytics";
+import { searchPayload, selectItemPayload } from "../lib/ecommerceEvents";
+
+const LIST = { id: "search_overlay", name: "Search suggestions" };
 
 // Command-palette style product search. Debounced name/category match; results
 // link straight to the PDP. Keyboard: ↑/↓ to move, Enter to open, Esc to close.
@@ -45,7 +49,11 @@ export default function SearchOverlay({ open, onClose }) {
 
   const clean = query.trim();
 
+  // A picked suggestion ends the search here; "See all" is counted by the results page.
   const go = (product) => {
+    const search = searchPayload(clean);
+    if (search) trackEvent("search", search);
+    trackEvent("select_item", selectItemPayload(LIST, product, results.indexOf(product)));
     navigate(productPath(product));
     onClose();
   };

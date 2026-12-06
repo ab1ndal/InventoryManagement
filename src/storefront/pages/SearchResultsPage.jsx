@@ -1,10 +1,15 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import ProductCard from "../components/ProductCard";
 import SearchNoResults from "../components/SearchNoResults";
 import Seo from "../components/Seo";
 import { SEARCH_PAGE_SIZE, useProductSearch } from "../hooks/useProductSearch";
 import { SEARCH_MIN_CHARS, sanitizeSearchQuery } from "../lib/searchUtils";
+import useItemListView from "../hooks/useItemListView";
+import { trackEvent } from "../lib/analytics";
+import { searchPayload } from "../lib/ecommerceEvents";
+
+const LIST = { id: "search_results", name: "Search results" };
 
 function ProductSkeleton() {
   return (
@@ -30,6 +35,17 @@ function SearchResults({ q }) {
   const clean = sanitizeSearchQuery(q);
   const { results, total, loading } = useProductSearch(q, limit);
   const firstLoad = loading && results.length === 0;
+  const searchable = clean.length >= SEARCH_MIN_CHARS;
+  // Keyed by q, so once per search; the ref absorbs StrictMode's effect replay.
+  const searchTracked = useRef(false);
+
+  useEffect(() => {
+    if (!searchable || searchTracked.current) return;
+    searchTracked.current = true;
+    const payload = searchPayload(clean);
+    if (payload) trackEvent("search", payload);
+  }, [searchable, clean]);
+  useItemListView(LIST, results, loading);
 
   return (
     <div className="min-h-screen bg-storefront-cream">
@@ -66,7 +82,7 @@ function SearchResults({ q }) {
             {results.length > 0 && (
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-5">
                 {results.map((p, i) => (
-                  <ProductCard key={p.productid} product={p} priority={i < 4} />
+                  <ProductCard key={p.productid} product={p} priority={i < 4} list={LIST} position={i} />
                 ))}
               </div>
             )}

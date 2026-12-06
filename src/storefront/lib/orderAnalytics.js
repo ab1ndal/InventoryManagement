@@ -1,4 +1,5 @@
 import { trackEvent } from "./analytics";
+import { orderLineItem } from "./ecommerceEvents";
 
 const CURRENCY = "INR";
 
@@ -11,7 +12,7 @@ export function purchasePayload(order) {
     value: t.subtotal - t.promoDiscount + t.shipping,
     currency: CURRENCY,
     shipping: t.shipping,
-    items: order.items.map((i) => ({ item_name: i.name, quantity: i.qty })),
+    items: order.items.map(orderLineItem),
   };
 }
 
