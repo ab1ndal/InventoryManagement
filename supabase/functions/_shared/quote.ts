@@ -11,7 +11,7 @@
 import { type Line, type Promo, promoDiscount, type Quote, quoteOrder } from "./pricing.ts";
 import { checkPincode, isPincodeFormat, type PincodeCheck } from "./pincode.ts";
 import { chargeableWeightKg, fallbackShippingCharge, fallbackShippingChargeIndia } from "./shipping.ts";
-import type { ShiprocketClient } from "./shiprocket.ts";
+import type { ShippingRates, ShiprocketClient } from "./shiprocket.ts";
 import { ApiError, type Store, type VariantRow } from "./context.ts";
 import { availableByVariant } from "./holds.ts";
 import { type DeliveryWindow, deliveryWindow } from "./delivery.ts";
@@ -24,6 +24,11 @@ export type QuoteItem = { variantId: string; qty: number };
 
 export type Fulfilment = "ship" | "pickup";
 
+export type ShippingSpeed = "standard" | "express";
+
+/** One speed's charge and the dates it promises (null = nothing promised). */
+export type ShippingOption = { shipping: number; delivery: DeliveryWindow | null };
+
 export type QuoteRequest = {
   items: QuoteItem[];
   pincode: string | null;
@@ -33,6 +38,8 @@ export type QuoteRequest = {
   phone: string | null;
   /** Pickup: ₹0 shipping, no pincode check or courier rate. */
   fulfilment: Fulfilment;
+  /** Express is priced only when offered for this pincode; otherwise standard is quoted. */
+  speed: ShippingSpeed;
 };
 
 /** holderKey: whose stock holds count as this shopper's own (u:/g: key; see holds.ts). */
@@ -75,6 +82,10 @@ export type QuoteResponse = {
    * no or bad pincode, no Shiprocket rate, or the rate has no courier days).
    */
   delivery: DeliveryWindow | null;
+  /** The speed this quote is priced at: standard when express was asked for but is not offered. */
+  speed: ShippingSpeed;
+  /** Both speeds for the radio at checkout; express null when not offered (pickup, no rate, not 2+ days faster). */
+  shippingOptions: { standard: ShippingOption; express: ShippingOption | null };
   code: CodeResult | null;
   creditAvailable: number;
   unavailable: { variantId: string; available: number }[];
@@ -118,6 +129,13 @@ export function parseFulfilment(raw: unknown): Fulfilment {
   return raw;
 }
 
+/** Omitted means standard (clients from before express shipping). */
+export function parseSpeed(raw: unknown): ShippingSpeed {
+  if (raw === undefined || raw === null) return "standard";
+  if (raw !== "standard" && raw !== "express") throw new ApiError(400, "bad_request", "speed must be standard or express");
+  return raw;
+}
+
 export function parseCredit(raw: unknown): number {
   if (raw === undefined || raw === null) return 0;
   if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) {
@@ -149,6 +167,8 @@ export function formatInr(n: number): string {
   const whole = Math.round(n * 100) % 100 === 0;
   return "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 });
 }
+
+const NO_RATES: ShippingRates = { standard: null, express: null };
 
 const numOrNull =(v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
 
@@ -236,28 +256,44 @@ export async function buildQuote(deps: QuoteDeps, req: QuoteRequest, who: Identi
   const subtotal = lines.reduce((s, l) => s + Math.round(l.unitPrice * 100) * l.qty, 0) / 100;
   const goods = subtotal - promoDiscount(promo, subtotal);
   const weightKg = chargeableWeightKg(lines.flatMap((l) => Array.from({ length: l.qty }, () => l.category)));
-  const [pincode, rate] = await Promise.all([
+  const [pincode, rates] = await Promise.all([
     pin === null ? Promise.resolve(null) : checkPincode(pin, postcodeDetails),
     pin !== null && shiprocket && isPincodeFormat(pin)
-      ? shiprocket.rate({ deliveryPincode: pin, weightKg, declaredValue: Math.round(goods * 100) / 100 })
-      : Promise.resolve(null),
+      ? shiprocket.rates({ deliveryPincode: pin, weightKg, declaredValue: Math.round(goods * 100) / 100 })
+      : Promise.resolve(NO_RATES),
   ]);
+  const rate = rates.standard;
   const shippingRate: number | null = rate ? rate.rate : null;
   const courierId: number | null = rate ? rate.courierId : null;
 
-  const quote = quoteOrder({
+  const pricing = {
     lines,
     promo,
-    shippingRate,
     // National slabs outside UP; with no pincode yet the UP estimate shows.
     fallbackShipping: pincode?.ok && !pincode.inUp ? fallbackShippingChargeIndia(weightKg) : fallbackShippingCharge(weightKg),
     pickup,
     creditRequested: req.creditRequested,
     creditAvailable,
     voucherValue,
-  });
-  const shippingSource = pickup ? "pickup" : quote.shipping === 0 ? "free" : shippingRate !== null ? "rate" : "flat";
-  const delivery = !pickup && pincode?.ok && rate ? deliveryWindow(now(), rate.etdDays) : null;
+  };
+  const standardQuote = quoteOrder({ ...pricing, shippingRate });
+  const standardDelivery = !pickup && pincode?.ok && rate ? deliveryWindow(now(), rate.etdDays) : null;
+  // Express needs a promise to sell: its rate always comes with courier days (selectExpress).
+  const expressRate = !pickup && pincode?.ok ? rates.express : null;
+  const expressDelivery = expressRate ? deliveryWindow(now(), expressRate.etdDays) : null;
+  const expressOffer = expressRate && expressDelivery
+    ? { rate: expressRate, delivery: expressDelivery, quote: quoteOrder({ ...pricing, shippingRate: expressRate.rate, fullRate: true }) }
+    : null;
+  const chosenExpress = req.speed === "express" ? expressOffer : null;
+  const quote = chosenExpress ? chosenExpress.quote : standardQuote;
+  const delivery = chosenExpress ? chosenExpress.delivery : standardDelivery;
+  const shippingSource = pickup
+    ? "pickup"
+    : quote.shipping === 0
+    ? "free"
+    : chosenExpress || shippingRate !== null
+    ? "rate"
+    : "flat";
   if (code?.kind === "voucher") {
     const leftPaise = Math.round(voucherValue * 100) - Math.round(quote.voucherApplied * 100);
     if (leftPaise > 0) code.message = `${formatInr(leftPaise / 100)} left on your voucher will be emailed to you after you pay.`;
@@ -269,7 +305,8 @@ export async function buildQuote(deps: QuoteDeps, req: QuoteRequest, who: Identi
     promoCode: promo && quote.promoDiscount > 0 ? promo.code : null,
     voucherCode: quote.voucherApplied > 0 ? voucherCode : null,
     // Free shipping fixes no courier: the shopper paid nothing to cap it, so booking chooses one.
-    courierId: shippingSource === "rate" ? courierId : null,
+    // Express always fixes its courier: the shopper paid for that speed.
+    courierId: chosenExpress ? chosenExpress.rate.courierId : shippingSource === "rate" ? courierId : null,
     response: {
       live,
       quote: {
@@ -296,6 +333,11 @@ export async function buildQuote(deps: QuoteDeps, req: QuoteRequest, who: Identi
       pincode,
       shippingSource,
       delivery,
+      speed: chosenExpress ? "express" : "standard",
+      shippingOptions: {
+        standard: { shipping: standardQuote.shipping, delivery: standardDelivery },
+        express: expressOffer ? { shipping: expressOffer.quote.shipping, delivery: expressOffer.delivery } : null,
+      },
       code,
       creditAvailable,
       unavailable,
@@ -337,6 +379,7 @@ export function orderPayload(
       quoted_courier_id: result.courierId,
       // The latest date shown at checkout; Choose shipper flags couriers that would miss it.
       promised_by: result.response.delivery?.latest ?? null,
+      shipping_speed: result.response.speed,
       access_token_hash: extra.accessTokenHash,
       fulfilment: extra.fulfilment,
       holder_key: extra.holderKey,

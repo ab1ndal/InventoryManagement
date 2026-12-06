@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import FreeShippingNudge from "./FreeShippingNudge";
 import CheckoutSummary, { isToPayKnown } from "./CheckoutSummary";
+import ShippingSpeedChoice from "./ShippingSpeedChoice";
 import { useStorefrontAuth } from "../context/StorefrontAuthContext";
 import { formatSize } from "../lib/sizes";
 import {
@@ -93,6 +94,7 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
   const [appliedCode, setAppliedCode] = useState("");
   const [codeNotice, setCodeNotice] = useState(null);
   const [creditInput, setCreditInput] = useState("");
+  const [speed, setSpeed] = useState("standard");
   const [response, setResponse] = useState(null);
   const [quoteError, setQuoteError] = useState(false);
   const [quoting, setQuoting] = useState(true);
@@ -143,7 +145,7 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
     let active = true;
     setQuoting(true);
     const timer = setTimeout(async () => {
-      const payload = { items: lineItems, fulfilment, holderKey: guestHolderKey() };
+      const payload = { items: lineItems, fulfilment, speed, holderKey: guestHolderKey() };
       if (pincode) payload.pincode = pincode;
       if (appliedCode) payload.code = appliedCode;
       if (creditRequested > 0) payload.creditRequested = creditRequested;
@@ -155,6 +157,8 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
           return;
         }
         setResponse(res);
+        // Express is not offered here (or any more): the server priced standard, so show that choice.
+        if (res.speed && res.speed !== speed) setSpeed(res.speed);
         setQuoteError(false);
         if (pincode && res.pincode?.ok) {
           onPincodePlace?.(autofillFromPincode(pincode, res.pincode, autofilled.current, getValues, setValue));
@@ -177,7 +181,7 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
       active = false;
       clearTimeout(timer);
     };
-  }, [lineItems, fulfilment, pincode, appliedCode, creditRequested, requoteTick, onCheckoutOff, onPincodePlace, getValues, setValue]);
+  }, [lineItems, fulfilment, speed, pincode, appliedCode, creditRequested, requoteTick, onCheckoutOff, onPincodePlace, getValues, setValue]);
 
   function applyCode() {
     const code = codeInput.trim();
@@ -240,6 +244,7 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
         attemptKey,
         items: lineItems,
         fulfilment: values.fulfilment,
+        speed,
         address: toAddress(values),
         holderKey: guestHolderKey(),
       };
@@ -314,8 +319,12 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
   }, [shippingReady, pickup, itemsValue]);
   const nudgeAmount = q ? q.subtotal - q.promoDiscount : items.reduce((s, i) => s + i.price * i.quantity, 0);
 
+  // Only after a quote for this pincode, and only when express is offered there.
+  const speedOptions = !pickup && pincode && response?.pincode?.ok ? response.shippingOptions : null;
+
   return (
     <div>
+      {speedOptions?.express && <ShippingSpeedChoice options={speedOptions} speed={speed} onChange={setSpeed} />}
       <h2 className="font-sans text-xs tracking-widest uppercase text-storefront-muted mb-4">Order summary</h2>
       {q ? (
         <CheckoutSummary response={response} hasPincode={Boolean(pincode)} calculating={quoting} />

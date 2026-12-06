@@ -79,6 +79,8 @@ export type QuoteInput = {
   fallbackShipping?: number;
   /** Store pickup: no shipping at any amount, so no free-shipping gap either. */
   pickup?: boolean;
+  /** Express: the rate is charged at any amount (owner 2026-12-05: free shipping is standard only). */
+  fullRate?: boolean;
   creditRequested: number;
   creditAvailable: number;
   voucherValue: number;
@@ -140,7 +142,7 @@ export function promoDiscount(promo: Promo | null, subtotal: number): number {
 }
 
 /**
- * Shipping in rupees. Free at ₹5,000+ of discounted goods; otherwise the
+ * Shipping in rupees. Free at ₹5,000+ of discounted goods unless `fullRate`; otherwise the
  * courier rate rounded up to the next ₹10; `fallback` (default flat ₹150) when
  * there is no usable rate (null, non-finite or ≤ 0).
  */
@@ -148,8 +150,9 @@ export function shippingCharge(
   rate: number | null,
   discountedSubtotal: number,
   fallback: number = FLAT_SHIPPING,
+  fullRate = false,
 ): number {
-  if (toPaise(discountedSubtotal) >= toPaise(FREE_SHIPPING_THRESHOLD)) return 0;
+  if (!fullRate && toPaise(discountedSubtotal) >= toPaise(FREE_SHIPPING_THRESHOLD)) return 0;
   if (rate === null || !Number.isFinite(rate) || rate <= 0) return fallback;
   return Math.ceil(toPaise(rate) / 1000) * 10;
 }
@@ -210,7 +213,7 @@ export function quoteOrder(input: QuoteInput): Quote {
   const paidValues = lineValues.map((v, i) => v - promoShares[i]);
   const goods = subtotal - promoP;
 
-  const shipping = input.pickup ? 0 : toPaise(shippingCharge(shippingRate, toRupees(goods), fallbackShipping));
+  const shipping = input.pickup ? 0 : toPaise(shippingCharge(shippingRate, toRupees(goods), fallbackShipping, input.fullRate));
   const due = goods + shipping;
 
   let voucher = Math.min(toPaise(input.voucherValue), due);

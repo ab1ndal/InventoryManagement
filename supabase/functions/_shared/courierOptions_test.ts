@@ -61,6 +61,22 @@ Deno.test("recommendOption: none good-rated → cheapest overall, late or not", 
   assertEquals(recommendOption(list), 1);
 });
 
+Deno.test("recommendOption: express order → fastest good-rated air courier, not the cheapest", () => {
+  const list = [
+    opt(1, 60, { etdDays: 4 }),
+    opt(2, 300, { air: true, etdDays: 2 }),
+    opt(3, 260, { air: true, etdDays: 1 }),
+    opt(4, 200, { air: true, etdDays: 1, rating: 3 }),
+  ];
+  assertEquals(recommendOption(list, true), 3);
+  assertEquals(recommendOption(list), 1);
+});
+
+Deno.test("recommendOption: express order with no good-rated air courier → the standard rule", () => {
+  const list = [opt(1, 60, { etdDays: 4 }), opt(2, 200, { air: true, etdDays: 1, rtoPerformance: 2 })];
+  assertEquals(recommendOption(list, true), 1);
+});
+
 // 2026-12-05 is a Saturday: open Sunday, then Monday; the shop is closed on Tuesdays.
 const SATURDAY = new Date("2026-12-05T06:00:00Z");
 const MONDAY = new Date("2026-12-07T06:00:00Z");

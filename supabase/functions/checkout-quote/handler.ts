@@ -13,6 +13,7 @@ import {
   parseCredit,
   parseFulfilment,
   parseItems,
+  parseSpeed,
   type QuoteResponse,
 } from "../_shared/quote.ts";
 
@@ -24,12 +25,13 @@ export function handler(req: Request, deps: AppDeps): Promise<Response> {
     const code = optionalString(body.code, "code");
     const creditRequested = parseCredit(body.creditRequested);
     const fulfilment = parseFulfilment(body.fulfilment);
+    const speed = parseSpeed(body.speed);
     const guestKey = parseGuestKey(body.holderKey);
     const user = await optionalUser(req, deps.verifyJwt, deps.env.anonKey ? [deps.env.anonKey] : []);
     const ipHash = deps.env.ipHashSalt ? await hashIp(req, deps.env.ipHashSalt) : null;
     const result = await buildQuote(
       deps,
-      { items, pincode, code, creditRequested, phone: null, fulfilment },
+      { items, pincode, code, creditRequested, phone: null, fulfilment, speed },
       { authUserId: user?.id ?? null, ipHash, holderKey: holderKeyFor(user, guestKey) },
     );
     return result.response;

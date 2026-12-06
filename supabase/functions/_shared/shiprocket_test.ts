@@ -1,8 +1,10 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import {
   createShiprocket,
+  fastestGoodAir,
   parseCourierOptions,
   selectCourier,
+  selectExpress,
   ShiprocketError,
   type SrOrderInput,
   srOrderDate,
@@ -346,6 +348,76 @@ Deno.test("rate: hung upstream → null after the 5 s timeout", async () => {
   const t = setup(hang, { delay });
   assertEquals(await t.sr.rate({ deliveryPincode: "226001", weightKg: 1, declaredValue: 100 }), null);
   assertEquals(requested, [5_000]);
+});
+
+// ---------- express (owner 2026-12-06) ----------
+
+const air = (id: number, rate: number, days: number, extra: Record<string, unknown> = {}) =>
+  courier(id, rate, days * 24, { mode: 1, estimated_delivery_days: String(days), ...good, ...extra });
+const surface = (id: number, rate: number, days: number, extra: Record<string, unknown> = {}) =>
+  courier(id, rate, days * 24, { mode: 0, estimated_delivery_days: String(days), ...good, ...extra });
+
+Deno.test("express: fastest good-rated air courier, by days, then etd_hours, then rate", () => {
+  const body = serviceability({
+    available_courier_companies: [
+      surface(1, 80, 5),
+      air(2, 300, 2),
+      air(3, 250, 1, { etd_hours: 30 }),
+      air(4, 200, 1, { etd_hours: 20 }),
+      air(5, 150, 1, { etd_hours: 20 }),
+      // Faster but poorly rated, or surface: never express.
+      air(6, 100, 0.5, { rating: 3.5 }),
+      surface(7, 90, 0.5),
+    ],
+  });
+  const std = selectCourier(body);
+  assertEquals(std?.courierId, 1);
+  assertEquals(selectExpress(body, std), { rate: 150, courierId: 5, courierName: "Courier 5", etdDays: 1 });
+});
+
+Deno.test("express: offered only when at least 2 whole courier days faster than standard", () => {
+  const body = (expressDays: number) =>
+    serviceability({ available_courier_companies: [surface(1, 80, 4), air(2, 300, expressDays)] });
+  assertEquals(selectExpress(body(2), selectCourier(body(2)))?.courierId, 2);
+  assertEquals(selectExpress(body(3), selectCourier(body(3))), null);
+  // Part of a day counts as a whole one, as in the promised dates: 2.2 days → 3.
+  assertEquals(selectExpress(body(2.2), selectCourier(body(2.2))), null);
+});
+
+Deno.test("express: none without standard days, a good air courier, or its days", () => {
+  const withStd = serviceability({ available_courier_companies: [surface(1, 80, 5), air(2, 300, 1)] });
+  assertEquals(selectExpress(withStd, null), null);
+  assertEquals(selectExpress(withStd, { rate: 80, courierId: 1, courierName: "x", etdDays: null }), null);
+  const noAir = serviceability({ available_courier_companies: [surface(1, 80, 5), air(2, 300, 1, { rto_performance: 3 })] });
+  assertEquals(selectExpress(noAir, selectCourier(noAir)), null);
+  const noDays = serviceability({
+    available_courier_companies: [surface(1, 80, 5), air(2, 300, 1, { estimated_delivery_days: "" })],
+  });
+  assertEquals(selectExpress(noDays, selectCourier(noDays)), null);
+});
+
+Deno.test("fastestGoodAir: null for an empty list", () => {
+  assertEquals(fastestGoodAir([]), null);
+});
+
+Deno.test("rates: one lookup returns standard and express; rate() is the standard one", async () => {
+  const t = setup(() =>
+    jsonResponse(200, serviceability({ available_courier_companies: [surface(1, 80, 5), air(2, 300, 1)] }))
+  );
+  const input = { deliveryPincode: "560001", weightKg: 1, declaredValue: 2000 };
+  assertEquals(await t.sr.rates(input), {
+    standard: { rate: 80, courierId: 1, courierName: "Courier 1", etdDays: 5 },
+    express: { rate: 300, courierId: 2, courierName: "Courier 2", etdDays: 1 },
+  });
+  assertEquals(t.apiCalls().length, 1);
+  assertEquals(await t.sr.rate(input), { rate: 80, courierId: 1, courierName: "Courier 1", etdDays: 5 });
+});
+
+Deno.test("rates: any failure → both null", async () => {
+  const input = { deliveryPincode: "226001", weightKg: 1, declaredValue: 100 };
+  assertEquals(await setup(() => jsonResponse(422, {})).sr.rates(input), { standard: null, express: null });
+  const { delay } = instantDelay();
+  assertEquals(await setup(hang, { delay }).sr.rates(input), { standard: null, express: null });
 });
 
 // ---------- createOrder / updateOrder (R17) ----------

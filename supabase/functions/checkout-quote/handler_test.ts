@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { handler } from "./handler.ts";
-import { ORIGIN, post, testDeps, USER, V1 } from "../_shared/pay_testing.ts";
+import { fakeShiprocket, ORIGIN, post, testDeps, USER, V1 } from "../_shared/pay_testing.ts";
 
 const URL_ = "https://fn.test/checkout-quote";
 
@@ -10,10 +10,13 @@ Deno.test("checkout-quote: contract shape with CORS for the allowed origin", asy
   assertEquals(res.headers.get("access-control-allow-origin"), ORIGIN);
   const j = await res.json();
   assertEquals(Object.keys(j).sort(), [
-    "code", "creditAvailable", "delivery", "live", "pincode", "quote", "shippingSource", "unavailable",
+    "code", "creditAvailable", "delivery", "live", "pincode", "quote", "shippingOptions", "shippingSource", "speed",
+    "unavailable",
   ]);
   // Friday 23 Oct (IST): dispatch Sat/Sun, + the fake courier's 3 days.
   assertEquals(j.delivery, { earliest: "2026-10-27", latest: "2026-10-30" });
+  assertEquals(j.speed, "standard");
+  assertEquals(j.shippingOptions, { standard: { shipping: 80, delivery: j.delivery }, express: null });
   assertEquals(Object.keys(j.quote).sort(), [
     "amountDue", "creditApplied", "freeShippingGap", "gatewayAmount", "lines", "promoDiscount", "shipping", "subtotal", "voucherApplied",
   ]);
@@ -76,4 +79,18 @@ Deno.test("checkout-quote: holderKey → availability for that holder; JWT user 
   const bad = await handler(post(URL_, { items: [{ variantId: V1, qty: 1 }], holderKey: "x" }), deps);
   assertEquals(bad.status, 400);
   await bad.body?.cancel();
+});
+
+Deno.test("checkout-quote: speed express prices the express courier; bad speed 400", async () => {
+  const express = { rate: 240, courierId: 44, courierName: "Air", etdDays: 1 };
+  const deps = testDeps({ shiprocket: fakeShiprocket({ express }).client });
+  const b = { items: [{ variantId: V1, qty: 1 }], pincode: "201001" };
+  const std = await (await handler(post(URL_, b), deps)).json();
+  assertEquals([std.speed, std.quote.shipping], ["standard", 80]);
+  assertEquals(std.shippingOptions.express, { shipping: 240, delivery: { earliest: "2026-10-25", latest: "2026-10-28" } });
+  const exp = await (await handler(post(URL_, { ...b, speed: "express" }), deps)).json();
+  assertEquals([exp.speed, exp.quote.shipping, exp.quote.gatewayAmount], ["express", 240, 1240]);
+  assertEquals(exp.delivery, std.shippingOptions.express.delivery);
+  const bad = await handler(post(URL_, { ...b, speed: "fast" }), deps);
+  assertEquals([bad.status, (await bad.json()).code], [400, "bad_request"]);
 });
