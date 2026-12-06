@@ -273,12 +273,69 @@ describe("ProductDetailPage", () => {
     expect(screen.getByRole("link", { name: /ask on whatsapp/i })).toBeInTheDocument();
   });
 
-  it("asks for a size and colour when the product has several sizes", async () => {
+  it("asks only for a size when the product has one colour, which is pre-selected", async () => {
     await renderPage(PRODUCT, [
       { variantid: "v1", size: "M", color: "Green", stock: 1 },
       { variantid: "v2", size: "L", color: "Green", stock: 1 },
     ]);
-    expect(screen.getByRole("button", { name: "Choose a size and colour" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Choose a size" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Green" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  describe("with several sizes and colours", () => {
+    const GRID = [
+      { variantid: "g1", size: "M", color: "Green", stock: 1 },
+      { variantid: "g2", size: "M", color: "Peach", stock: 0 },
+      { variantid: "g3", size: "L", color: "Green", stock: 1 },
+      { variantid: "g4", size: "L", color: "Peach", stock: 2 },
+    ];
+
+    it("shows the colour row before a size is picked", async () => {
+      await renderPage(PRODUCT, GRID);
+      expect(screen.getByRole("button", { name: "Choose a size and colour" })).toBeEnabled();
+      expect(screen.getByText("Colour")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Green" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Peach" })).toBeEnabled();
+    });
+
+    it("colour first, then size: the button follows each step and adds the matching variant", async () => {
+      await renderPage(PRODUCT, GRID);
+      fireEvent.click(screen.getByRole("button", { name: "Peach" }));
+      expect(screen.getByRole("button", { name: "Choose a size" })).toBeEnabled();
+      // M has no Peach in stock: struck through with an unavailable label.
+      expect(screen.getByRole("button", { name: "M, unavailable in Peach" })).toHaveClass("line-through");
+      fireEvent.click(screen.getByRole("button", { name: "L" }));
+      fireEvent.click(screen.getByRole("button", { name: "Add to Cart" }));
+      expect(mockAddItem).toHaveBeenCalledWith(
+        expect.objectContaining({ variant_id: "g4", size: "L", color: "Peach" })
+      );
+    });
+
+    it("size first, then colour, also ends on Add to Cart", async () => {
+      await renderPage(PRODUCT, GRID);
+      fireEvent.click(screen.getByRole("button", { name: "L" }));
+      expect(screen.getByRole("button", { name: "Choose a colour" })).toBeEnabled();
+      fireEvent.click(screen.getByRole("button", { name: "Green" }));
+      expect(screen.getByRole("button", { name: "Add to Cart" })).toBeEnabled();
+    });
+
+    it("a struck-through colour swaps in without forming a sold-out pair", async () => {
+      await renderPage(PRODUCT, GRID);
+      fireEvent.click(screen.getByRole("button", { name: "M" })); // only Green in M: auto-selected
+      expect(screen.getByRole("button", { name: "Add to Cart" })).toBeEnabled();
+      fireEvent.click(screen.getByRole("button", { name: "Peach, unavailable in M" }));
+      expect(screen.getByRole("button", { name: "Choose a size" })).toBeEnabled();
+      expect(mockAddItem).not.toHaveBeenCalled();
+    });
+
+    it("rings the size row when the colour is picked but the size is not", async () => {
+      window.HTMLElement.prototype.scrollIntoView = jest.fn();
+      await renderPage(PRODUCT, GRID);
+      fireEvent.click(screen.getByRole("button", { name: "Peach" }));
+      fireEvent.click(screen.getByRole("button", { name: "Choose a size" }));
+      expect(screen.getByText("Size").closest(".ring-2")).not.toBeNull();
+      delete window.HTMLElement.prototype.scrollIntoView;
+    });
   });
 
   it("tapping the button while a choice is missing points at the picker and adds nothing", async () => {

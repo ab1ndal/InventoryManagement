@@ -8,8 +8,8 @@ export function missingChoiceLabel({ hasSize, hasColour }) {
   return "Choose a size and colour";
 }
 
-// Which picker row to point at: size comes first, and the colour row only
-// exists once a size is chosen.
+// Which picker row to point at: size first when both are missing, else the
+// one still empty (shoppers may pick colour first).
 export function missingChoiceRow({ hasSize, hasColour }) {
   if (hasSize && hasColour) return null;
   return hasSize ? "colour" : "size";

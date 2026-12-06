@@ -252,6 +252,7 @@ function ProductDetail({ publicId, param }) {
   const replacedTo = useRef(null);
   const [selectedVariant, setSelectedVariant] = useState(null);
   const [pickedSize, setPickedSize] = useState(null);
+  const [pickedColour, setPickedColour] = useState(null);
   // Picker row ringed after a tap on a button that is waiting for a choice.
   const [highlightRow, setHighlightRow] = useState(null);
   const [quantity, setQuantity] = useState(1);
@@ -358,12 +359,17 @@ function ProductDetail({ publicId, param }) {
   // points at the row to fill instead of adding anything.
   const missingChoice =
     !soldOut && !selectedVariant && variants.length > 0
-      ? { hasSize: pickedSize !== null, hasColour: false }
+      ? { hasSize: pickedSize !== null, hasColour: pickedColour !== null }
       : null;
   const missingLabel = missingChoice && missingChoiceLabel(missingChoice);
 
   function handleSizeChange(size) {
     setPickedSize(size);
+    setHighlightRow(null);
+  }
+
+  function handleColourChange(colour) {
+    setPickedColour(colour);
     setHighlightRow(null);
   }
 
@@ -489,6 +495,7 @@ function ProductDetail({ publicId, param }) {
                     variants={variants}
                     onVariantSelect={handleVariantSelect}
                     onSizeChange={handleSizeChange}
+                    onColourChange={handleColourChange}
                     highlight={highlightRow}
                     sizeAction={<SizeGuideDialog categoryid={product.categoryid} sizes={variants.map((v) => v.size)} />}
                   />
