@@ -11,8 +11,6 @@ export const SHOP_DESCRIPTION =
 
 // Google shows about this many characters of a description.
 const DESCRIPTION_MAX = 160;
-// Below this, the product's own text says too little to stand alone in a search result.
-const THIN_TEXT = 80;
 
 function clip(text) {
   if (text.length <= DESCRIPTION_MAX) return text;
@@ -21,8 +19,9 @@ function clip(text) {
   return `${(lastSpace > 0 ? cut.slice(0, lastSpace) : cut).replace(/[\s,;:.-]+$/, "")}…`;
 }
 
+// Name, price and town lead every product's description: Search Console (2026-12-05) showed
+// products at positions 1-3 with no clicks whose snippet was the description alone, without price.
 export function productMetaDescription({ name, text, price }) {
-  if (text && text.length >= THIN_TEXT) return clip(text);
   const lead = `${name}, ₹${Number(price).toLocaleString("en-IN")}, from Bindal's Creation in Ghaziabad.`;
   return clip(text ? `${lead} ${text}` : lead);
 }
