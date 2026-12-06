@@ -78,6 +78,32 @@ describe("StorefrontHeader", () => {
     renderHeader();
     expect(screen.getByRole("link", { name: /account|sign in/i })).toHaveAttribute("href", "/login");
   });
+
+  it("swaps the search row for a logo-row search icon after scrolling down", () => {
+    const rafSpy = jest.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      cb();
+      return 0;
+    });
+    // The logo-row icon is the search button without the placeholder text.
+    const compactSearch = () =>
+      screen
+        .queryAllByRole("button", { name: "Search products" })
+        .find((b) => !b.textContent.includes("Search sarees"));
+    try {
+      renderHeader();
+      expect(compactSearch()).toBeUndefined();
+
+      act(() => {
+        window.scrollY = 800;
+        window.dispatchEvent(new Event("scroll"));
+      });
+      fireEvent.click(compactSearch());
+      expect(screen.getByRole("dialog", { name: /search products/i })).toBeInTheDocument();
+    } finally {
+      rafSpy.mockRestore();
+      window.scrollY = 0;
+    }
+  });
 });
 
 describe("StorefrontHeader promo line", () => {
