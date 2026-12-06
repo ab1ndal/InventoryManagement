@@ -10,8 +10,9 @@ const GA4_ID = process.env.REACT_APP_GA4_ID;
 const ENABLED = !!GA4_ID && process.env.NODE_ENV === "production";
 
 // GA4 reports the full address by default, and its automatic hits ignore a
-// page_location we set. Order pages carry an access token in `t`, which must never
-// reach a third party, so analytics does not run on them at all.
+// page_location we set. Order pages carry an access token in `t`, and refund
+// choice pages carry one in the path (/refund-choice/<token>). Tokens must never
+// reach a third party, so analytics does not run on those pages at all.
 //
 // The one exception: the order page of an order THIS tab checked out, once the
 // token has been moved out of the address (see resumeAnalyticsOnCleanAddress).
@@ -20,7 +21,7 @@ let cleanOrderRef = null;
 export function isPrivateAddress(pathname, search = "") {
   if (new URLSearchParams(search).has("t")) return true;
   if (cleanOrderRef && pathname === `/order/${cleanOrderRef}`) return false;
-  return /^\/order(\/|$)/.test(pathname);
+  return /^\/(order|refund-choice)(\/|$)/.test(pathname);
 }
 
 function setPaused(paused) {
