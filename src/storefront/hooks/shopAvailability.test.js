@@ -1,4 +1,4 @@
-import { buildAvailabilityArgs, computeAvailability, mapAvailability } from "./shopAvailability";
+import { buildAvailabilityArgs, computeAvailability, mapAvailability, orderByCount } from "./shopAvailability";
 
 const NO_FILTERS = { categories: [], colors: [], sizes: [], fabrics: [], priceMin: null, priceMax: null };
 
@@ -91,7 +91,34 @@ describe("mapAvailability", () => {
       colors: new Set(),
       sizes: new Set(),
       fabrics: new Set(),
+      colorCounts: null,
     });
+  });
+
+  it("passes the colour family counts through", () => {
+    const result = mapAvailability(
+      { color_codes: ["NAVY"], color_family_counts: { Blue: 4 } },
+      COLOR_CODE_TO_FAMILIES,
+      FABRIC_CODE_TO_FAMILIES
+    );
+    expect(result.colorCounts).toEqual({ Blue: 4 });
+  });
+});
+
+describe("orderByCount", () => {
+  it("puts the highest count first and keeps the given order for ties and missing counts", () => {
+    expect(orderByCount(["Blue", "Green", "Pink", "Red", "Gold"], { Blue: 2, Pink: 2, Red: 5, Green: 1 })).toEqual([
+      "Red",
+      "Blue",
+      "Pink",
+      "Green",
+      "Gold",
+    ]);
+  });
+
+  it("leaves the order alone without counts", () => {
+    const options = ["Blue", "Red"];
+    expect(orderByCount(options, null)).toBe(options);
   });
 });
 
@@ -142,5 +169,14 @@ describe("computeAvailability", () => {
     expect(r.categories).toEqual(["LE"]);
     expect(r.fabric_codes).toEqual(["KATAN"]);
     expect(r.color_codes).toEqual([]);
+  });
+
+  it("counts each product once per colour family, ignoring the colour filter", () => {
+    // B has RED and NAVY; both are in Red here, so B still counts once.
+    const codeToFamilies = { NAVY: ["Blue", "Red"], RED: ["Red"] };
+    const r = computeAvailability(ROWS, args({ p_color_codes: ["RED"] }), codeToFamilies);
+    expect(r.color_family_counts).toEqual({ Blue: 2, Red: 2 });
+    const sized = computeAvailability(ROWS, args({ p_sizes: ["FREE"] }), codeToFamilies);
+    expect(sized.color_family_counts).toEqual({ Blue: 1, Red: 1 });
   });
 });
