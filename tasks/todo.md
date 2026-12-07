@@ -18,12 +18,11 @@ reference facts still needed.
   = baseline). #279 LIVE (phone hides extra dead-end search; privacy policy dated 6 Dec 2026). Clarity LIVE:
   project zp2f6t1zkx in Vercel REACT_APP_CLARITY_ID (prod), redeployed; tag loads on /, collections, checkout,
   not /admin. regress 12/12 after each. Owner kept: tappable struck-through variant options, promo line on phones.
-  NEXT: (1) PR #280 colour filter by count: owner OK for prod migration, then
-  `supabase db query --linked -f schema/migration_shop_available_options_color_counts.sql` + `_migrations` row,
-  merge, regress (dry-run: Red 9th -> 4th on Sarees, timing same). (2) Check Clarity settings via Claude in Chrome
-  (start `claude --chrome`): URL, masking Balanced, GA4 link to property 562448623. (3) Next week: run
-  `node scripts/ga4-digest.mjs` (view_item data starts 2026-12-07) + watch Clarity recordings of phone shoppers.
-  (4) Titles: 10 flagged wait on OWNER-QUESTIONS S5.
+  #280 LIVE 2026-12-06: colour filter most-common first (migration applied + `_migrations` row; regress 12/12).
+  Clarity settings checked in Chrome: Balanced masking, GA4 linked, cookies + bot detection on; owner's own IP
+  blocked; query params t + code masked.
+  NEXT: (1) Next week: `node scripts/ga4-digest.mjs` (view_item data from 2026-12-07) + watch Clarity
+  recordings of phone shoppers. (2) Titles: 10 flagged wait on OWNER-QUESTIONS S5. (3) Porter (owner form).
 
 2026-12-06 evening: MERGED + live (regress.sh no diff after each): #268 cleanup, #269 GA4 ecommerce events (live hits
   seen), #271 one checkout total + WhatsApp bubble hidden on cart/checkout/drawer, #267 men's pages (jodhpuri-suits,
