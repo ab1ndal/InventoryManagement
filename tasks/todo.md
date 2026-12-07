@@ -26,7 +26,11 @@ reference facts still needed.
   to "Almost there" until first session data is processed (tag confirmed in prod bundle). Retry Settings > AI
   Visibility > Citation > Get Started after recordings appear. Bot activity: skipped (owner 2026-12-06; site on
   Vercel, Clarity has no Vercel option, Cloudflare move declined).
-  NEXT: (1) Next week: `node scripts/ga4-digest.mjs` (view_item data from 2026-12-07) + watch Clarity
+  GSC 2026-12-06: URL Inspection scan of 925 sitemap URLs: 796 indexed, 64 unknown, 33 stale noindex (live pages
+  now index,follow since #265; need recrawl), 32 discovered/crawled-not-indexed. 8 new lehengas requested in GSC UI
+  (via Chrome); BC252867 held for S4 price. Queue for ~10/day: ~/dev/BindalsCreation/audits/2026-12-06-indexing/QUEUE.md
+  (order: stale noindex, then unknown, then not-indexed). Re-scan: node inspect.mjs pattern (fetch, 5 parallel).
+  NEXT: (0) Daily: request 10 from QUEUE.md. (1) Next week: `node scripts/ga4-digest.mjs` (view_item data from 2026-12-07) + watch Clarity
   recordings of phone shoppers. (2) Titles: 10 flagged wait on OWNER-QUESTIONS S5. (3) Porter (owner form).
 
 2026-12-06 evening: MERGED + live (regress.sh no diff after each): #268 cleanup, #269 GA4 ecommerce events (live hits
