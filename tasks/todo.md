@@ -24,7 +24,8 @@ reference facts still needed.
   Clarity AI Visibility 2026-12-06: Brand names DONE (user entry "Bindals Creations" + 8 spelling variants, beside
   Clarity's auto "Bindal's Creation"; bare "Bindals" left out = other shop). Citation NOT done: Clarity redirects
   to "Almost there" until first session data is processed (tag confirmed in prod bundle). Retry Settings > AI
-  Visibility > Citation > Get Started after recordings appear. Bot activity (CDN integration) not started.
+  Visibility > Citation > Get Started after recordings appear. Bot activity: skipped (owner 2026-12-06; site on
+  Vercel, Clarity has no Vercel option, Cloudflare move declined).
   NEXT: (1) Next week: `node scripts/ga4-digest.mjs` (view_item data from 2026-12-07) + watch Clarity
   recordings of phone shoppers. (2) Titles: 10 flagged wait on OWNER-QUESTIONS S5. (3) Porter (owner form).
 
