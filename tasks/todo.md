@@ -11,11 +11,19 @@ reference facts still needed.
   phone collection screen. 33 of 43 generic titles applied (atomic update; files in private audits/2026-12-06-titles/);
   10 flagged wait on shop check S5. Remote: 112 merged branches deleted; agent worktrees removed.
   Owner decisions 2026-12-06: no courier exchanges (site stays in-store only); new orders save customer title
-  (migration on online_order_create); colour filter most-common first (counts in get_shop_available_options);
+  (ALREADY LIVE since #198, 2026-11-07: online_order_create uses display_title; the #278 agent misread it); colour filter most-common first (counts in get_shop_available_options);
   hide the extra search box on phones on dead-end pages; no wedding tile; privacy policy date -> 6 Dec 2026.
   Parked: abandoned-cart email (cart_items has 0 rows ever: all shoppers are guests).
-  NEXT: PR #278 (small fixes) merge -> redeploy checkout-quote + create-order -> regress; then build the 4 owner
-  decisions above; owner sends Clarity id (~1 hr).
+  LATER SAME NIGHT: #278 LIVE (checkout-quote v32 + create-order v33 deployed; quote line = display_title; prices
+  = baseline). #279 LIVE (phone hides extra dead-end search; privacy policy dated 6 Dec 2026). Clarity LIVE:
+  project zp2f6t1zkx in Vercel REACT_APP_CLARITY_ID (prod), redeployed; tag loads on /, collections, checkout,
+  not /admin. regress 12/12 after each. Owner kept: tappable struck-through variant options, promo line on phones.
+  NEXT: (1) PR #280 colour filter by count: owner OK for prod migration, then
+  `supabase db query --linked -f schema/migration_shop_available_options_color_counts.sql` + `_migrations` row,
+  merge, regress (dry-run: Red 9th -> 4th on Sarees, timing same). (2) Check Clarity settings via Claude in Chrome
+  (start `claude --chrome`): URL, masking Balanced, GA4 link to property 562448623. (3) Next week: run
+  `node scripts/ga4-digest.mjs` (view_item data starts 2026-12-07) + watch Clarity recordings of phone shoppers.
+  (4) Titles: 10 flagged wait on OWNER-QUESTIONS S5.
 
 2026-12-06 evening: MERGED + live (regress.sh no diff after each): #268 cleanup, #269 GA4 ecommerce events (live hits
   seen), #271 one checkout total + WhatsApp bubble hidden on cart/checkout/drawer, #267 men's pages (jodhpuri-suits,
