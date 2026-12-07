@@ -21,6 +21,10 @@ reference facts still needed.
   #280 LIVE 2026-12-06: colour filter most-common first (migration applied + `_migrations` row; regress 12/12).
   Clarity settings checked in Chrome: Balanced masking, GA4 linked, cookies + bot detection on; owner's own IP
   blocked; query params t + code masked.
+  Clarity AI Visibility 2026-12-06: Brand names DONE (user entry "Bindals Creations" + 8 spelling variants, beside
+  Clarity's auto "Bindal's Creation"; bare "Bindals" left out = other shop). Citation NOT done: Clarity redirects
+  to "Almost there" until first session data is processed (tag confirmed in prod bundle). Retry Settings > AI
+  Visibility > Citation > Get Started after recordings appear. Bot activity (CDN integration) not started.
   NEXT: (1) Next week: `node scripts/ga4-digest.mjs` (view_item data from 2026-12-07) + watch Clarity
   recordings of phone shoppers. (2) Titles: 10 flagged wait on OWNER-QUESTIONS S5. (3) Porter (owner form).
 
