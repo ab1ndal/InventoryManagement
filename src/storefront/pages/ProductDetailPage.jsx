@@ -23,7 +23,7 @@ import SizeGuideDialog from "../components/product/SizeGuideDialog";
 import { formatSize, compareSizes } from "../lib/sizes";
 import ImageLightbox from "../components/product/ImageLightbox";
 import StickyAddToCart from "../components/product/StickyAddToCart";
-import TrustBadges from "../components/TrustBadges";
+import TrustBadges, { TrustHighlights } from "../components/TrustBadges";
 import { flyToCart } from "../lib/flyToCart";
 import MoreLikeThis from "../components/product/MoreLikeThis";
 import { useCart } from "../context/CartContext";
@@ -62,9 +62,11 @@ const HIGHLIGHT_MS = 2500;
 // Phones cap the frame's height so the name and price show on the first
 // screen, not only the photo (half of phone product views lasted under 10s);
 // the frame stays full width and BlurFillImage picks the fit for the new shape.
-// The 18rem floor keeps the photo large on short screens.
+// The 18rem floor keeps the photo large on short screens. The reserve includes
+// the 2rem trust line above the name. Short screens (landscape phones) have no
+// sticky header, so the frame fits the screen above the sticky cart bar instead.
 const GALLERY_FRAME =
-  "flex-1 sm:self-start aspect-[3/4] max-h-[max(18rem,calc(100svh-33rem))] sm:max-h-none md:max-w-[calc((100svh-182px)*0.75)] bg-storefront-cream";
+  "flex-1 sm:self-start aspect-[3/4] max-h-[max(18rem,calc(100svh-35rem))] sm:max-h-none md:max-w-[calc((100svh-182px)*0.75)] short:max-h-[calc(100svh-7rem)] short:md:max-w-none bg-storefront-cream";
 
 function BackToShopLink({ group }) {
   return (
@@ -466,8 +468,9 @@ function ProductDetail({ publicId, param }) {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1.1fr_1fr] gap-6 sm:gap-10 lg:gap-16">
           {/* Gallery — stays in view on desktop while the info column scrolls.
-              The sticky header is 150px tall on md+, so stick 16px below it. */}
-          <div className="md:sticky md:top-[166px] md:self-start">
+              The sticky header is 150px tall on md+, so stick 16px below it.
+              Short screens have no sticky header, so nothing sticks. */}
+          <div className="md:sticky md:top-[166px] md:self-start short:static">
             <ProductGallery
               paths={imagePaths}
               name={product.name}
@@ -482,6 +485,10 @@ function ProductDetail({ publicId, param }) {
             {/* Smaller on phones only via max-sm: a responsive sm:text-3xl
                 would bring its own line height and override leading-tight
                 on tablets and laptops. */}
+            {/* Above the name, not under the price: on phones the price sits at the
+                fold, where the WhatsApp button and sticky cart bar would cover it.
+                The full set sits under Add to Cart. */}
+            <TrustHighlights variant="chips" className="mb-3" />
             <h1 className="font-display text-3xl max-sm:text-2xl max-sm:leading-tight lg:text-4xl font-semibold text-storefront-charcoal leading-tight mb-3">
               {product.name}
             </h1>

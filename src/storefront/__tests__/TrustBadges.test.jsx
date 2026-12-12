@@ -1,6 +1,6 @@
 import React from "react";
 import { render, screen, within } from "@testing-library/react";
-import TrustBadges from "../components/TrustBadges";
+import TrustBadges, { TrustHighlights, trustHighlights } from "../components/TrustBadges";
 
 const PAST_YEAR = { orders: 1050, orders_mode: "past_year", customers: 450, customers_mode: "past_year", designs: 850, since_year: 2017 };
 let mockStats = PAST_YEAR;
@@ -45,15 +45,15 @@ describe("TrustBadges", () => {
     mockStats = { ...PAST_YEAR, orders: 1200, orders_mode: "projected", customers: 680, customers_mode: "this_year" };
     const { unmount } = render(<TrustBadges variant="home" />);
     const proof = itemLabels(screen.getByRole("list", { name: "About our shop" }));
-    expect(proof[1]).toBe("On track for 1,200+ orders");
+    expect(proof[1]).toBe("1,200+ orders");
     expect(proof[2]).toBe("680+ customers");
-    expect(screen.getByText("this year")).toBeInTheDocument();
+    expect(screen.getByText("on track this year")).toBeInTheDocument();
     expect(screen.getByText("served this year")).toBeInTheDocument();
     unmount();
 
     render(<TrustBadges variant="product" />);
-    expect(itemLabels(screen.getByRole("list"))[3]).toBe("On track for 1,200+ orders");
-    expect(screen.getByText("this year")).toBeInTheDocument();
+    expect(itemLabels(screen.getByRole("list"))[3]).toBe("1,200+ orders");
+    expect(screen.getByText("on track this year")).toBeInTheDocument();
   });
 
   it("last year: fulfilled and served last year", () => {
@@ -87,5 +87,24 @@ describe("TrustBadges", () => {
   it("uses readable bold labels, not fine print", () => {
     render(<TrustBadges variant="product" />);
     expect(screen.getByText("7-day returns")).toHaveClass("text-sm", "font-semibold");
+  });
+});
+
+describe("trust highlights (announcement bar and product page line)", () => {
+  const labels = (stats) => trustHighlights(stats).map((h) => h.label);
+
+  it.each([
+    ["projected", "1,050+ orders this year"],
+    ["last_year", "1,050+ orders last year"],
+    ["past_year", "1,050+ orders in 12 months"],
+    ["someday", "1,050+ orders in 12 months"],
+  ])("%s: years, a one-line orders count and returns", (orders_mode, orders) => {
+    expect(labels({ ...PAST_YEAR, orders_mode })).toEqual(["Since 2017", orders, "7-day returns"]);
+  });
+
+  it.each(["bar", "chips"])("%s: one list of three facts, no links", (variant) => {
+    render(<TrustHighlights variant={variant} />);
+    expect(within(screen.getByRole("list", { name: "Shop facts" })).getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });

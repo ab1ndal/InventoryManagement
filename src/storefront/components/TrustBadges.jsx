@@ -18,7 +18,7 @@ const count = (n) => `${n.toLocaleString("en-IN")}+`;
 // Label and sub for each mode get_trust_stats returns. The year is the Indian financial year,
 // 1 April to 31 March; "projected" is this year's orders so far scaled to the full year.
 const ORDERS_COPY = {
-  projected: (n) => [`On track for ${count(n)} orders`, "this year"],
+  projected: (n) => [`${count(n)} orders`, "on track this year"],
   last_year: (n) => [`${count(n)} orders`, "fulfilled last year"],
   past_year: (n) => [`${count(n)} orders`, "fulfilled in the past year"],
 };
@@ -49,6 +49,52 @@ export function trustBadges(stats) {
   };
 }
 
+// One-line form of the orders count for the announcement bar and the product page chips.
+const ORDERS_SHORT = {
+  projected: "this year",
+  last_year: "last year",
+  past_year: "in 12 months",
+};
+
+export function trustHighlights(stats) {
+  const when = ORDERS_SHORT[stats.orders_mode] ?? ORDERS_SHORT.past_year;
+  return [
+    { id: "since", icon: CalendarCheck, label: `Since ${stats.since_year}` },
+    { id: "orders", icon: PackageCheck, label: `${count(stats.orders)} orders ${when}` },
+    { id: "returns", icon: RotateCcw, label: "7-day returns" },
+  ];
+}
+
+// No pill boxes or letter spacing below sm: the three facts must fit a 360px phone in one line.
+const HIGHLIGHT_STYLES = {
+  // Dark announcement bar in the header.
+  bar: {
+    list: "flex items-center gap-3 sm:gap-4 lg:gap-5 tracking-normal sm:tracking-wider",
+    item: "flex items-center gap-1.5 whitespace-nowrap",
+  },
+  // Single row above the product name.
+  chips: {
+    list: "flex h-5 flex-nowrap items-center gap-3 sm:gap-4 font-sans text-[11px] lg:text-xs font-medium text-storefront-charcoal",
+    item: "flex items-center gap-1.5 whitespace-nowrap",
+  },
+};
+
+// Three short facts that fit one line: the announcement bar and above the product name.
+export function TrustHighlights({ variant, className = "" }) {
+  const items = trustHighlights(useTrustStats());
+  const style = HIGHLIGHT_STYLES[variant];
+  return (
+    <ul aria-label="Shop facts" className={`${style.list} ${className}`}>
+      {items.map(({ id, icon: Icon, label }) => (
+        <li key={id} className={style.item}>
+          <Icon size={13} strokeWidth={2} className="flex-shrink-0 text-storefront-gold" aria-hidden="true" />
+          {label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const HOME_PROOF = ["since", "orders", "customers", "designs", "store", "secure"];
 const HOME_PROMISE = ["returns", "damaged", "ships", "exchange"];
 export const COMPACT_SETS = {
@@ -58,12 +104,15 @@ export const COMPACT_SETS = {
 
 function HomeBand({ badges }) {
   return (
-    <section aria-labelledby="trust-band-heading" className="border-t-2 border-storefront-gold bg-storefront-charcoal px-4 py-9 text-storefront-cream sm:px-6 sm:py-12 lg:px-8">
+    // lg:pr-24 keeps the last column clear of the fixed WhatsApp button (right-6, 56px wide) until
+    // 2xl, where the centred 80rem column ends well left of it. Six columns only from xl, and the
+    // larger label size only from 1360px, so no label wraps in the narrower columns.
+    <section aria-labelledby="trust-band-heading" className="border-t-2 border-storefront-gold bg-storefront-charcoal px-4 py-9 text-storefront-cream sm:px-6 sm:py-12 lg:pl-8 lg:pr-24 2xl:pr-8">
       <div className="mx-auto max-w-7xl">
         <h2 id="trust-band-heading" className="sr-only">
           About Bindal's Creation
         </h2>
-        <ul aria-label="About our shop" className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-6 lg:gap-x-6">
+        <ul aria-label="About our shop" className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:gap-x-6 xl:grid-cols-6 xl:gap-x-5">
           {HOME_PROOF.map((id) => {
             const { icon: Icon, label, sub } = badges[id];
             return (
@@ -72,7 +121,7 @@ function HomeBand({ badges }) {
                   <Icon size={22} strokeWidth={1.75} className="text-white" aria-hidden="true" />
                 </span>
                 <span>
-                  <span className="block font-display text-xl font-semibold leading-tight sm:text-2xl lg:text-xl xl:text-[1.375rem]">{label}</span>
+                  <span className="block font-display text-xl font-semibold leading-tight sm:text-2xl lg:text-xl min-[1360px]:text-[1.375rem]">{label}</span>
                   <span className="mt-1 block font-sans text-sm leading-snug text-storefront-cream/75">{sub}</span>
                 </span>
               </li>
