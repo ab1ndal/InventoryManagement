@@ -35,7 +35,7 @@ export const RETURNS = [
     heading: "Cancelling an online order",
     body: [
       "You can cancel an online order any time before it is dispatched by messaging us on WhatsApp at +91 98108 73280 or emailing bindalscreations@gmail.com.",
-      "Cancelled orders are refunded in full, to the original payment method within 5–7 working days, or as instant store credit if you choose.",
+      "Cancelled orders are refunded in full to the original payment method, usually within 5–7 working days. If you ask us to cancel before your order ships, you can instead choose instant store credit to use on any other piece.",
       "Once an order has been dispatched it can no longer be cancelled.",
     ],
   },
@@ -55,7 +55,7 @@ export const RETURNS = [
   {
     heading: "Unavailable items and returned parcels",
     body: [
-      "If an item you paid for turns out to be unavailable, it is refunded to the original payment method, or as instant store credit if you choose.",
+      "If an item you paid for turns out to be unavailable, it is refunded in full to the original payment method, usually within 5–7 working days.",
       "If a prepaid parcel is refused or undeliverable and returns to us, we refund the item value; the shipping charge is not refundable.",
     ],
   },
@@ -157,7 +157,7 @@ export const TERMS = [
     heading: "Orders and payment",
     body: [
       "An order is confirmed once we receive your payment.",
-      "We may decline or cancel an order if an item is out of stock, we cannot deliver to your address, or we suspect fraud. Any amount paid is refunded in full, to the original payment method or as instant store credit if you choose.",
+      "We may decline or cancel an order if an item is out of stock, we cannot deliver to your address, or we suspect fraud. Any amount paid is refunded in full to the original payment method.",
       "Payments are processed securely by Cashfree Payments (UPI, cards and net banking). We do not store your payment details.",
     ],
   },
