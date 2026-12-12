@@ -5,7 +5,7 @@
 // the method and timestamp of each installment); payment_amount is the running total
 // derived from it, so readers can get "amount received" without a second query.
 
-import { round2 } from "./billUtils";
+import { round2 } from "./billUtils.js";
 
 /** Total received across a bill's payment rows. */
 export function sumPayments(payments) {
@@ -29,7 +29,7 @@ export function receivedAmount(bill) {
 // whole rupees, so a shortfall under one rupee counts as paid in full.
 // bill_add_payment (schema/migration_bill_add_payment.sql) applies the same rule in the
 // database when a payment is recorded; change both together.
-const PAID_IN_FULL_TOLERANCE = 1;
+export const PAID_IN_FULL_TOLERANCE = 1;
 
 function coversNet(totalPaid, net) {
   return net - totalPaid < PAID_IN_FULL_TOLERANCE;

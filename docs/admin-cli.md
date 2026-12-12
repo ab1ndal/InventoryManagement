@@ -626,6 +626,8 @@ the units returned).
 | `exchange.items[]` | yes | each returned line: `product` (+ `size`, `color`, matched case-insensitively) or `bill_item_id` (from `bill get`), and `qty`: a whole number, or for fabric sold by the metre exactly the whole length left on the line (`3.5` for 3.5 m, `2` for 2 m). `reason` is optional |
 | `exchange.balance` | only when the credit is more than the new bill | `"store_credit"` (the leftover goes on the customer's store credit) or `"cash_refund"` (paid back in cash), the screen's two choices. Refused when nothing is left over |
 | `exchange.exchange_ids` | instead of `bill` + `items` | credit already recorded and not spent yet (on the Exchange page, or by a `bill create` whose bill then failed): e.g. `[77]`. Nothing is returned or restocked again |
+| `exchange.straight_swap` | no | `true`: a swap at the shop's cost. The new bill comes to exactly the credit (balance discount, past the ₹100 rule), the customer pays nothing (`payment` left out or 0; refused otherwise), no refund. The screen's "Straight swap at our cost" box |
+| `exchange.on_shelf` | no | `true`: the returned piece is already back on the shelf (counted by hand). `exchange_record` gets `p_restock: false` and the preview's `stock` does not count it back. Only with `bill` + `items`. Needs `schema/migration_exchange_record_restock.sql`; until the owner runs it, `bill create` stops at `exchange_record` naming that file, before anything is written |
 
 How it becomes a bill, as on the screen:
 
@@ -634,6 +636,10 @@ How it becomes a bill, as on the screen:
   is left (5000 − 2750 = 2250). The ₹100 payment check and the balance
   discount work on what is left after the credit. `payment` may be left out
   when the credit covers the whole bill.
+- Nothing paid and under ₹1 left after the credit (a line discount is a
+  2-decimal %, so 820.99 can come out 821.01): the bill is trimmed to
+  exactly the credit, as on the screen. More than that needs `payment`, or
+  `straight_swap`.
 - `bill.exchange_source_bill` is the source bill's number;
   `exchange_cash_refund` is the leftover for `"cash_refund"`; for
   `"store_credit"` the leftover is sent as `exchange_balance_to_credit`.

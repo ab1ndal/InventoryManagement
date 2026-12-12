@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { computeBillTotals, computeBalanceAdjustedTotals, priceItem, computeAlterationDeposit } from "./billUtils";
 import { buildBillItemsPayload, computeStockDelta, describeStockShortfalls, backCalcDiscountPct, exchangedLineProblems, linesWithSavedIds, manualStockTake } from "./stockHelpers";
-import { isWebsiteMethod, paymentStatusAfterEdit, editExcess, excessCountsExchangeTwice } from "./paymentHelpers";
+import { isWebsiteMethod, paymentStatusAfterEdit, editExcess, excessCountsExchangeTwice, PAID_IN_FULL_TOLERANCE } from "./paymentHelpers";
 import { computeCreditsApplied, computeExchangeBalance } from "./exchangeHelpers";
 import { BILL_STATUS, billStatusFields } from "../../lib/billStatus";
 import { Button } from "../../../components/ui/button";
@@ -261,6 +261,10 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const [exchangeCredit, setExchangeCredit] = useState(null); // { amount: number, label: string, exchangeIds: number[] }
   const [exchangeBalanceMode, setExchangeBalanceMode] = useState(null); // "store_credit" | "cash_refund" | null
   const [exchangeBalanceAcknowledged, setExchangeBalanceAcknowledged] = useState(false);
+  // Straight swap at the shop's cost: with nothing paid, the bill comes to exactly the exchange
+  // credit (computeBalanceAdjustedTotals' trimToCredit). The Exchange page sets it through
+  // exchangeCredit.trimToCredit.
+  const [trimToCredit, setTrimToCredit] = useState(false);
   const [availableExchangeCredit, setAvailableExchangeCredit] = useState(null); // { amount, exchangeIds } pending in DB
   const [customerStoreCreditBalance, setCustomerStoreCreditBalance] =
     useState(0);
@@ -330,6 +334,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       setExchangeCredit(null);
       setExchangeBalanceMode(null);
       setExchangeBalanceAcknowledged(false);
+      setTrimToCredit(false);
       setIsBackdated(false);
       setStockChoiceLocked(false);
       setCustomerStoreCreditBalance(0);
@@ -373,6 +378,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   useEffect(() => {
     if (open && exchangeCreditProp) {
       setExchangeCredit(exchangeCreditProp);
+      setTrimToCredit(Boolean(exchangeCreditProp.trimToCredit));
     }
   }, [open, exchangeCreditProp]);
 
@@ -836,6 +842,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       allDiscounts,
       voucherPreTax: Number(appliedVoucher?.value ?? 0),
       docType,
+      trimToCredit,
+      paidInFullTolerance: PAID_IN_FULL_TOLERANCE,
     });
   }, [
     computed,
@@ -843,6 +851,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     paymentAmount,
     appliedStoreCredit,
     exchangeCredit,
+    trimToCredit,
     items,
     selectedCodes,
     allDiscounts,
@@ -2294,6 +2303,24 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                   >
                     Apply exchange credit (₹{availableExchangeCredit.amount.toFixed(2)})
                   </button>
+                </div>
+              )}
+
+              {Number(exchangeCredit?.amount || 0) > 0 && !isFinalizedBill && (
+                <div className="flex items-center justify-end gap-2">
+                  <input
+                    type="checkbox"
+                    id="trim-to-credit"
+                    checked={trimToCredit}
+                    onChange={(e) => setTrimToCredit(e.target.checked)}
+                    className="h-4 w-4 cursor-pointer"
+                  />
+                  <Label
+                    htmlFor="trim-to-credit"
+                    className="cursor-pointer text-sm font-normal text-muted-foreground"
+                  >
+                    Straight swap at our cost (bill equals the exchange credit, nothing to pay)
+                  </Label>
                 </div>
               )}
 

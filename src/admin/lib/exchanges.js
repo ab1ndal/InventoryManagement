@@ -52,17 +52,26 @@ const RECORD_ERRORS = {
 // PostgREST's "no function with these arguments": the database predates p_returndate.
 const FUNCTION_NOT_FOUND = "PGRST202";
 const RETURN_DATE_MIGRATION = "schema/migration_exchange_record_return_date.sql";
+const RESTOCK_MIGRATION = "schema/migration_exchange_record_restock.sql";
 
 const ITEM_FIELDS = ["product", "size", "color", "bill_item_id", "qty", "reason"];
 
 /** Validates the spec's exchange block (shape only). */
 export function parseExchange(ex) {
   if (!isObj(ex)) fail('exchange must be an object: { bill, items } or { exchange_ids }');
-  checkKeys(ex, ["bill", "items", "exchange_ids", "balance"], "exchange");
+  checkKeys(ex, ["bill", "items", "exchange_ids", "balance", "straight_swap", "on_shelf"], "exchange");
   const balance = ex.balance ?? null;
   if (balance != null && !EXCHANGE_BALANCE.includes(balance)) {
     fail(`exchange.balance must be ${EXCHANGE_BALANCE.join(" or ")}, got ${JSON.stringify(ex.balance)}`);
   }
+  for (const k of ["straight_swap", "on_shelf"]) {
+    if (ex[k] != null && typeof ex[k] !== "boolean") fail(`exchange.${k} must be true or false, got ${JSON.stringify(ex[k])}`);
+  }
+  // Straight swap at the shop's cost: the new bill comes to exactly the credit (trimToCredit).
+  const straightSwap = ex.straight_swap === true;
+  // The returned piece is already back on the shelf (counted by hand), so exchange_record must
+  // not add it again.
+  const onShelf = ex.on_shelf === true;
   if ((ex.exchange_ids != null) === (ex.bill != null || ex.items != null)) {
     fail("exchange: give bill and items (goods returned now), or exchange_ids (credit recorded earlier), not both");
   }
@@ -72,7 +81,8 @@ export function parseExchange(ex) {
       fail("exchange.exchange_ids must be a list of exchange ids, e.g. [77]");
     }
     if (new Set(ids).size !== ids.length) fail("exchange.exchange_ids: an id is listed twice");
-    return { kind: "recorded", exchange_ids: ids, balance };
+    if (onShelf) fail("exchange.on_shelf only goes with bill and items: credit recorded earlier was restocked then");
+    return { kind: "recorded", exchange_ids: ids, balance, straight_swap: straightSwap };
   }
   if (typeof ex.bill !== "string" || ex.bill.trim() === "") fail('exchange.bill is required: the bill the goods were bought on, e.g. "FY26-000123"');
   if (!Array.isArray(ex.items) || ex.items.length === 0) fail("exchange.items: at least one returned item is required");
@@ -98,7 +108,7 @@ export function parseExchange(ex) {
       reason: it.reason != null && String(it.reason).trim() !== "" ? String(it.reason).trim() : null,
     };
   });
-  return { kind: "return", bill: ex.bill.trim().toUpperCase(), items, balance };
+  return { kind: "return", bill: ex.bill.trim().toUpperCase(), items, balance, straight_swap: straightSwap, on_shelf: onShelf };
 }
 
 async function one(query) {
@@ -260,7 +270,10 @@ async function planReturn(client, ex, { customerid, date }) {
       credit,
       reason: it.reason,
       // exchange_record puts the pieces back: on the variant, or on the manual item the line names.
-      stock: line.variantid
+      // Already on the shelf: nothing goes back.
+      stock: ex.on_shelf
+        ? null
+        : line.variantid
         ? { variantid: line.variantid, stock_before: line.stock, stock_after: round3(line.stock + it.qty) }
         : line.stock != null
           ? { manual_item_id: line.product_code, stock_before: line.stock, stock_after: round3(line.stock + it.qty) }
@@ -305,6 +318,8 @@ async function planReturn(client, ex, { customerid, date }) {
         // the line's own product_code.
         variantid: r.line.variantid || null,
       })),
+      // Sent only when set, so a database without the parameter still takes every other exchange.
+      ...(ex.on_shelf ? { p_restock: false } : {}),
     },
     outside_window: outsideWindow ? ageText : null,
     warnings,
@@ -367,9 +382,12 @@ export async function recordExchange(client, plan, { source = "via CLI" } = {}) 
   }
   const { data: ids, error } = await client.rpc("exchange_record", plan.record);
   if (error?.code === FUNCTION_NOT_FOUND) {
+    const [what, migration] = "p_restock" in plan.record
+      ? ["on_shelf (p_restock)", RESTOCK_MIGRATION]
+      : ["a return date", RETURN_DATE_MIGRATION];
     throw new Error(
-      `Exchange not recorded, nothing was saved: the database's exchange_record does not take a return date yet; ` +
-        `the owner must run ${RETURN_DATE_MIGRATION} first (${error.message})`,
+      `Exchange not recorded, nothing was saved: the database's exchange_record does not take ${what} yet; ` +
+        `the owner must run ${migration} first (${error.message})`,
     );
   }
   if (error) {

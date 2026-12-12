@@ -90,6 +90,10 @@ export function computePreTaxBalanceDiscount(computed, targetGrandTotal, items =
 // a finalAmount or a short paymentAmount. `effectiveGrandTotal` is computed.grandTotal
 // after store/exchange credit (exchangeHelpers.computeCreditsApplied); the caller passes
 // it in so this file stays import-free and loadable from the admin CLI.
+// With credit applied and nothing paid, the bill is trimmed to exactly the credit when what is
+// left is under `paidInFullTolerance` (paise a 2-decimal line discount % cannot reach; callers
+// pass paymentHelpers' PAID_IN_FULL_TOLERANCE), or for any amount with `trimToCredit` (a
+// straight swap at the shop's cost: the new bill equals the credit, past the ₹100 partial rule).
 export function computeBalanceAdjustedTotals(computed, {
   finalAmount,
   paymentAmount,
@@ -99,14 +103,28 @@ export function computeBalanceAdjustedTotals(computed, {
   allDiscounts,
   voucherPreTax = 0,
   docType = 'invoice',
+  trimToCredit = false,
+  paidInFullTolerance = 0,
 }) {
   const hasFinalAmount = Number(finalAmount) > 0;
   const targetAmt = hasFinalAmount ? Number(finalAmount) : Number(paymentAmount);
+  const creditApplied = effectiveGrandTotal < computed.grandTotal;
+  const trimsToCredit =
+    !hasFinalAmount &&
+    !(Number(paymentAmount) > 0) &&
+    creditApplied &&
+    effectiveGrandTotal > 0 &&
+    (trimToCredit || effectiveGrandTotal < paidInFullTolerance);
+  if (trimsToCredit) return trimBy(computed, effectiveGrandTotal, { items, selectedCodes, allDiscounts, voucherPreTax, docType });
   if (!targetAmt || targetAmt <= 0 || computed.grandTotal <= 0) return computed;
   if (targetAmt >= effectiveGrandTotal) return computed;
   // In partial scenario (shortfall > ₹100) without explicit finalAmount, don't auto-discount
   if (!hasFinalAmount && effectiveGrandTotal - targetAmt > 100) return computed;
-  const shortfall = effectiveGrandTotal - targetAmt;
+  return trimBy(computed, effectiveGrandTotal - targetAmt, { items, selectedCodes, allDiscounts, voucherPreTax, docType });
+}
+
+// The bill re-priced with the pre-tax balance discount that takes `shortfall` off its total.
+function trimBy(computed, shortfall, { items, selectedCodes, allDiscounts, voucherPreTax, docType }) {
   const preDisc = computePreTaxBalanceDiscount(
     computed,
     computed.grandTotal - shortfall,
