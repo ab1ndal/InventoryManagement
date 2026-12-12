@@ -7,6 +7,7 @@ import ProductRail from "../components/home/ProductRail";
 import TrustBar from "../components/home/TrustBar";
 import TrustBadges from "../components/TrustBadges";
 import BrandStory from "../components/home/BrandStory";
+import { HomeShopReviews } from "../components/ShopReviews";
 import WeddingFunctionLinks from "../components/WeddingFunctionLinks";
 import Seo from "../components/Seo";
 import { HOME_DESCRIPTION, HOME_TITLE } from "../lib/seoText";
@@ -25,6 +26,7 @@ export default function HomePage() {
       <CategoryBand />
       <HeroSlider />
       <TrustBadges variant="home" />
+      <HomeShopReviews />
       <OfferBand />
       <WeddingFunctionLinks heading="Shop by Wedding Function" />
       <ProductRail

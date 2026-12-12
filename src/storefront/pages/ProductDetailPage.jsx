@@ -28,6 +28,7 @@ import StickyAddToCart from "../components/product/StickyAddToCart";
 import TrustBadges, { TrustHighlights } from "../components/TrustBadges";
 import { flyToCart } from "../lib/flyToCart";
 import MoreLikeThis from "../components/product/MoreLikeThis";
+import { ProductShopReviews } from "../components/ShopReviews";
 import { useCart } from "../context/CartContext";
 import Seo from "../components/Seo";
 import BrowseOptions from "../components/BrowseOptions";
@@ -666,6 +667,8 @@ function ProductDetail({ publicId, param }) {
             )}
           </div>
         </div>
+
+        <ProductShopReviews productId={productid} />
 
         <MoreLikeThis product={product} colours={colours} />
       </div>
