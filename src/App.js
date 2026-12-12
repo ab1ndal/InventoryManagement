@@ -44,6 +44,7 @@ const MockupPage = lazy(() => import("./admin/pages/MockupPage"));
 const DashboardPage = lazy(() => import("./admin/pages/DashboardPage"));
 const HistoryPage = lazy(() => import("./admin/pages/HistoryPage"));
 const OnlineOrdersPage = lazy(() => import("./admin/pages/OnlineOrdersPage"));
+const ReviewsPage = lazy(() => import("./admin/pages/ReviewsPage"));
 
 // Pages no search visitor lands on: they stay out of the first download, which also keeps zod and
 // react-hook-form away from shoppers who never reach checkout. Public pages stay eager, because a late
@@ -129,6 +130,7 @@ function App() {
               <Route path="mockups" element={<MockupPage />} />
               <Route path="customers" element={<CustomersPage />} />
               <Route path="suppliers" element={<SuppliersPage />} />
+              <Route path="reviews" element={<ReviewsPage />} />
               <Route path="admin-hub" element={<AdminPage />} />
             </Route>
           </Route>

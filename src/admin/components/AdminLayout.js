@@ -19,6 +19,7 @@ const navItems = [
   { label: "Exchanges", path: "/admin/exchanges" },
   { label: "Customers", path: "/admin/customers" },
   { label: "Suppliers", path: "/admin/suppliers" },
+  { label: "Reviews", path: "/admin/reviews" },
 ];
 
 // Soft shadow on whichever edge of the menu has more items hidden past it, so staff can tell it
