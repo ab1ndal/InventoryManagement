@@ -3,16 +3,18 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Ruler, X } from "lucide-react";
 import { SizeGuideIntro, SizeGuideTable, SizeGuideHelp } from "./SizeGuideBody";
 import { sizeGuideGroup, showsSizeGuide } from "../../lib/sizeGuide";
+import { trackEvent } from "../../lib/analytics";
 
 // Opens the size guide over the product page so shoppers keep their place
 // (and their selected size) instead of navigating away to /size-guide.
 // Shows the guide for the product's category group (women, men or kids), and
 // nothing when the product has no fitted size to pick (free size, unstitched).
-export default function SizeGuideDialog({ categoryid, sizes }) {
+// `itemId` (product code) tags the size_guide_open event.
+export default function SizeGuideDialog({ categoryid, sizes, itemId }) {
   if (!showsSizeGuide(sizes)) return null;
   const group = sizeGuideGroup(categoryid);
   return (
-    <Dialog.Root>
+    <Dialog.Root onOpenChange={(open) => open && trackEvent("size_guide_open", { item_id: itemId })}>
       <Dialog.Trigger asChild>
         <button
           type="button"

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { formatSize, withStandardLetterSizes } from "../../lib/sizes";
+import { trackEvent } from "../../lib/analytics";
 
 // Shared look for size and colour options: square-cornered boxes, charcoal
 // when selected, struck through when it can't be had with the current choice.
@@ -28,6 +29,7 @@ function unique(values) {
 // trigger there, next to the options it explains). `onSizeChange` and
 // `onColourChange` tell the page what is picked (it can't see this state);
 // `highlight` ("size" | "colour") rings the row the shopper still has to fill.
+// `itemId` (product code) tags the size_select / sold_out_size_tap events.
 //
 // Size and colour can be picked in either order. An option with no in-stock
 // variant at all is disabled. One that is in stock only with a different
@@ -41,6 +43,7 @@ export default function VariantPicker({
   onColourChange,
   highlight = null,
   sizeAction = null,
+  itemId,
 }) {
   const [selectedSize, setSelectedSize] = useState(null);
   const [selectedColor, setSelectedColor] = useState(null);
@@ -88,6 +91,8 @@ export default function VariantPicker({
 
   function handleSizeClick({ size, inStock: anyStock, available }) {
     if (!anyStock) return;
+    // in_stock: false when this size is out in the picked colour, so the tap swaps the colour out.
+    trackEvent("size_select", { item_id: itemId, size: formatSize(size), in_stock: available });
     let color = available ? selectedColor : null;
     // With a single in-stock colour in this size there is nothing to choose:
     // select it so Add to Cart is ready instead of waiting on a click with one option.
@@ -145,6 +150,8 @@ export default function VariantPicker({
               <button
                 key={option.size}
                 onClick={() => handleSizeClick(option)}
+                // A disabled button gets no click, but browsers still deliver pointer events to it.
+                onPointerUp={option.inStock ? undefined : () => trackEvent("sold_out_size_tap", { item_id: itemId, size: label })}
                 disabled={!option.inStock}
                 aria-pressed={selected}
                 aria-label={unavailableLabel({ ...option, label }, selectedColor)}

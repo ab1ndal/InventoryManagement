@@ -69,6 +69,7 @@ export function CartProvider({ children }) {
         lines.forEach((l) => {
           const h = res.items?.find((i) => i.variantId === l.variant_id);
           if (!h || h.reason !== "unavailable" || h.held >= h.requested) return;
+          trackEvent("add_to_cart_failed", { item_id: l.product_id, reason: h.available > 0 ? "stock_limit" : "held_by_other" });
           toast.warning(
             h.available > 0
               ? `Only ${h.available} available right now — kept in your cart`

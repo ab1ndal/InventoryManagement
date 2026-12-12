@@ -38,6 +38,7 @@ import { isSoldOut } from "../lib/stock";
 import { parseProductParam, productPath } from "../lib/productPath";
 import { trackEvent } from "../lib/analytics";
 import { viewItemPayload } from "../lib/ecommerceEvents";
+import usePhotoViewTracking from "../hooks/usePhotoViewTracking";
 
 const TRUST_POINTS = [
   { icon: Heart, label: "Handpicked with love" },
@@ -306,6 +307,7 @@ function ProductDetail({ publicId, param }) {
     viewTracked.current = product.productid;
     trackEvent("view_item", viewItemPayload(product));
   }, [product]);
+  usePhotoViewTracking(productid, activeImage);
 
   useEffect(() => {
     if (!highlightRow) return;
@@ -408,6 +410,7 @@ function ProductDetail({ publicId, param }) {
       stock: maxQty,
     });
     if (added === 0) {
+      trackEvent("add_to_cart_failed", { item_id: productid, reason: "stock_limit" });
       const inCart =
         maxQty === 1
           ? "The last piece is already in your cart"
@@ -429,12 +432,20 @@ function ProductDetail({ publicId, param }) {
     }
   }
 
+  // A tap on a disabled Add to Cart: sold out, or the last pieces sit in other carts.
+  function handleBlockedTap() {
+    if (canAddToCart || missingChoice) return;
+    const reason = soldOut ? "sold_out" : heldByOthers ? "held_by_other" : null;
+    if (reason) trackEvent("add_to_cart_failed", { item_id: productid, reason });
+  }
+
   // Until a variant is chosen both Add to Cart buttons take the shopper to the
   // picker and ring the row still missing; nothing is added.
   function handleAddOrChoose(event) {
     if (canAddToCart) {
       handleAddToCart(event);
     } else if (missingChoice) {
+      trackEvent("add_to_cart_no_size", { item_id: productid, missing: missingChoiceRow(missingChoice) });
       setHighlightRow(missingChoiceRow(missingChoice));
       pickerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     }
@@ -500,14 +511,15 @@ function ProductDetail({ publicId, param }) {
                     onSizeChange={handleSizeChange}
                     onColourChange={handleColourChange}
                     highlight={highlightRow}
-                    sizeAction={<SizeGuideDialog categoryid={product.categoryid} sizes={variants.map((v) => v.size)} />}
+                    itemId={productid}
+                    sizeAction={<SizeGuideDialog categoryid={product.categoryid} sizes={variants.map((v) => v.size)} itemId={productid} />}
                   />
                 ) : (
                   <div className="flex items-center justify-between gap-4">
                     <p className="text-xs text-storefront-muted font-sans">
                       No variants available.
                     </p>
-                    <SizeGuideDialog categoryid={product.categoryid} />
+                    <SizeGuideDialog categoryid={product.categoryid} itemId={productid} />
                   </div>
                 )}
               </div>
@@ -546,6 +558,7 @@ function ProductDetail({ publicId, param }) {
               ref={addToCartRef}
               disabled={!canAddToCart && !missingChoice}
               onClick={handleAddOrChoose}
+              onPointerUp={handleBlockedTap}
               className="w-full flex items-center justify-center gap-2 bg-storefront-gold text-white font-sans text-xs tracking-widest uppercase py-4 hover:bg-storefront-gold-dark transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {!soldOut && <ShoppingBag size={15} aria-hidden="true" />}
@@ -653,6 +666,7 @@ function ProductDetail({ publicId, param }) {
         label={soldOut ? "Sold out" : canAddToCart ? "Add to Cart" : heldByOthers ? "In someone's cart" : missingLabel ?? "Choose a size and colour"}
         disabled={heldByOthers || soldOut}
         onClick={handleAddOrChoose}
+        onBlockedTap={handleBlockedTap}
       />
     </>
   );
