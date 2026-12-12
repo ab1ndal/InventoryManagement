@@ -27,7 +27,8 @@ export function StorefrontAuthProvider({ children }) {
       }),
     []
   );
-  const signOut = useCallback(() => supabase.auth.signOut(), []);
+  // Local only: the default ("global") signs the account out on every device.
+  const signOut = useCallback(() => supabase.auth.signOut({ scope: "local" }), []);
 
   return (
     <StorefrontAuthContext.Provider

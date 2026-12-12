@@ -37,7 +37,7 @@ export default function LoginPage() {
     });
 
     if (!error && !(await hasAdminAccess(supabase, data.user.id))) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
       setLoading(false);
       toast("Login Failed", { description: NO_ADMIN_ACCESS, icon: "⚠️" });
       return;
