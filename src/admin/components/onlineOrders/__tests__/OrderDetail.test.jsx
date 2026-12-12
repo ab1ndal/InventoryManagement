@@ -329,9 +329,17 @@ describe("Choose shipper", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Cancel reason"), { target: { value: "Every courier too costly" } });
+    fireEvent.click(within(dialog).getByLabelText(/^Shop/));
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
     await waitFor(() =>
-      expect(mockActions).toContainEqual({ action: "cancel", orderId: "o1", opKey: "key-1", reason: "Every courier too costly" })
+      expect(mockActions).toContainEqual({
+        action: "cancel",
+        orderId: "o1",
+        opKey: "key-1",
+        reason: "Every courier too costly",
+        requestedBy: "shop",
+        refundChoice: "original",
+      })
     );
   });
 
@@ -446,7 +454,7 @@ test("Retry is shown for failed jobs", async () => {
   expect(screen.getByText(/Failed job shiprocket_create/)).toHaveTextContent("timeout");
 });
 
-test("cancel requires a reason", async () => {
+test("cancel requires a reason and who asked", async () => {
   render(<OrderDetail orderId="o1" />);
   await screen.findByText("Kurta");
   fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
@@ -458,6 +466,8 @@ test("cancel requires a reason", async () => {
   fireEvent.change(within(dialog).getByLabelText("Cancel reason"), {
     target: { value: " Customer asked " },
   });
+  expect(confirm).toBeDisabled();
+  fireEvent.click(within(dialog).getByLabelText("Customer"));
   expect(confirm).toBeEnabled();
   fireEvent.click(confirm);
   await waitFor(() =>
@@ -466,6 +476,56 @@ test("cancel requires a reason", async () => {
       orderId: "o1",
       opKey: "key-1",
       reason: "Customer asked",
+      requestedBy: "customer",
+      refundChoice: "original",
+    })
+  );
+});
+
+test("cancel asked by the customer: original payment by default, instant store credit on request", async () => {
+  render(<OrderDetail orderId="o1" />);
+  await screen.findByText("Kurta");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).queryByLabelText("Instant store credit")).not.toBeInTheDocument();
+  fireEvent.click(within(dialog).getByLabelText("Customer"));
+  expect(within(dialog).getByLabelText("Refund to original payment")).toBeChecked();
+  expect(dialog).toHaveTextContent("refunded to the original payment method.");
+  fireEvent.click(within(dialog).getByLabelText("Instant store credit"));
+  expect(dialog).toHaveTextContent("refunded as store credit, added at once.");
+  fireEvent.change(within(dialog).getByLabelText("Cancel reason"), { target: { value: "Changed mind" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
+  await waitFor(() =>
+    expect(mockActions).toContainEqual({
+      action: "cancel",
+      orderId: "o1",
+      opKey: "key-1",
+      reason: "Changed mind",
+      requestedBy: "customer",
+      refundChoice: "store_credit",
+    })
+  );
+});
+
+test("cancel by the shop never offers store credit, even after picking it for the customer", async () => {
+  render(<OrderDetail orderId="o1" />);
+  await screen.findByText("Kurta");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByLabelText("Customer"));
+  fireEvent.click(within(dialog).getByLabelText("Instant store credit"));
+  fireEvent.click(within(dialog).getByLabelText(/^Shop/));
+  expect(within(dialog).queryByLabelText("Instant store credit")).not.toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText("Cancel reason"), { target: { value: "Out of stock" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
+  await waitFor(() =>
+    expect(mockActions).toContainEqual({
+      action: "cancel",
+      orderId: "o1",
+      opKey: "key-1",
+      reason: "Out of stock",
+      requestedBy: "shop",
+      refundChoice: "original",
     })
   );
 });
@@ -902,7 +962,7 @@ describe("store pickup", () => {
     expect(mockActions).toEqual([{ action: "mark_collected", orderId: "o1" }]);
   });
 
-  test("ready_for_pickup: cancel sends the existing cancel payload", async () => {
+  test("ready_for_pickup: cancel sends the cancel payload", async () => {
     mockDetail = pickup({ status: "ready_for_pickup" });
     render(<OrderDetail orderId="o1" />);
     await screen.findByText("Kurta");
@@ -910,9 +970,17 @@ describe("store pickup", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).not.toHaveTextContent("shipping charge");
     fireEvent.change(within(dialog).getByLabelText("Cancel reason"), { target: { value: "No show" } });
+    fireEvent.click(within(dialog).getByLabelText(/^Shop/));
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
     await waitFor(() =>
-      expect(mockActions).toContainEqual({ action: "cancel", orderId: "o1", opKey: "key-1", reason: "No show" })
+      expect(mockActions).toContainEqual({
+        action: "cancel",
+        orderId: "o1",
+        opKey: "key-1",
+        reason: "No show",
+        requestedBy: "shop",
+        refundChoice: "original",
+      })
     );
   });
 
@@ -1145,14 +1213,23 @@ describe("manual delivery", () => {
     expect(screen.queryByRole("button", { name: "Mark delivered…" })).not.toBeInTheDocument();
   });
 
-  test.each(["processed", "packed"])("Cancel is offered at %s and sends the existing payload", async (status) => {
+  test.each(["processed", "packed"])("Cancel is offered at %s, store credit included (not shipped)", async (status) => {
     await openAt(status);
     fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Cancel reason"), { target: { value: "Customer changed mind" } });
+    fireEvent.click(within(dialog).getByLabelText("Customer"));
+    fireEvent.click(within(dialog).getByLabelText("Instant store credit"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
     await waitFor(() =>
-      expect(mockActions).toContainEqual({ action: "cancel", orderId: "o1", opKey: "key-1", reason: "Customer changed mind" })
+      expect(mockActions).toContainEqual({
+        action: "cancel",
+        orderId: "o1",
+        opKey: "key-1",
+        reason: "Customer changed mind",
+        requestedBy: "customer",
+        refundChoice: "store_credit",
+      })
     );
   });
 

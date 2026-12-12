@@ -25,7 +25,14 @@ describe("Policy pages", () => {
     render(<ReturnsPolicyPage />);
     expect(screen.getAllByText(/instant store credit if you choose/i).length).toBeGreaterThan(0);
     expect(
-      screen.getByText(/refunded to the original payment method, or as instant store credit if you choose/i)
+      screen.getByText(
+        /unavailable, it is refunded in full to the original payment method, usually within 5–7 working days\.$/i
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Cancelled orders are refunded in full to the original payment method.*If you ask us to cancel before your order ships, you can instead choose instant store credit/i
+      )
     ).toBeInTheDocument();
     expect(
       screen.getByText(/prepaid parcel is refused or undeliverable.*shipping charge is not refundable/i)
@@ -35,6 +42,9 @@ describe("Policy pages", () => {
   it("terms cancellation paragraph matches the refund choice and RTO rule", () => {
     render(<TermsPage />);
     expect(screen.getByText(/cancelled before dispatch.*instant store credit if you choose.*shipping charge is not refundable/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/We may decline or cancel an order.*Any amount paid is refunded in full to the original payment method\.$/i)
+    ).toBeInTheDocument();
     expect(screen.getByText(/within 7 days of delivery.*Returns & Exchange Policy/i)).toBeInTheDocument();
   });
 

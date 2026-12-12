@@ -23,6 +23,9 @@ import { useBillPdf } from "../billing/useBillPdf";
 import { openBillPdf } from "../billing/billPdf";
 import {
   BUSY_MESSAGE,
+  CANCEL_REFUND_OPTIONS,
+  CANCEL_REQUESTER_OPTIONS,
+  canOfferCancelCredit,
   canSetTracking,
   formatDateTime,
   formatRupees,
@@ -118,6 +121,8 @@ export default function OrderDetail({ orderId, onChanged }) {
   const [dialog, setDialog] = useState(null); // 'confirm' | 'ship' | 'ready' | 'collected' | 'cancel' | 'rto' | 'rtocheck' | 'sendback' | 'rebook' | 'release' | 'delivered' | 'advance' | 'tracking'
   const [pending, setPending] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [cancelBy, setCancelBy] = useState(null); // 'shop' | 'customer'
+  const [cancelRefund, setCancelRefund] = useState("original"); // 'original' | 'store_credit'
   const [courierError, setCourierError] = useState(null);
   const [role, setRole] = useState(null);
   const [parcelLost, setParcelLost] = useState(false);
@@ -209,6 +214,8 @@ export default function OrderDetail({ orderId, onChanged }) {
   const closeDialog = () => {
     setDialog(null);
     setCancelReason("");
+    setCancelBy(null);
+    setCancelRefund("original");
     setParcelLost(false);
     setRebookNote("");
     setDeliveredReason("");
@@ -339,6 +346,7 @@ export default function OrderDetail({ orderId, onChanged }) {
   const billLabel = `Bill of Supply ${bill?.bill_number ?? `#${order.bill_id}`}`;
   const isPaid = order.status === "paid";
   const isPickup = order.fulfilment === "pickup";
+  const cancelCredit = cancelBy === "customer" && cancelRefund === "store_credit" && canOfferCancelCredit(order);
   const isReadyForPickup = order.status === "ready_for_pickup";
   const isManual = isManualCourier(order.courier);
   // Stock confirmed on a Shiprocket order, no shipper chosen yet (a manual order has its courier).
@@ -946,18 +954,59 @@ export default function OrderDetail({ orderId, onChanged }) {
       <ConfirmDialog
         open={dialog === "cancel"}
         title={`Cancel ${order.order_ref}?`}
-        description={`Every item${isPickup ? "" : " and the shipping charge"} will be refunded. The customer chooses store credit or the original payment method.`}
+        description={`Every item${isPickup ? "" : " and the shipping charge"} will be refunded${
+          cancelCredit ? " as store credit, added at once." : " to the original payment method."
+        }`}
         confirmLabel="Cancel order"
-        confirmDisabled={!cancelReason.trim()}
+        confirmDisabled={!cancelReason.trim() || !cancelBy}
         pending={pending}
         onClose={closeDialog}
         onConfirm={() =>
           run(
-            { action: "cancel", orderId, opKey: opKeyFor("cancel"), reason: cancelReason.trim() },
+            {
+              action: "cancel",
+              orderId,
+              opKey: opKeyFor("cancel"),
+              reason: cancelReason.trim(),
+              requestedBy: cancelBy,
+              refundChoice: cancelCredit ? "store_credit" : "original",
+            },
             "Order cancelled"
           )
         }
       >
+        <fieldset className="mb-3 text-sm">
+          <legend className="mb-1 font-medium">Who asked to cancel? (required)</legend>
+          {Object.entries(CANCEL_REQUESTER_OPTIONS).map(([k, label]) => (
+            <label key={k} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="cancel-requested-by"
+                value={k}
+                checked={cancelBy === k}
+                onChange={() => setCancelBy(k)}
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        {cancelBy === "customer" && canOfferCancelCredit(order) && (
+          <fieldset className="mb-3 text-sm">
+            <legend className="mb-1 font-medium">Customer wants</legend>
+            {Object.entries(CANCEL_REFUND_OPTIONS).map(([k, label]) => (
+              <label key={k} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="cancel-refund-choice"
+                  value={k}
+                  checked={cancelRefund === k}
+                  onChange={() => setCancelRefund(k)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        )}
         <label className="block text-sm">
           <span className="mb-1 block font-medium">Reason (required)</span>
           <Textarea
