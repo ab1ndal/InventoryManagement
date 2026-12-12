@@ -51,7 +51,7 @@ Deno.test("webhook: success for an expired order with holds gone → one AUTO re
   for (let i = 0; i < 2; i++) assertEquals((await handler(await signedWebhook(success), deps)).status, 200);
   assertEquals(queue.of("auto_refund").length, 1);
   await runAutoRefund(deps, queue.asOrderJob(queue.of("auto_refund")[0]));
-  assertEquals(deps.cashfree.createdRefunds, [{ orderRef: "WEB-000001", refundId: "AUTO-WEB-000001", amount: 1080 }]);
+  assertEquals(deps.cashfree.createdRefunds, [{ orderRef: "WEB-000001", refundId: "AUTO-WEB-000001-pay-1", amount: 1080 }]);
 });
 
 Deno.test("webhook R5: failed then success → failure only logged, order confirmed afterwards", async () => {
@@ -90,7 +90,7 @@ Deno.test("webhook: refund status → online_refund_set_status on the leg; AUTO-
   assertEquals(store.callsTo("online_refund_set_status"), [
     { p_leg_id: LEG, p_status: "completed", p_cf_refund_id: "cfr-9", p_note: "Cashfree SUCCESS" },
   ]);
-  await handler(await signedWebhook(refund("AUTO-WEB-000001", "SUCCESS")), deps);
+  await handler(await signedWebhook(refund("AUTO-WEB-000001-pay-1", "SUCCESS")), deps);
   assertEquals(store.callsTo("online_refund_set_status").length, 1);
   assertEquals(store.callsTo("online_order_log_event").at(-1)?.p_kind, "auto_refund_status");
   assertEquals([legStatus("SUCCESS"), legStatus("CANCELLED"), legStatus("REJECTED"), legStatus("PENDING"), legStatus("ONHOLD")], [

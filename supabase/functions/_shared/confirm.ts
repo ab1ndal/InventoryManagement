@@ -10,8 +10,11 @@
  *
  * Money that can't be kept (late payment whose holds are gone, a second
  * payment on a paid order, an R4 mismatch) is refunded automatically:
- *   refund_id = `AUTO-<ref>` for the order's own payment,
- *   `AUTO-<ref>-<cf_payment_id>` (≤ 40 chars) for any further payment.
+ *   refund_id = `AUTO-<ref>-<cf_payment_id>` (≤ 40 chars) for every payment.
+ * The id depends on the payment alone, never on its position in Get Payments:
+ * a payment that turns SUCCESS late can sort ahead of one already refunded,
+ * and a position-based id would then collide with (and skip) the other
+ * payment's refund.
  * The refund is recorded as an auto_refund order job (online_auto_refund_owed)
  * before anything else and sent by run-jobs (jobs/auto_refund.ts), which
  * retries until Cashfree accepts it. Recording is idempotent per refund id,
@@ -41,8 +44,8 @@ type ConfirmResult =
   | { result: "confirmed" | "already"; status: string }
   | { result: "refund_required"; reason: string; amount: number };
 
-export function autoRefundId(orderRef: string, cfPaymentId: string | null): string {
-  return cfPaymentId === null ? `AUTO-${orderRef}` : `AUTO-${orderRef}-${cfPaymentId}`.slice(0, 40);
+export function autoRefundId(orderRef: string, cfPaymentId: string): string {
+  return `AUTO-${orderRef}-${cfPaymentId}`.slice(0, 40);
 }
 
 /** Zero-gateway order (credit/voucher covered everything): no Cashfree step. */
@@ -114,8 +117,8 @@ export async function reconcilePayment(deps: ConfirmDeps, orderRef: string): Pro
       p_problem: `Cashfree payment does not match the order (${mismatch}); refunded automatically`,
     });
     const refunds: string[] = [];
-    for (const [i, p] of payments.entries()) {
-      const id = autoRefundId(orderRef, i === 0 ? null : p.cfPaymentId);
+    for (const p of payments) {
+      const id = autoRefundId(orderRef, p.cfPaymentId);
       await oweRefund(d, order, id, p, "payment_mismatch");
       refunds.push(id);
     }
@@ -125,10 +128,10 @@ export async function reconcilePayment(deps: ConfirmDeps, orderRef: string): Pro
 
   let kept: { outcome: "confirmed" | "already"; status: string } | null = null;
   const refunds: string[] = [];
-  for (const [i, p] of payments.entries()) {
+  for (const p of payments) {
     const res = await confirmOne(d, order, p);
     if (res.result === "refund_required") {
-      const id = autoRefundId(orderRef, i === 0 && res.reason !== "duplicate_payment" ? null : p.cfPaymentId);
+      const id = autoRefundId(orderRef, p.cfPaymentId);
       await oweRefund(d, order, id, p, res.reason);
       refunds.push(id);
     } else if (kept?.outcome !== "confirmed") {

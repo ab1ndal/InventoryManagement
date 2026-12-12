@@ -11,6 +11,11 @@
  *     Cashfree: PAID → the confirm path; EXPIRED/TERMINATED or never created
  *     → online_order_fail(expired); still ACTIVE after 24 h → problem flag.
  *     Also purges stock holds expired over a day ago (stock_holds_purge).
+ *   refund_check (daily) — automatic refunds owed over 24 h and not settled for
+ *     good are re-read from Cashfree: SUCCESS → settled; still moving → the shop
+ *     is emailed once; nothing live → the auto_refund job runs again
+ *     (jobs/auto_refund.ts checkOpenAutoRefunds). Shop refund legs are polled
+ *     hourly by refund-sweeper instead.
  */
 
 import { json } from "../_shared/http.ts";
@@ -18,6 +23,7 @@ import { constantTimeEqual } from "../_shared/cashfree.ts";
 import { type AppDeps, errorMessage, logEvent } from "../_shared/context.ts";
 import { reconcilePayment } from "../_shared/confirm.ts";
 import { handlerFor as defaultHandlerFor } from "../_shared/jobs/index.ts";
+import { checkOpenAutoRefunds } from "../_shared/jobs/auto_refund.ts";
 import type { JobContext, JobHandler, OrderJob } from "../_shared/jobs/types.ts";
 
 export const CLAIM_LIMIT = 10;
@@ -157,6 +163,7 @@ export async function handler(req: Request, deps: RunJobsDeps): Promise<Response
   try {
     if (mode === "" || mode === "jobs") return json(200, { mode: "jobs", ...(await runJobs(deps)) });
     if (mode === "expire") return json(200, { mode: "expire", ...(await expireStale(deps)) });
+    if (mode === "refund_check") return json(200, { mode: "refund_check", ...(await checkOpenAutoRefunds(deps)) });
     return json(400, { error: `unknown mode ${mode}` });
   } catch (err) {
     logEvent("error", "run_jobs_failed", { mode, error: errorMessage(err) });

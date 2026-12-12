@@ -234,6 +234,10 @@ export class FakeCashfree implements CashfreeClient {
   getRefund(orderRef: string, refundId: string) {
     return Promise.resolve(this.refunds.get(`${orderRef}/${refundId}`) ?? null);
   }
+  /** Every refund keyed under the order (tests add Cashfree's own auto refunds to `refunds` directly). */
+  listRefunds(orderRef: string) {
+    return Promise.resolve([...this.refunds.entries()].filter(([k]) => k.startsWith(`${orderRef}/`)).map(([, r]) => r));
+  }
   verifyWebhook(rawBody: string, signature: string, timestamp: string) {
     return verifyCashfreeSignature(WEBHOOK_SECRET, rawBody, signature, timestamp);
   }
@@ -400,10 +404,23 @@ export function fakeJobQueue(store: FakeStore) {
     if (j.status === "done") j.status = "pending";
     return true;
   };
+  const jobId = (j: FakeJob) => `job-${j.ref_id}`;
+  store.impls.online_auto_refund_settle = (a) => {
+    const j = jobs.find((x) => x.kind === "auto_refund" && jobId(x) === a.p_job_id);
+    if (!j) throw new Error(`auto_refund job ${a.p_job_id} not found`);
+    const changed = JSON.stringify(j.data.settlement ?? null) !== JSON.stringify(a.p_settlement);
+    j.data = { ...j.data, settlement: a.p_settlement };
+    return changed;
+  };
+  // The 24 h age filter is the DB's (schema/test_auto_refund_retry.sql); here every done job counts.
+  store.impls.online_auto_refund_open = () =>
+    jobs
+      .filter((j) => j.kind === "auto_refund" && j.status === "done" && !(j.data.settlement as { final?: boolean })?.final)
+      .map((j) => ({ id: jobId(j), order_id: j.order_id, ref_id: j.ref_id, data: j.data, created_at: "2026-10-22T10:00:00Z" }));
   return {
     jobs,
     of: (kind: string) => jobs.filter((j) => j.kind === kind),
     /** The job as run-jobs hands it to a handler. */
-    asOrderJob: (j: FakeJob, attempts = 1) => ({ id: `job-${j.ref_id}`, order_id: j.order_id, kind: `${j.kind}:${j.ref_id}`, attempts, data: j.data }),
+    asOrderJob: (j: FakeJob, attempts = 1) => ({ id: jobId(j), order_id: j.order_id, kind: `${j.kind}:${j.ref_id}`, attempts, data: j.data }),
   };
 }

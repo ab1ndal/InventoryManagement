@@ -30,6 +30,19 @@ export function alertEmail(d: Record<string, unknown>, siteUrl: string): { subje
         "Check the order and the Cashfree dashboard by hand.",
       );
       break;
+    case "refund_capped":
+      lines.push(
+        `Cashfree refused automatic refund ${d.refund_id} of ${money}: ${d.error}`,
+        `Cashfree shows ₹${d.refunded_total} already refunded on that payment, less than the amount. It will not be retried.`,
+        "Check the Cashfree dashboard and refund the rest by hand if it is owed.",
+      );
+      break;
+    case "refund_stuck":
+      lines.push(
+        `Refund ${d.refund_id} for ${money} is still ${d.refund_status} at Cashfree more than a day after it was owed (since ${d.since}).`,
+        "Check the Cashfree dashboard; contact Cashfree support if it does not move. This email is sent once.",
+      );
+      break;
     default:
       lines.push(`Automatic refund problem: ${JSON.stringify(d)}`);
   }

@@ -7,7 +7,7 @@
 --
 -- online_auto_refund_owed(p_order_ref, p_refund_id, p_cf_payment_id, p_amount, p_reason) returns boolean
 --   Records an owed automatic refund as job kind 'auto_refund', ref_id = the base refund id
---   (AUTO-<ref> or AUTO-<ref>-<cf_payment_id>). Idempotent: true only when this call created it
+--   AUTO-<ref>-<cf_payment_id> (one per payment). Idempotent: true only when this call created it
 --   (then also an 'auto_refund_owed' order event).
 -- online_auto_refund_alert(p_order_id, p_key, p_data) returns boolean
 --   Queues one shop email (kind 'auto_refund_alert', ref_id = p_key). The same key never queues twice.
@@ -16,6 +16,13 @@
 --   rejected or failed: run its auto_refund job again. done/failed → pending now; running → flagged
 --   so online_job_finish requeues it instead of marking it done (the running pass may have read
 --   Cashfree before the cancel). pending → nothing to do.
+-- online_auto_refund_settle(p_job_id, p_settlement jsonb) returns boolean
+--   Stores how an auto_refund job ended as data.settlement ({by: ours|cashfree|staff, final,
+--   note, refunds[]} plus at); by = cashfree keeps Cashfree's own refund ids and refund_type.
+--   true (and an 'auto_refund_settled' order event) when the settlement changed, ignoring 'at'.
+-- online_auto_refund_open(p_min_age interval) returns setof order_jobs
+--   done auto_refund jobs created more than p_min_age ago whose settlement is missing or not
+--   final: the daily run-jobs refund_check re-reads them from Cashfree.
 -- online_job_finish: as before, except an auto_refund job is never parked as 'failed' (owed money
 --   keeps retrying, backoff capped at 60 min; the handler emails the shop after 3 failed tries) and
 --   a flagged auto_refund job goes back to pending instead of done.
@@ -141,6 +148,47 @@ begin
 end;
 $$;
 
+create or replace function public.online_auto_refund_settle(p_job_id uuid, p_settlement jsonb)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  j public.order_jobs;
+begin
+  if jsonb_typeof(p_settlement) is distinct from 'object'
+     or coalesce(p_settlement->>'by', '') not in ('ours', 'cashfree', 'staff')
+     or jsonb_typeof(p_settlement->'final') is distinct from 'boolean' then
+    raise exception 'online_auto_refund_settle: bad settlement %', p_settlement;
+  end if;
+  select * into j from public.order_jobs where id = p_job_id and kind = 'auto_refund' for update;
+  if not found then raise exception 'auto_refund job % not found', p_job_id; end if;
+  if (j.data->'settlement') - 'at' is not distinct from p_settlement - 'at' then return false; end if;
+  update public.order_jobs
+     set data = data || jsonb_build_object('settlement', (p_settlement - 'at') || jsonb_build_object('at', now())),
+         updated_at = now()
+   where id = j.id;
+  perform public._online_event(j.order_id, 'auto_refund_settled', null, null, null,
+    jsonb_build_object('refund_id', j.ref_id) || (p_settlement - 'at'));
+  return true;
+end;
+$$;
+
+create or replace function public.online_auto_refund_open(p_min_age interval)
+returns setof public.order_jobs
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select * from public.order_jobs
+   where kind = 'auto_refund' and status = 'done' and created_at < now() - p_min_age
+     and coalesce((data->'settlement'->>'final')::boolean, false) = false
+   order by created_at
+   limit 100;
+$$;
+
 do $$
 declare
   f text;
@@ -149,6 +197,8 @@ begin
     'public.online_auto_refund_owed(text, text, text, numeric, text)',
     'public.online_auto_refund_alert(uuid, text, jsonb)',
     'public.online_auto_refund_recheck(text, text)',
+    'public.online_auto_refund_settle(uuid, jsonb)',
+    'public.online_auto_refund_open(interval)',
     'public.online_job_finish(uuid, boolean, text)'] loop
     execute 'revoke all on function ' || f || ' from public, anon, authenticated';
     execute 'grant execute on function ' || f || ' to service_role';

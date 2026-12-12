@@ -122,6 +122,7 @@ Source: https://www.cashfree.com/docs/api-reference/payments/latest/refunds/crea
   - If the balance is 0 and there is no refund wallet, the refund goes on hold.
   - Funds typically reach the customer in 7–10 business days.
   - Source: https://www.cashfree.com/docs/payments/manage/refunds/overview
+  - Sandbox test 2026-12-12 (API 2026-01-01): going over the total answers HTTP 400, code `refund_post_failed`, message "Total amount of Refunds cannot be greater than the transaction amount". Repeating a `refund_id` returns the same refund. Cashfree may refund duplicate or late payments on its own in production (`refund_type` `PAYMENT_AUTO_REFUND` / `UNRECONCILED_AUTO_REFUND`); sandbox never did. List Refunds (`GET /pg/orders/{order_id}/refunds`) shows them with `cf_payment_id`.
 - Webhooks: `REFUND_STATUS_WEBHOOK` with `data.refund.{cf_refund_id, refund_id, order_id, cf_payment_id, refund_amount, refund_status, ...}`. Auto-refunds come as `AUTO_REFUND_STATUS_WEBHOOK` with `data.auto_refund` and no `refund_id`.
   - The page shows only `SUCCESS`; the cancelled status string is **UNVERIFIED** (the v2022 docs say SUCCESS | CANCELLED).
   - That refund webhooks use the same signature scheme is **UNVERIFIED** on that page; assume the same PG scheme.

@@ -101,12 +101,80 @@ begin
 end $$;
 rollback;
 
+-- settle: stored with 'at', event only when it changes, bad input refused, auto_refund jobs only
+begin;
+do $$
+declare
+  o uuid := pg_temp.mk_order();
+  r text := (select order_ref from public.orders where id = o);
+  ja uuid;
+  st jsonb := '{"by":"cashfree","final":false,"note":"n","refunds":[{"refund_id":"cf-1","refund_type":"PAYMENT_AUTO_REFUND","status":"PENDING","amount":100}]}';
+begin
+  perform public.online_auto_refund_owed(r, 'AUTO-' || r || '-pay-1', 'pay-1', 100, 'x');
+  select id into ja from public.order_jobs where order_id = o and kind = 'auto_refund';
+  assert public.online_auto_refund_settle(ja, st) = true;
+  assert public.online_auto_refund_settle(ja, st) = false, 'same settlement again is not a change';
+  assert (select (data->'settlement') - 'at'::text from public.order_jobs where id = ja) = st;
+  assert (select data->'settlement' ? 'at' from public.order_jobs where id = ja);
+  assert (select data->>'cf_payment_id' from public.order_jobs where id = ja) = 'pay-1', 'job input kept';
+  assert public.online_auto_refund_settle(ja, jsonb_set(st, '{final}', 'true')) = true;
+  assert (select count(*) from public.order_events where order_id = o and kind = 'auto_refund_settled') = 2;
+  begin
+    perform public.online_auto_refund_settle(ja, '{"by":"someone","final":true}');
+    assert false, 'bad by accepted';
+  exception when raise_exception then null;
+  end;
+  begin
+    perform public.online_auto_refund_settle(ja, '{"by":"ours"}');
+    assert false, 'missing final accepted';
+  exception when raise_exception then null;
+  end;
+  perform public.online_auto_refund_alert(o, 'AUTO-X:stuck', '{}');
+  begin
+    perform public.online_auto_refund_settle((select id from public.order_jobs where order_id = o and kind = 'auto_refund_alert'),
+      '{"by":"ours","final":true}');
+    assert false, 'alert job settled';
+  exception when raise_exception then null;
+  end;
+end $$;
+rollback;
+
+-- open: done auto_refund jobs older than the age whose settlement is missing or not final
+begin;
+do $$
+declare
+  o uuid := pg_temp.mk_order();
+  r text := (select order_ref from public.orders where id = o);
+  ids uuid[];
+begin
+  perform public.online_auto_refund_owed(r, 'AUTO-' || r || '-p1', 'p1', 100, 'x'); -- done, unsettled, old → open
+  perform public.online_auto_refund_owed(r, 'AUTO-' || r || '-p2', 'p2', 100, 'x'); -- done, final, old
+  perform public.online_auto_refund_owed(r, 'AUTO-' || r || '-p3', 'p3', 100, 'x'); -- done, not final, old → open
+  perform public.online_auto_refund_owed(r, 'AUTO-' || r || '-p4', 'p4', 100, 'x'); -- pending, old
+  perform public.online_auto_refund_owed(r, 'AUTO-' || r || '-p5', 'p5', 100, 'x'); -- done, unsettled, fresh
+  update public.order_jobs set status = 'done', created_at = now() - interval '25 hours'
+   where order_id = o and kind = 'auto_refund' and ref_id not like '%-p4' and ref_id not like '%-p5';
+  update public.order_jobs set created_at = now() - interval '25 hours' where order_id = o and ref_id like '%-p4';
+  update public.order_jobs set status = 'done' where order_id = o and ref_id like '%-p5';
+  perform public.online_auto_refund_settle((select id from public.order_jobs where order_id = o and ref_id like '%-p2'),
+    '{"by":"ours","final":true}');
+  perform public.online_auto_refund_settle((select id from public.order_jobs where order_id = o and ref_id like '%-p3'),
+    '{"by":"cashfree","final":false}');
+  select array_agg(id) into ids from public.online_auto_refund_open(interval '24 hours') where order_id = o;
+  assert (select array_agg(ref_id order by ref_id) from public.order_jobs where id = any(ids))
+       = array['AUTO-' || r || '-p1', 'AUTO-' || r || '-p3'], (select array_agg(ref_id) from public.order_jobs where id = any(ids))::text;
+end $$;
+rollback;
+
 -- grants: service role only
 do $$
 begin
   assert not has_function_privilege('anon', 'public.online_auto_refund_owed(text, text, text, numeric, text)', 'execute');
   assert not has_function_privilege('authenticated', 'public.online_auto_refund_recheck(text, text)', 'execute');
   assert not has_function_privilege('authenticated', 'public.online_auto_refund_alert(uuid, text, jsonb)', 'execute');
+  assert not has_function_privilege('authenticated', 'public.online_auto_refund_settle(uuid, jsonb)', 'execute');
+  assert not has_function_privilege('anon', 'public.online_auto_refund_open(interval)', 'execute');
+  assert has_function_privilege('service_role', 'public.online_auto_refund_settle(uuid, jsonb)', 'execute');
   assert has_function_privilege('service_role', 'public.online_job_finish(uuid, boolean, text)', 'execute');
 end $$;
 

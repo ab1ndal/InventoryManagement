@@ -234,7 +234,7 @@ Deno.test("createRefund: idempotency key = refund id, 2 dp amount, note capped a
     jsonResponse(200, { cf_refund_id: "9001", refund_id: "RF-abc123", refund_status: "PENDING", refund_amount: 333.33 })
   );
   const r = await cf.createRefund("WEB-000001", { refundId: "RF-abc123", amount: 333.333, note: "x".repeat(150) });
-  assertEquals(r, { cfRefundId: "9001", refundId: "RF-abc123", status: "PENDING", amount: 333.33 });
+  assertEquals(r, { cfRefundId: "9001", refundId: "RF-abc123", status: "PENDING", amount: 333.33, cfPaymentId: null, refundType: null });
   const c = calls[0];
   assertEquals(c.url, "https://sandbox.cashfree.com/pg/orders/WEB-000001/refunds");
   assertEquals(c.headers.get("x-idempotency-key"), "RF-abc123");
@@ -255,6 +255,23 @@ Deno.test("getRefund: assumed endpoint, 404 → null", async () => {
   // UNVERIFIED pin: GET /orders/{order_id}/refunds/{refund_id}.
   assertEquals(calls[0].url, "https://sandbox.cashfree.com/pg/orders/WEB-000001/refunds/RF-abc123");
   assertEquals(await cf.getRefund("WEB-000001", "RF-zzz"), null);
+});
+
+Deno.test("listRefunds: every refund on the order, with its payment and type", async () => {
+  const { cf, calls } = client(() =>
+    jsonResponse(200, [
+      { cf_refund_id: "1", refund_id: "AUTO-WEB-000001-112", cf_payment_id: "112", refund_type: "MERCHANT_INITIATED", refund_status: "CANCELLED", refund_amount: 10 },
+      { cf_refund_id: "2", refund_id: "cf-auto-2", cf_payment_id: 113, refund_type: "PAYMENT_AUTO_REFUND", refund_status: "SUCCESS", refund_amount: 12.5 },
+    ])
+  );
+  const list = await cf.listRefunds("WEB-000001");
+  assertEquals(calls[0].url, "https://sandbox.cashfree.com/pg/orders/WEB-000001/refunds");
+  assertEquals(list.map((r) => [r.refundId, r.cfPaymentId, r.refundType, r.status, r.amount]), [
+    ["AUTO-WEB-000001-112", "112", "MERCHANT_INITIATED", "CANCELLED", 10],
+    ["cf-auto-2", "113", "PAYMENT_AUTO_REFUND", "SUCCESS", 12.5],
+  ]);
+  const bad = client(() => jsonResponse(200, { refunds: [] })).cf;
+  await assertRejects(() => bad.listRefunds("WEB-000001"), CashfreeError, "expected an array");
 });
 
 Deno.test("verifyWebhook: good signature over timestamp + raw body", async () => {
