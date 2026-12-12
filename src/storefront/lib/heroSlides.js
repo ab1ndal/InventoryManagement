@@ -1,19 +1,21 @@
-// Home page hero slides, shown in this order.
+// Home page hero slides, shown in this order. The first is the one nearly
+// every visitor sees: the hero no longer rotates on its own (carousels past
+// the first slide get little attention), so later slides are for visitors who
+// swipe or pick a dot.
 //
-// Each image is either { productid } (the product's first photo, resolved at
-// runtime) or { url } (a static file, e.g. "/hero/wedding-desktop.webp" in
-// /public), optionally with a portrait { mobileUrl } served below md. Several
-// images render side by side on a gold/cream backdrop on desktop; a slide
-// with a single image renders it full-bleed, which is what a banner wants.
-// Mobile shows the first image (its mobileUrl when given).
+// Each slide has one image: a wide { url } (e.g. "/hero/wedding-desktop.webp"
+// in /public) and a portrait { mobileUrl } for phones held upright.
 //
 // The /hero banners are AI-generated with our real products as garment
 // references (scripts/generate-hero-banners.mjs, 2026-10-22): desktop
 // 2560x976 with the left 40% kept clear for the copy, mobile 1088x1360 with
 // the bottom quarter clear.
-// Shown above every slide's headline: most visitors land on the home page not
-// knowing the shop, so the first line says who we are (owner 2026-11-09).
-export const HERO_TAGLINE = "Family-run in Ghaziabad since 2017";
+
+// Upright phones get the portrait file; everything else, landscape phones
+// included, gets the wide banner. The server's preload uses the same queries
+// (src/seoRender/pages.js), so each device downloads exactly one file.
+export const HERO_PORTRAIT_MEDIA = "(max-width: 767px) and (orientation: portrait)";
+export const HERO_WIDE_MEDIA = "(min-width: 768px), (orientation: landscape)";
 
 export const HERO_SLIDES = [
   {

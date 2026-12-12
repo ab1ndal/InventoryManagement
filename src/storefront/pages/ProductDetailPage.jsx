@@ -8,11 +8,13 @@ import {
   Expand,
   Heart,
   MessageCircle,
+  Phone,
   RefreshCw,
   Truck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useProduct } from "../hooks/useProduct";
+import { SHOP_PHONE_TEL } from "../lib/siteConfig";
 import { useVariantAvailability } from "../hooks/useVariantAvailability";
 import { getProductImagePaths, imageUrl, imageColor } from "../lib/productImage";
 import { PRODUCT_PHOTO_WIDTH } from "../lib/imageVariant";
@@ -585,19 +587,30 @@ function ProductDetail({ publicId, param }) {
             )}
             <TrustBadges variant="product" className="mt-3" />
 
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`mt-3 w-full flex items-center justify-center gap-2 border border-storefront-charcoal font-sans text-xs tracking-widest uppercase py-3.5 transition-colors duration-150 ${
-                soldOut
-                  ? "bg-storefront-charcoal text-storefront-cream hover:bg-storefront-warm"
-                  : "text-storefront-charcoal hover:bg-storefront-charcoal hover:text-storefront-cream"
-              }`}
-            >
-              <MessageCircle size={15} aria-hidden="true" />
-              {soldOut ? "Ask us to make this" : "Ask on WhatsApp"}
-            </a>
+            {/* Ask the shop: a message or a call, side by side under the buy button. Sold out
+                pieces stack them, so "Ask us to make this" keeps one line on a phone. */}
+            <div className={`mt-3 grid gap-2 ${soldOut ? "" : "grid-cols-2"}`}>
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`flex items-center justify-center gap-2 border border-storefront-charcoal font-sans text-[11px] sm:text-xs tracking-wider uppercase py-3.5 transition-colors duration-150 ${
+                  soldOut
+                    ? "bg-storefront-charcoal text-storefront-cream hover:bg-storefront-warm"
+                    : "text-storefront-charcoal hover:bg-storefront-charcoal hover:text-storefront-cream"
+                }`}
+              >
+                <MessageCircle size={15} aria-hidden="true" />
+                {soldOut ? "Ask us to make this" : "Ask on WhatsApp"}
+              </a>
+              <a
+                href={SHOP_PHONE_TEL}
+                className="flex items-center justify-center gap-2 border border-storefront-charcoal font-sans text-[11px] sm:text-xs tracking-wider uppercase py-3.5 text-storefront-charcoal transition-colors duration-150 hover:bg-storefront-charcoal hover:text-storefront-cream"
+              >
+                <Phone size={15} aria-hidden="true" />
+                Call the shop
+              </a>
+            </div>
 
             {!soldOut && (
               <p className="flex items-center gap-2 text-xs text-storefront-charcoal font-sans tracking-wide mt-5">

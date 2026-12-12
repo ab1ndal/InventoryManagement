@@ -2,7 +2,7 @@
 // Content comes from the same modules the React pages use, so the two cannot drift apart.
 
 import { COLLECTIONS, WEDDING_FUNCTION_SLUGS, getCollection, segmentsFilter } from "../storefront/lib/collections";
-import { HERO_SLIDES } from "../storefront/lib/heroSlides";
+import { HERO_SLIDES, HERO_PORTRAIT_MEDIA, HERO_WIDE_MEDIA } from "../storefront/lib/heroSlides";
 import {
   CATEGORY_RAILS,
   IN_STOCK_COLUMN,
@@ -345,16 +345,13 @@ const GONE = {
 };
 
 // The first hero slide is the largest thing on the home page, and the app only asks for it after its
-// code has run. The breakpoint is the one HeroSlider's <picture> uses, so each device fetches one file.
+// code has run. The media queries are the ones HeroSlider's <picture> uses, so each device fetches one file.
 function heroPreloads() {
   const { url, mobileUrl } = HERO_SLIDES[0].images[0];
-  if (!url) return [];
-  return mobileUrl
-    ? [
-        { href: mobileUrl, media: "(max-width: 767px)" },
-        { href: url, media: "(min-width: 768px)" },
-      ]
-    : [{ href: url }];
+  return [
+    { href: mobileUrl, media: HERO_PORTRAIT_MEDIA },
+    { href: url, media: HERO_WIDE_MEDIA },
+  ];
 }
 
 // The same rails the app shows, picked by the same planHomeRails for the same day.

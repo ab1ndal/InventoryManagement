@@ -37,9 +37,9 @@ export function trustBadges(stats) {
   const [customersLabel, customersSub] = (CUSTOMERS_COPY[stats.customers_mode] ?? CUSTOMERS_COPY.past_year)(stats.customers);
   return {
     since: { icon: CalendarCheck, label: `Since ${stats.since_year}`, sub: "Family-run shop" },
-    orders: { icon: PackageCheck, label: ordersLabel, sub: ordersSub },
-    customers: { icon: Users, label: customersLabel, sub: customersSub },
-    designs: { icon: Shirt, label: `${count(stats.designs)} designs`, sub: "in stock now" },
+    orders: { icon: PackageCheck, label: ordersLabel, sub: ordersSub, value: count(stats.orders), noun: "orders" },
+    customers: { icon: Users, label: customersLabel, sub: customersSub, value: count(stats.customers), noun: "customers" },
+    designs: { icon: Shirt, label: `${count(stats.designs)} designs`, sub: "in stock now", value: count(stats.designs), noun: "designs" },
     store: { icon: MapPin, label: "Real store", sub: "Sihani Gate, Ghaziabad" },
     secure: { icon: ShieldCheck, label: "Secure payments", sub: "via Cashfree" },
     returns: { icon: RotateCcw, label: "7-day returns", sub: "on unused pieces" },
@@ -95,56 +95,84 @@ export function TrustHighlights({ variant, className = "" }) {
   );
 }
 
-const HOME_PROOF = ["since", "orders", "customers", "designs", "store", "secure"];
+// The counts lead the band as one compact row, so on phones they show at the first screen's
+// bottom edge, right under the hero (HeroSlider sizes itself to leave room for this row).
+const HOME_COUNTS = ["orders", "customers", "designs"];
+const HOME_PROOF = ["since", "store", "secure"];
 const HOME_PROMISE = ["returns", "damaged", "ships", "exchange"];
 export const COMPACT_SETS = {
   product: ["returns", "secure", "since", "orders"],
   checkout: ["secure", "returns", "store"],
 };
 
+// lg:pr-24 keeps the last column clear of the fixed WhatsApp button (right-6, 56px wide) until
+// 2xl, where the centred 80rem column ends well left of it.
+const BAND_GUTTER = "px-4 sm:px-6 lg:pl-8 lg:pr-24 2xl:pr-8";
+
 function HomeBand({ badges }) {
   return (
-    // lg:pr-24 keeps the last column clear of the fixed WhatsApp button (right-6, 56px wide) until
-    // 2xl, where the centred 80rem column ends well left of it. Six columns only from xl, and the
-    // larger label size only from 1360px, so no label wraps in the narrower columns.
-    <section aria-labelledby="trust-band-heading" className="border-t-2 border-storefront-gold bg-storefront-charcoal px-4 py-9 text-storefront-cream sm:px-6 sm:py-12 lg:pl-8 lg:pr-24 2xl:pr-8">
-      <div className="mx-auto max-w-7xl">
-        <h2 id="trust-band-heading" className="sr-only">
-          About Bindal's Creation
-        </h2>
-        <ul aria-label="About our shop" className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:gap-x-6 xl:grid-cols-6 xl:gap-x-5">
-          {HOME_PROOF.map((id) => {
-            const { icon: Icon, label, sub } = badges[id];
+    <section aria-labelledby="trust-band-heading" className="border-t-2 border-storefront-gold bg-storefront-charcoal text-storefront-cream">
+      <h2 id="trust-band-heading" className="sr-only">
+        About Bindal's Creation
+      </h2>
+      <div className={`border-b border-white/15 ${BAND_GUTTER}`}>
+        <ul data-trust-stats aria-label="Our shop in numbers" className="mx-auto grid max-w-7xl grid-cols-3 divide-x divide-white/15 py-3 sm:py-4">
+          {HOME_COUNTS.map((id) => {
+            const { value, noun, sub } = badges[id];
+            // Phones: the number alone on top, so "450+ customers" never breaks mid-label.
+            // The sub always shows: "on track" is what makes a projected count true.
             return (
-              <li key={id} className="flex flex-col gap-2.5">
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-storefront-gold">
-                  <Icon size={22} strokeWidth={1.75} className="text-white" aria-hidden="true" />
+              <li key={id} className="px-2 text-center">
+                <span className="block font-display text-xl font-semibold leading-tight tabular-nums sm:text-2xl">
+                  {value}
+                  <span className="hidden sm:inline"> {noun}</span>
                 </span>
-                <span>
-                  <span className="block font-display text-xl font-semibold leading-tight sm:text-2xl lg:text-xl min-[1360px]:text-[1.375rem]">{label}</span>
-                  <span className="mt-1 block font-sans text-sm leading-snug text-storefront-cream/75">{sub}</span>
+                <span className="mt-0.5 block font-sans text-xs leading-snug text-storefront-cream/80 sm:text-sm">
+                  <span className="sm:hidden">{noun} </span>
+                  {sub}
                 </span>
               </li>
             );
           })}
         </ul>
+      </div>
 
-        <div className="mt-9 border-t border-white/15 pt-8">
-          <h3 className="font-display text-xl font-semibold text-storefront-cream sm:text-2xl">Our promise</h3>
-          <ul aria-label="Our promise" className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-            {HOME_PROMISE.map((id) => {
+      <div className={`py-9 sm:py-12 ${BAND_GUTTER}`}>
+        <div className="mx-auto max-w-7xl">
+          <ul aria-label="About our shop" className="grid grid-cols-3 gap-x-3 sm:gap-x-4 lg:gap-x-6">
+            {HOME_PROOF.map((id) => {
               const { icon: Icon, label, sub } = badges[id];
               return (
-                <li key={id} className="flex flex-col gap-2 border border-white/15 bg-white/5 p-3.5 sm:flex-row sm:items-center sm:gap-3 sm:p-4">
-                  <Icon size={22} strokeWidth={1.75} className="flex-shrink-0 text-storefront-cream" aria-hidden="true" />
+                <li key={id} className="flex flex-col gap-2.5">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-storefront-gold">
+                    <Icon size={22} strokeWidth={1.75} className="text-white" aria-hidden="true" />
+                  </span>
                   <span>
-                    <span className="block font-sans text-sm font-semibold leading-tight sm:text-base">{label}</span>
-                    <span className="mt-0.5 block font-sans text-xs leading-snug text-storefront-cream/75 sm:text-sm">{sub}</span>
+                    <span className="block font-display text-base font-semibold leading-tight sm:text-xl lg:text-2xl">{label}</span>
+                    <span className="mt-1 block font-sans text-sm leading-snug text-storefront-cream/75">{sub}</span>
                   </span>
                 </li>
               );
             })}
           </ul>
+
+          <div className="mt-9 border-t border-white/15 pt-8">
+            <h3 className="font-display text-xl font-semibold text-storefront-cream sm:text-2xl">Our promise</h3>
+            <ul aria-label="Our promise" className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+              {HOME_PROMISE.map((id) => {
+                const { icon: Icon, label, sub } = badges[id];
+                return (
+                  <li key={id} className="flex flex-col gap-2 border border-white/15 bg-white/5 p-3.5 sm:flex-row sm:items-center sm:gap-3 sm:p-4">
+                    <Icon size={22} strokeWidth={1.75} className="flex-shrink-0 text-storefront-cream" aria-hidden="true" />
+                    <span>
+                      <span className="block font-sans text-sm font-semibold leading-tight sm:text-base">{label}</span>
+                      <span className="mt-0.5 block font-sans text-xs leading-snug text-storefront-cream/75 sm:text-sm">{sub}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </div>
       </div>
     </section>

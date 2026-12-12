@@ -181,6 +181,11 @@ describe("ProductDetailPage", () => {
     expect(decodeURIComponent(href)).toContain("Silk-Lehenga");
   });
 
+  it("offers a call to the shop next to WhatsApp", async () => {
+    await renderPage();
+    expect(screen.getByRole("link", { name: /call the shop/i })).toHaveAttribute("href", "tel:+919810873280");
+  });
+
   it("shows a details table with category, fabric, colours and sizes", async () => {
     await renderPage();
     const details = screen.getByRole("region", { name: /details/i });

@@ -22,13 +22,11 @@ describe("hero slides config", () => {
     });
   });
 
-  it("gives every slide at least one image, each a productid or a url", () => {
+  it("gives every slide one wide banner and one portrait file", () => {
     HERO_SLIDES.forEach((s) => {
-      expect(s.images.length).toBeGreaterThan(0);
-      s.images.forEach((img) => {
-        const hasOne = Boolean(img.productid) !== Boolean(img.url);
-        expect(hasOne).toBe(true);
-      });
+      expect(s.images).toHaveLength(1);
+      expect(s.images[0].url).toMatch(/^\/hero\/.+\.webp$/);
+      expect(s.images[0].mobileUrl).toMatch(/^\/hero\/.+\.webp$/);
     });
   });
 
