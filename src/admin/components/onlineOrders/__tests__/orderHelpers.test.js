@@ -1,6 +1,7 @@
 import {
   STATUS_LABELS,
   billedWeightKg,
+  canOfferCancelCredit,
   formatPrice,
   parsePackage,
   canSetTracking,
@@ -334,5 +335,14 @@ describe("Choose shipper package and money", () => {
       pkg: null,
       error: "Length, breadth and height must be whole cm from 1 to 150",
     });
+  });
+});
+
+describe("canOfferCancelCredit", () => {
+  test.each(["paid", "processed", "packed", "ready_for_pickup", "cancelling"])("%s: not shipped, credit offered", (status) => {
+    expect(canOfferCancelCredit({ status })).toBe(true);
+  });
+  test.each(["shipped", "out_for_delivery", "delivered", "rto", "rto_received"])("%s: shipped, no credit", (status) => {
+    expect(canOfferCancelCredit({ status })).toBe(false);
   });
 });

@@ -259,6 +259,26 @@ export function processRefundPreview(items, availability, shipping) {
   return { lines, amount: paise / 100, allUnavailable };
 }
 
+// ---------- cancel ----------
+
+// The parcel has left the shop (pickup: collected). Same list as admin-order-action SHIPPED_STATUSES.
+export const SHIPPED_STATUSES = ["shipped", "out_for_delivery", "delivered", "rto", "rto_received"];
+
+// Owner rule 2026-12-12: store credit is offered only when the customer asks, before the order ships.
+export function canOfferCancelCredit(order) {
+  return !!order && !SHIPPED_STATUSES.includes(order.status);
+}
+
+export const CANCEL_REQUESTER_OPTIONS = {
+  shop: "Shop (item unavailable, can't deliver, our decision)",
+  customer: "Customer",
+};
+
+export const CANCEL_REFUND_OPTIONS = {
+  original: "Refund to original payment",
+  store_credit: "Instant store credit",
+};
+
 // ---------- returns ----------
 
 export const RETURN_REASON_LABELS = {
