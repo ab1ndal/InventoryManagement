@@ -15,15 +15,30 @@ import { useTrustStats } from "../hooks/useTrustStats";
 
 const count = (n) => `${n.toLocaleString("en-IN")}+`;
 
+// Label and sub for each mode get_trust_stats returns. The year is the Indian financial year,
+// 1 April to 31 March; "projected" is this year's orders so far scaled to the full year.
+const ORDERS_COPY = {
+  projected: (n) => [`On track for ${count(n)} orders`, "this year"],
+  last_year: (n) => [`${count(n)} orders`, "fulfilled last year"],
+  past_year: (n) => [`${count(n)} orders`, "fulfilled in the past year"],
+};
+const CUSTOMERS_COPY = {
+  this_year: (n) => [`${count(n)} customers`, "served this year"],
+  last_year: (n) => [`${count(n)} customers`, "served last year"],
+  past_year: (n) => [`${count(n)} customers`, "served in the past year"],
+};
+
 // All trust copy lives here. Promises must match the live policy in
 // pages/policies/policyContent.js: change-of-mind returns are for unused pieces within
 // 7 days, damaged or wrong items reported within 48 hours get a pickup at our cost and
 // a refund, dispatch is within 2 working days, exchanges are in store within 7 days.
 export function trustBadges(stats) {
+  const [ordersLabel, ordersSub] = (ORDERS_COPY[stats.orders_mode] ?? ORDERS_COPY.past_year)(stats.orders);
+  const [customersLabel, customersSub] = (CUSTOMERS_COPY[stats.customers_mode] ?? CUSTOMERS_COPY.past_year)(stats.customers);
   return {
     since: { icon: CalendarCheck, label: `Since ${stats.since_year}`, sub: "Family-run shop" },
-    orders: { icon: PackageCheck, label: `${count(stats.orders)} orders`, sub: "fulfilled in the past year" },
-    customers: { icon: Users, label: `${count(stats.customers)} customers`, sub: "served in the past year" },
+    orders: { icon: PackageCheck, label: ordersLabel, sub: ordersSub },
+    customers: { icon: Users, label: customersLabel, sub: customersSub },
     designs: { icon: Shirt, label: `${count(stats.designs)} designs`, sub: "in stock now" },
     store: { icon: MapPin, label: "Real store", sub: "Sihani Gate, Ghaziabad" },
     secure: { icon: ShieldCheck, label: "Secure payments", sub: "via Cashfree" },

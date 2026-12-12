@@ -2,8 +2,13 @@ import React from "react";
 import { render, screen, within } from "@testing-library/react";
 import TrustBadges from "../components/TrustBadges";
 
-const mockStats = { orders: 1050, customers: 450, designs: 850, since_year: 2017 };
+const PAST_YEAR = { orders: 1050, orders_mode: "past_year", customers: 450, customers_mode: "past_year", designs: 850, since_year: 2017 };
+let mockStats = PAST_YEAR;
 jest.mock("../hooks/useTrustStats", () => ({ useTrustStats: () => mockStats }));
+
+beforeEach(() => {
+  mockStats = PAST_YEAR;
+});
 
 const itemLabels = (list) =>
   within(list).getAllByRole("listitem").map((li) => li.querySelector("span.font-semibold").textContent);
@@ -34,6 +39,37 @@ describe("TrustBadges", () => {
   it("product: favours returns, payments, years and orders", () => {
     render(<TrustBadges variant="product" />);
     expect(itemLabels(screen.getByRole("list"))).toEqual(["7-day returns", "Secure payments", "Since 2017", "1,050+ orders"]);
+  });
+
+  it("projected: orders on track for this year, customers served this year, on home and product", () => {
+    mockStats = { ...PAST_YEAR, orders: 1200, orders_mode: "projected", customers: 680, customers_mode: "this_year" };
+    const { unmount } = render(<TrustBadges variant="home" />);
+    const proof = itemLabels(screen.getByRole("list", { name: "About our shop" }));
+    expect(proof[1]).toBe("On track for 1,200+ orders");
+    expect(proof[2]).toBe("680+ customers");
+    expect(screen.getByText("this year")).toBeInTheDocument();
+    expect(screen.getByText("served this year")).toBeInTheDocument();
+    unmount();
+
+    render(<TrustBadges variant="product" />);
+    expect(itemLabels(screen.getByRole("list"))[3]).toBe("On track for 1,200+ orders");
+    expect(screen.getByText("this year")).toBeInTheDocument();
+  });
+
+  it("last year: fulfilled and served last year", () => {
+    mockStats = { ...PAST_YEAR, orders_mode: "last_year", customers_mode: "last_year" };
+    render(<TrustBadges variant="home" />);
+    expect(screen.getByText("1,050+ orders")).toBeInTheDocument();
+    expect(screen.getByText("fulfilled last year")).toBeInTheDocument();
+    expect(screen.getByText("served last year")).toBeInTheDocument();
+  });
+
+  it("an unknown mode reads as the past year", () => {
+    mockStats = { ...PAST_YEAR, orders_mode: "someday", customers_mode: undefined };
+    render(<TrustBadges variant="home" />);
+    expect(screen.getByText("1,050+ orders")).toBeInTheDocument();
+    expect(screen.getByText("fulfilled in the past year")).toBeInTheDocument();
+    expect(screen.getByText("served in the past year")).toBeInTheDocument();
   });
 
   it("checkout: payments, returns and the real store", () => {
