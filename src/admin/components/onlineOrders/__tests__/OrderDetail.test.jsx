@@ -494,6 +494,61 @@ test("rto order offers Parcel received back; shows shipment links and refunds", 
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("button", { name: "Parcel received back" }));
   await waitFor(() => expect(mockActions).toContainEqual({ action: "rto_received", orderId: "o1" }));
+  await waitFor(() =>
+    expect(mockToasts).toContainEqual(["success", "Parcel marked received. Check it to restock and refund."])
+  );
+});
+
+const rtoItems = () => [
+  item({ id: "i1", line_no: 1, product_name: "Kurta", unit_price: 1200, paid_value: 1200, shipped_qty: 1, rto_qty: 0 }),
+  item({ id: "i2", line_no: 2, product_name: "Dupatta", unit_price: 800, paid_value: 800, shipped_qty: 1, rto_qty: 0 }),
+];
+
+test("a received RTO parcel not yet checked offers Check returned parcel, which sends rto_check", async () => {
+  mockDetail = detail({ order: { status: "rto_received", rto_checked_at: null }, items: rtoItems() });
+  render(<OrderDetail orderId="o1" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Check returned parcel" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Restock units of Dupatta"), { target: { value: "0" } });
+  fireEvent.change(within(dialog).getByLabelText("Check note"), { target: { value: "Dupatta torn" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restock and refund" }));
+  await waitFor(() =>
+    expect(mockActions).toContainEqual({
+      action: "rto_check",
+      orderId: "o1",
+      items: [
+        { itemId: "i1", receivedUnits: 1, restockUnits: 1 },
+        { itemId: "i2", receivedUnits: 1, restockUnits: 0 },
+      ],
+      note: "Dupatta torn",
+    })
+  );
+  await waitFor(() => expect(mockToasts).toContainEqual(["success", "Parcel checked and refund started"]));
+});
+
+test("a refused RTO check keeps the dialog open with the message", async () => {
+  mockDetail = detail({ order: { status: "rto_received", rto_checked_at: null }, items: rtoItems() });
+  mockActionImpl = () => {
+    throw Object.assign(new Error("a note is required when pieces are missing or not restocked"), {
+      code: "bad_state",
+    });
+  };
+  render(<OrderDetail orderId="o1" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Check returned parcel" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restock and refund" }));
+  await waitFor(() => expect(dialog).toHaveTextContent("a note is required"));
+  expect(screen.getByRole("dialog")).toBe(dialog);
+});
+
+test("a checked RTO parcel has no Check returned parcel button", async () => {
+  mockDetail = detail({
+    order: { status: "rto_received", rto_checked_at: "2026-12-12T10:00:00Z" },
+    items: rtoItems(),
+  });
+  render(<OrderDetail orderId="o1" />);
+  await screen.findByText("WEB-000007");
+  expect(screen.queryByRole("button", { name: "Check returned parcel" })).not.toBeInTheDocument();
 });
 
 const stuck = (over = {}) => ({

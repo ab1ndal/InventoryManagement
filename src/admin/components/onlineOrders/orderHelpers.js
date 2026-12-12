@@ -195,6 +195,8 @@ function activeNextStep(o) {
       return manual ? "Mark delivered" : "With courier";
     case "rto":
       return "Receive returned parcel";
+    case "rto_received":
+      return o.rto_checked_at ? null : "Check returned parcel";
     default:
       return null;
   }
@@ -264,6 +266,19 @@ export const RETURN_REASON_LABELS = {
   change_of_mind: "Change of mind",
 };
 
+// What the customer asked for when the return was opened (order_returns.refund_choice).
+export const REFUND_CHOICE_OPTIONS = {
+  store_credit: "Store credit (added at once when we receive the piece)",
+  original: "Refund to original payment",
+};
+
+const REFUND_CHOICE_TEXT = { store_credit: "Refund: store credit", original: "Refund: original payment" };
+
+// Returns opened before the choice was recorded have none: the customer picks by email.
+export function refundChoiceText(choice) {
+  return REFUND_CHOICE_TEXT[choice] || "Customer will choose by email";
+}
+
 // Mirrors the DB rule: window = contacted_at − delivered_at (48 h damaged/wrong, 7 days change of mind).
 const RETURN_WINDOW_HOURS = { damaged_wrong: 48, change_of_mind: 7 * 24 };
 
@@ -323,6 +338,15 @@ export function returnableUnits(item, returns = []) {
   return Math.max(0, Number(item.shipped_qty || 0) - used);
 }
 
+// Units of one item still out with the courier after an RTO: shipped, not yet back and not refunded.
+// Mirrors online_order_rto_check, which re-checks.
+export function rtoUnits(item) {
+  return Math.min(
+    Number(item.shipped_qty || 0) - Number(item.rto_qty || 0),
+    Number(item.qty || 0) - Number(item.refunded_qty || 0)
+  );
+}
+
 // A datetime-local minimum must not fall before a seconds-precise instant, so round up to the next minute.
 export function ceilToMinute(date) {
   return new Date(Math.ceil(date.getTime() / 60000) * 60000);
@@ -371,6 +395,7 @@ const EVENT_LABELS = {
   rebooked: "Courier rebooked",
   sent_back: "Sent back",
   rto_received: "Returned parcel received",
+  rto_checked: "Returned parcel checked",
   problem: "Problem flagged",
   refund_required: "Refund needed",
   refund_choice: "Refund method chosen",

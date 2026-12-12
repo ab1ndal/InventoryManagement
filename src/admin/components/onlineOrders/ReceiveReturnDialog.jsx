@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "../../../components/ui/dialog";
 import { action } from "./onlineOrdersApi";
-import { formatRupees } from "./orderHelpers";
+import { formatRupees, refundChoiceText } from "./orderHelpers";
 
 const variantText = (it) => [it.size, it.color].filter(Boolean).join(" / ");
 
@@ -78,6 +78,7 @@ export default function ReceiveReturnDialog({ open, ret, items, pending, error, 
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">
+          <p className="font-medium">{refundChoiceText(ret.refund_choice)}</p>
           <ul className="space-y-2">
             {ret.items.map((ri) => {
               const it = items.find((x) => x.id === ri.item_id) || { product_name: "Item" };

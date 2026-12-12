@@ -82,6 +82,7 @@ test("Open return sends ISO contactedAt and only the chosen units", async () => 
   fireEvent.change(within(dialog).getByLabelText("Units of Kurta"), { target: { value: "2" } });
   fireEvent.change(within(dialog).getByLabelText("Note"), { target: { value: "  Too small " } });
   fireEvent.change(within(dialog).getByLabelText("Contacted at"), { target: { value: "2026-10-21T12:30" } });
+  fireEvent.click(within(dialog).getByLabelText("Refund to original payment"));
   fireEvent.click(within(dialog).getByRole("button", { name: "Open return" }));
   await waitFor(() => expect(mockActions).toHaveLength(1));
   expect(mockActions[0]).toEqual({
@@ -91,11 +92,12 @@ test("Open return sends ISO contactedAt and only the chosen units", async () => 
     contactedAt: "2026-10-21T07:00:00.000Z",
     items: [{ itemId: "i1", units: 2 }],
     note: "Too small",
+    refundChoice: "original",
   });
   await waitFor(() => expect(onChanged).toHaveBeenCalled());
 });
 
-test("Open return needs a note and at least one unit", async () => {
+test("Open return needs a note, at least one unit and the customer's refund choice", async () => {
   renderSection();
   fireEvent.click(screen.getByRole("button", { name: "Open return…" }));
   const dialog = await screen.findByRole("dialog");
@@ -104,7 +106,36 @@ test("Open return needs a note and at least one unit", async () => {
   fireEvent.change(within(dialog).getByLabelText("Units of Kurta"), { target: { value: "1" } });
   expect(submit).toBeDisabled(); // no note yet
   fireEvent.change(within(dialog).getByLabelText("Note"), { target: { value: "x" } });
+  expect(submit).toBeDisabled(); // no refund choice yet
+  fireEvent.click(within(dialog).getByLabelText("Store credit (added at once when we receive the piece)"));
   expect(submit).toBeEnabled();
+});
+
+test("Open return sends store credit when the customer wants it", async () => {
+  renderSection();
+  fireEvent.click(screen.getByRole("button", { name: "Open return…" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Units of Kurta"), { target: { value: "1" } });
+  fireEvent.change(within(dialog).getByLabelText("Note"), { target: { value: "x" } });
+  fireEvent.click(within(dialog).getByLabelText("Store credit (added at once when we receive the piece)"));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Open return" }));
+  await waitFor(() => expect(mockActions).toHaveLength(1));
+  expect(mockActions[0].refundChoice).toBe("store_credit");
+});
+
+test("each return shows the customer's refund choice; old returns say the customer chooses by email", () => {
+  renderSection({
+    order: order({
+      returns: [
+        openReturn({ id: "r1", refund_choice: "store_credit" }),
+        openReturn({ id: "r2", refund_choice: "original" }),
+        openReturn({ id: "r3", refund_choice: null }),
+      ],
+    }),
+  });
+  expect(screen.getByTestId("return-r1")).toHaveTextContent("Refund: store credit");
+  expect(screen.getByTestId("return-r2")).toHaveTextContent("Refund: original payment");
+  expect(screen.getByTestId("return-r3")).toHaveTextContent("Customer will choose by email");
 });
 
 describe("outside the window", () => {
@@ -115,6 +146,7 @@ describe("outside the window", () => {
     fireEvent.change(within(dialog).getByLabelText("Units of Kurta"), { target: { value: "1" } });
     fireEvent.change(within(dialog).getByLabelText("Note"), { target: { value: "late" } });
     fireEvent.change(within(dialog).getByLabelText("Contacted at"), { target: { value: "2026-11-05T10:00" } });
+    fireEvent.click(within(dialog).getByLabelText("Refund to original payment"));
     return dialog;
   };
 
@@ -228,6 +260,16 @@ describe("Receive dialog", () => {
     const dialog = await screen.findByRole("dialog");
     return { dialog, onChanged };
   };
+
+  test("shows the customer's refund choice", async () => {
+    const { dialog } = await openReceive({ ...twoItems, refund_choice: "store_credit" });
+    expect(dialog).toHaveTextContent("Refund: store credit");
+  });
+
+  test("an old return without a choice says the customer chooses by email", async () => {
+    const { dialog } = await openReceive();
+    expect(dialog).toHaveTextContent("Customer will choose by email");
+  });
 
   test("shows amounts from return_preview, requesting every item with restock units", async () => {
     const { dialog } = await openReceive();
@@ -361,6 +403,7 @@ describe("a server refusal (bad_state) keeps the dialog open with the message", 
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Units of Kurta"), { target: { value: "2" } });
     fireEvent.change(within(dialog).getByLabelText("Note"), { target: { value: "Too small" } });
+    fireEvent.click(within(dialog).getByLabelText("Refund to original payment"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Open return" }));
     await waitFor(() => expect(dialog).toHaveTextContent("contact time cannot be before delivery"));
     expect(screen.getByRole("dialog")).toBe(dialog);

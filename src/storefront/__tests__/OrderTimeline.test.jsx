@@ -84,6 +84,7 @@ it("notes a parcel returning to origin, without refunding shipping", () => {
   expect(completed()).toEqual(stopsAtPickedUp);
   rerender(<OrderTimeline status="rto_received" />);
   expect(screen.getByText(/shipping is not refundable/)).toBeInTheDocument();
+  expect(screen.getByText(/Once we have checked it, the item value is refunded to your original payment/)).toBeInTheDocument();
   expect(completed()).toEqual(stopsAtPickedUp);
 });
 

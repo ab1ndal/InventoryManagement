@@ -27,7 +27,7 @@ export const ORDER_QUEUES = {
 
 const LIST_COLUMNS =
   "id, order_ref, created_at, status, contact_name, contact_phone, subtotal, promo_discount, " +
-  "shipping, voucher_applied, credit_applied, gateway_amount, problem, process_error, address, fulfilment, courier, awb, " +
+  "shipping, voucher_applied, credit_applied, gateway_amount, problem, process_error, address, fulfilment, courier, awb, rto_checked_at, " +
   "order_items(qty, shipped_qty), returns:order_returns(status, items:order_return_items(received_units))";
 
 export class OrderActionError extends Error {
@@ -79,6 +79,8 @@ async function needsActionFilter(now) {
     "problem.not.is.null",
     "process_error.not.is.null",
     "status.eq.rto",
+    // Parcel back at the shop but not checked yet: nothing restocked or refunded until then.
+    "and(status.eq.rto_received,rto_checked_at.is.null)",
     `and(courier.in.(porter,self),status.in.(${MANUAL_OPEN_STATUSES.join(",")}),updated_at.lt.${quoteFilterValue(staleBefore)})`,
   ];
   if (orderIds.length) clauses.push(`id.in.(${orderIds.join(",")})`);
