@@ -4,7 +4,7 @@
 //
 // This file is also the one privacy gate for Microsoft Clarity (clarity.js):
 // Clarity runs only where GA4 may, and stops wherever GA4 pauses.
-import { initClarity, stopClarity } from "./clarity.js";
+import { initClarity, stopClarity, clarityCall } from "./clarity.js";
 
 const GA4_ID = process.env.REACT_APP_GA4_ID;
 const ENABLED = !!GA4_ID && process.env.NODE_ENV === "production";
@@ -104,7 +104,49 @@ export function trackPageView(path) {
   window.gtag("event", "page_view", { page_path: path, page_location: pageLocation });
 }
 
+// Clarity session tags marking how far a shopper got, so replays can be
+// filtered by the step they stopped at. Value is always "true".
+const MILESTONE_TAGS = {
+  view_item: "reached_pdp",
+  add_to_cart: "tapped_add_to_cart",
+  add_to_cart_no_size: "tapped_add_to_cart",
+  add_to_cart_failed: "tapped_add_to_cart",
+  view_cart: "reached_cart",
+  begin_checkout: "reached_checkout",
+  add_payment_info: "payment_started",
+  purchase: "purchased",
+};
+
+// Events meaning the shopper was stopped. Each sets the blocked_reason tag
+// (the latest one wins), e.g. "create_order_error:payment_in_progress".
+const BLOCKED_EVENTS = new Set([
+  "add_to_cart_failed",
+  "pincode_unserviceable",
+  "shipping_quote_failed",
+  "checkout_field_error",
+  "checkout_blocked",
+  "create_order_error",
+  "payment_sdk_error",
+]);
+
+// Tag values are our own codes; anything else (free text, odd server codes)
+// is dropped so nothing a shopper typed can reach Clarity.
+const TAG_CODE = /^[a-z0-9_]{1,40}$/;
+
+function blockedReason(name, params = {}) {
+  const detail = params.reason ?? params.error_code ?? params.field;
+  return TAG_CODE.test(detail ?? "") ? `${name}:${detail}` : name;
+}
+
+// Only the event name goes to Clarity, never its params.
+function sendToClarity(name, params) {
+  clarityCall("event", name);
+  if (MILESTONE_TAGS[name]) clarityCall("set", MILESTONE_TAGS[name], "true");
+  if (BLOCKED_EVENTS.has(name)) clarityCall("set", "blocked_reason", blockedReason(name, params));
+}
+
 export function trackEvent(name, params) {
+  sendToClarity(name, params);
   if (!ENABLED || typeof window.gtag !== "function") return;
   window.gtag("event", name, params);
 }
