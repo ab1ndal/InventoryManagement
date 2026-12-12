@@ -13,6 +13,7 @@ import {
   orderByCount,
 } from "./shopAvailability";
 import { fetchFilterOptions } from "./filterOptionsCache";
+import { primeProductImages } from "../lib/productImage";
 import { readFilters, readSort, writeFilters, writeSort } from "./shopUrlState";
 
 const PAGE_SIZE = 24;
@@ -310,9 +311,10 @@ export default function useShopFilters({
       // truncated, and paging it would overflow the GET URL. Colour and size
       // apply to the same embedded row, so they must co-occur on one variant.
       // The plain `productsizecolors(stock)` embed stays unfiltered because the
-      // Sold-out badge needs every variant's stock.
+      // Sold-out badge needs every variant's stock. Photos (and the variant colours that order them) come
+      // embedded so the cards skip a second round trip before their images can load.
       let select =
-        "productid, public_id, name:display_title, retailprice, producturl, fabric, categoryid, categories(name), productsizecolors(stock)";
+        "productid, public_id, name:display_title, retailprice, producturl, fabric, categoryid, categories(name), productsizecolors(stock, color), productimages(imageurl, displayorder, productcolor)";
       if (currentFilters.colors.length > 0 || currentFilters.sizes.length > 0)
         select += ", match:productsizecolors!inner(productid)";
 
@@ -373,6 +375,7 @@ export default function useShopFilters({
       }
 
       const rows = data || [];
+      primeProductImages(rows);
       if (featured && count > rows.length) {
         // The response cap cut the scope: the rotation is missing products.
         console.error("useShopFilters: featured scope truncated", {
