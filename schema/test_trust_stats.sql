@@ -118,13 +118,15 @@ set local role authenticated;
 do $$ begin assert public.get_trust_stats() = (select r from _owner_view), 'authenticated call'; end $$;
 reset role;
 
--- anon still cannot read bills directly.
+-- anon still cannot read bills directly: refused outright (test harness) or
+-- filtered to no rows by RLS (live grants select, the admin_only policy hides rows).
 set local role anon;
 do $$
+declare n bigint;
 begin
   begin
-    perform 1 from public.bills limit 1;
-    assert false, 'anon read bills';
+    select count(*) into n from public.bills;
+    assert n = 0, 'anon read bills';
   exception when insufficient_privilege then
     null;
   end;
