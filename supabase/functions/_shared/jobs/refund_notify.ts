@@ -1,29 +1,37 @@
 // refund_notify jobs (Refunds slice, plan Task 10 / spec §8).
 //   refund_notify:<refund id>            enqueued when the refund is created
+//   refund_notify:<refund id>:initiated  enqueued by _online_refund_settle when gateway legs
+//                                        go to the original payment: at creation (shop-side
+//                                        refunds, returns opened with that choice), shopper
+//                                        choice, or 48 h default (migration_refund_owner_rules.sql)
 //   refund_notify:<refund id>:completed  enqueued by trigger when a refund that had a
 //                                        choice completes (migration_online_orders_refunds.sql)
 // First notice: awaiting choice → choice link email; credit-only (no gateway part,
 // completed at creation) → "added as store credit / voucher code" email; a choice
-// already made by the time the job runs → nothing (the :completed job covers it).
+// already made by the time the job runs → nothing (:initiated / :completed cover it).
+// :initiated → "refund started" email while the original-payment refund is still
+// processing; already completed (or failed) → nothing (the completed email covers it).
 // No shopper email → no-op success. Idempotent except for the email itself, which
 // run-jobs retries only when the send throws.
 import type { JobContext, Mailer, OrderJob } from "./types.ts";
 import { type RefundDb, supabaseRefundDb } from "../refunds.ts";
-import { refundChoiceEmail, refundCompletedEmail } from "../refundEmails.ts";
+import { refundChoiceEmail, refundCompletedEmail, refundInitiatedEmail } from "../refundEmails.ts";
 
 export type NotifyDeps = { db: Pick<RefundDb, "notice">; mailer: Mailer; siteUrl: string };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function parseKind(kind: string): { refundId: string; completed: boolean } {
+export type NotifyPhase = "created" | "initiated" | "completed";
+
+export function parseKind(kind: string): { refundId: string; phase: NotifyPhase } {
   const [base, refundId, phase, ...rest] = kind.split(":");
   if (
     base !== "refund_notify" || !refundId || !UUID_RE.test(refundId) || rest.length > 0 ||
-    (phase && phase !== "completed")
+    (phase !== undefined && phase !== "initiated" && phase !== "completed")
   ) {
     throw new Error(`refund_notify: bad job kind ${JSON.stringify(kind)}`);
   }
-  return { refundId, completed: phase === "completed" };
+  return { refundId, phase: phase ?? "created" };
 }
 
 /** A mailer without credentials resolves {sent:false}; throw so run-jobs retries it. */
@@ -34,15 +42,20 @@ async function send(mailer: Mailer, to: string, mail: { subject: string; text: s
   }
 }
 
-export type NotifyResult = "sent_choice" | "sent_completed" | "no_email" | "nothing_to_send";
+export type NotifyResult = "sent_choice" | "sent_initiated" | "sent_completed" | "no_email" | "nothing_to_send";
 
 export async function notify(deps: NotifyDeps, job: OrderJob): Promise<NotifyResult> {
-  const { refundId, completed } = parseKind(job.kind);
+  const { refundId, phase } = parseKind(job.kind);
   const n = await deps.db.notice(refundId);
   if (!n) throw new Error(`refund_notify: refund ${refundId} not found`);
   if (!n.email) return "no_email";
 
-  if (completed || (n.status === "completed" && n.choice === null)) {
+  if (phase === "initiated") {
+    if (n.choice !== "original" || n.status !== "processing") return "nothing_to_send";
+    await send(deps.mailer, n.email, refundInitiatedEmail(n, deps.siteUrl));
+    return "sent_initiated";
+  }
+  if (phase === "completed" || (n.status === "completed" && n.choice === null)) {
     if (n.status !== "completed") return "nothing_to_send";
     await send(deps.mailer, n.email, refundCompletedEmail(n, deps.siteUrl));
     return "sent_completed";

@@ -8,6 +8,10 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 export const RETURN_REASONS = ["damaged_wrong", "change_of_mind"] as const;
 export type ReturnReason = typeof RETURN_REASONS[number];
 
+/** How the customer wants the money back, asked when the return is opened. */
+export const REFUND_CHOICES = ["store_credit", "original"] as const;
+export type ReturnRefundChoice = typeof REFUND_CHOICES[number];
+
 const PHOTO_EXT: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -164,6 +168,10 @@ export function mapOpenReturn(
   if (!RETURN_REASONS.includes(reason as ReturnReason)) {
     throw bad(`reason must be one of ${RETURN_REASONS.join(", ")}`);
   }
+  const refundChoice = body.refundChoice;
+  if (!REFUND_CHOICES.includes(refundChoice as ReturnRefundChoice)) {
+    throw bad(`refundChoice must be one of ${REFUND_CHOICES.join(", ")}`);
+  }
   return {
     p_order_id: orderId,
     p_actor: actor,
@@ -174,5 +182,6 @@ export function mapOpenReturn(
     p_note: requiredText(body.note, "note"),
     p_return_awb: optionalText(body.returnAwb, "returnAwb"),
     p_override_reason: optionalText(body.overrideReason, "overrideReason"),
+    p_refund_choice: refundChoice as ReturnRefundChoice,
   };
 }

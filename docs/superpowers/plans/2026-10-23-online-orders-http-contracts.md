@@ -143,7 +143,10 @@ Req: `{ action: "set_availability", orderId, itemId, availableQty }`
    | `{ action: "mark_collected", orderId }`           // pickup: ready_for_pickup → delivered (delivered_at = now)
    | `{ action: "cancel", orderId, opKey, reason }`    // paid, processed (stock confirmed, no shipper booked), ready_for_pickup, or packed on a manual order
    | `{ action: "retry", orderId }`              // re-runs failed job(s) / resumes process
-   | `{ action: "rto_received", orderId }`
+   | `{ action: "rto_received", orderId }`           // rto → rto_received: records the parcel only; refundId null (on a repeat: the RTO refund, if checked)
+   | `{ action: "rto_check", orderId, items: [{ itemId, receivedUnits, restockUnits }], note? }`
+     // rto_received, every item still out with the courier listed once: restocks restockUnits, refunds every such
+     // unit to the original payment (refundId). note required when anything is missing or not restocked; repeat → same refundId
    | `{ action: "set_live", live: boolean }`     // superadmin only; flips storefront_settings
    | `{ action: "send_back", orderId, opKey, manualCancelConfirmed?: boolean }`
      // stalled Process (processing, op 'process', lease expired) → processed (plan kept; paid only when it has no plan); opKey must differ from the Process key
@@ -154,8 +157,9 @@ Req: `{ action: "set_availability", orderId, itemId, availableQty }`
    | `{ action: "mark_delivered", orderId, deliveredAt: <ISO-8601 with zone>, reason }`   // superadmin only; delivered_at is never changed once set, at most 30 days back
      // manual order (courier 'porter' or 'self'): any admin, reason optional; from processed or packed it crosses
      // shipped first (bill + shipped email), so a bad date refused by the DB leaves it shipped
-   | `{ action: "return_open", orderId, reason: "damaged_wrong"|"change_of_mind", contactedAt: <ISO-8601 with zone>, items: [{ itemId, units }], note, returnAwb?, overrideReason? }`
+   | `{ action: "return_open", orderId, reason: "damaged_wrong"|"change_of_mind", contactedAt: <ISO-8601 with zone>, items: [{ itemId, units }], note, refundChoice: "store_credit"|"original", returnAwb?, overrideReason? }`
      // outside the return window only a superadmin may open it, with a non-blank overrideReason
+     // refundChoice (customer's choice) is applied when the return is received: no choice email
    | `{ action: "return_photo_url", returnId, contentType }`  // image/jpeg|png|webp|heic|heif; any orderId / path in the body is ignored
    | `{ action: "return_photo_add", returnId, path }`        // path as returned by return_photo_url; the DB re-validates its shape
    | `{ action: "return_photo_view", photoId }`
@@ -171,7 +175,7 @@ Res 200: `{ ok: true, order: <orders row>, refundId?: string, billId?: number, p
 - `return_preview` → `{ ok, preview: { credit_part, gateway_part, shipping, total } }` (no `order`).
 - `return_receive` → also `status` (`refunded` | `rejected`), `refund`, and `refundId` when a refund was created.
 - `return_cancel`, `mark_delivered` → just the order.
-Errors: 400 `invalid_request` (bad/missing field; `note` blank, `parcelLost` / `manualCancelConfirmed` not boolean; return actions: bad `reason`, `contactedAt` / `deliveredAt` not an ISO timestamp with zone, `items` empty or listing an item twice, `units` not a positive integer, `receivedUnits` / `restockUnits` not non-negative integers or restock above received, `contentType` not an allowed image type, `trackingUrl` not an https:// link), 403 `forbidden` (`manualCancelConfirmed: true` from a non-superadmin, `set_live`, or `mark_delivered` of a non-Porter order, from an admin), 404 `not_found` (unknown `returnId` on add-photo / receive / cancel, unknown `photoId`), 409 `busy` (another staff action holds the order), 409 `bad_state`, 409 `price_changed` (choose_shipper, with `options`), 502 `courier_error` (order left in `processing` with `process_error`; Retry resumes).
+Errors: 400 `invalid_request` (bad/missing field; `note` blank, `parcelLost` / `manualCancelConfirmed` not boolean; return actions: bad `reason`, `contactedAt` / `deliveredAt` not an ISO timestamp with zone, `items` empty or listing an item twice, `units` not a positive integer, `refundChoice` not store_credit / original, `receivedUnits` / `restockUnits` not non-negative integers or restock above received, `contentType` not an allowed image type, `trackingUrl` not an https:// link), 403 `forbidden` (`manualCancelConfirmed: true` from a non-superadmin, `set_live`, or `mark_delivered` of a non-Porter order, from an admin), 404 `not_found` (unknown `returnId` on add-photo / receive / cancel, unknown `photoId`), 409 `busy` (another staff action holds the order), 409 `bad_state`, 409 `price_changed` (choose_shipper, with `options`), 502 `courier_error` (order left in `processing` with `process_error`; Retry resumes).
 
 `cancel` on an order that is already `cancelled` (e.g. by a rebook that refunded everything) → 200 with the order and no `refundId`.
 
