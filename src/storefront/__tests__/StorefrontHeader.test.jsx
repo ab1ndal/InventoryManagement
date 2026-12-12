@@ -10,6 +10,12 @@ jest.mock("../context/StorefrontAuthContext", () => ({
   useStorefrontAuth: () => ({ user: null }),
 }));
 
+jest.mock("../hooks/useTrustStats", () => ({
+  useTrustStats: () => ({ orders: 800, orders_mode: "projected", customers: 450, customers_mode: "this_year", designs: 850, since_year: 2017 }),
+}));
+
+const TRUST_LINE = "Since 2017800+ orders this year7-day returns";
+
 jest.mock("lib/supabaseClient", () => ({
   supabase: {
     auth: {
@@ -118,56 +124,86 @@ describe("StorefrontHeader promo line", () => {
     window.matchMedia = originalMatchMedia;
   });
 
+  function mockMedia({ wide = false, reduce = false } = {}) {
+    window.matchMedia = jest.fn().mockImplementation((query) => ({
+      matches: (query.includes("prefers-reduced-motion") && reduce) || (query.includes("min-width") && wide),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  }
+
   function promo() {
     return screen.getByRole("region", { name: "Promotions" });
   }
 
-  it("starts on the first message in a polite live region", () => {
-    renderHeader();
-    expect(promo()).toHaveTextContent(PROMO_MESSAGES[0].text);
+  function liveSlot() {
     // aria-live is an attribute on an inner node with no role of its own.
     // eslint-disable-next-line testing-library/no-node-access
-    expect(promo().querySelector("[aria-live='polite']")).not.toBeNull();
+    return promo().querySelector("[aria-live='polite']");
+  }
+
+  it("phones: starts on the shop facts in a polite live region", () => {
+    renderHeader();
+    expect(liveSlot()).not.toBeNull();
+    expect(liveSlot()).toHaveTextContent(TRUST_LINE);
   });
 
-  it("rotates to the next message every 4 seconds and wraps", () => {
+  it("phones: alternates shop facts and promos every 4 seconds and wraps", () => {
     renderHeader();
+    act(() => jest.advanceTimersByTime(4000));
+    expect(liveSlot()).toHaveTextContent(PROMO_MESSAGES[0].text);
+    act(() => jest.advanceTimersByTime(4000));
+    expect(liveSlot()).toHaveTextContent(TRUST_LINE);
     act(() => jest.advanceTimersByTime(4000));
     expect(within(promo()).getByRole("link", { name: PROMO_MESSAGES[1].text })).toHaveAttribute(
       "href",
       "/collections/diwali"
     );
+    act(() => jest.advanceTimersByTime(4000 * (2 * PROMO_MESSAGES.length - 4)));
+    expect(liveSlot()).toHaveTextContent(PROMO_MESSAGES[PROMO_MESSAGES.length - 1].text);
     act(() => jest.advanceTimersByTime(4000));
-    expect(within(promo()).getByRole("link", { name: PROMO_MESSAGES[2].text })).toHaveAttribute(
+    expect(liveSlot()).toHaveTextContent(TRUST_LINE);
+  });
+
+  it("md+: keeps the shop facts beside promos that rotate every 4 seconds", () => {
+    mockMedia({ wide: true });
+    renderHeader();
+    expect(within(promo()).getAllByRole("list", { name: "Shop facts" })).toHaveLength(1);
+    expect(liveSlot()).toHaveTextContent(PROMO_MESSAGES[0].text);
+    act(() => jest.advanceTimersByTime(4000));
+    expect(within(promo()).getByRole("link", { name: PROMO_MESSAGES[1].text })).toHaveAttribute(
       "href",
-      "/customize"
+      "/collections/diwali"
     );
-    act(() => jest.advanceTimersByTime(4000));
-    expect(promo()).toHaveTextContent(PROMO_MESSAGES[3].text);
-    act(() => jest.advanceTimersByTime(4000));
-    expect(promo()).toHaveTextContent(PROMO_MESSAGES[0].text);
+    act(() => jest.advanceTimersByTime(4000 * (PROMO_MESSAGES.length - 1)));
+    expect(liveSlot()).toHaveTextContent(PROMO_MESSAGES[0].text);
+    expect(within(promo()).getAllByRole("list", { name: "Shop facts" })).toHaveLength(1);
   });
 
   it("pauses while hovered", () => {
     renderHeader();
     fireEvent.mouseEnter(promo());
     act(() => jest.advanceTimersByTime(12000));
-    expect(promo()).toHaveTextContent(PROMO_MESSAGES[0].text);
+    expect(liveSlot()).toHaveTextContent(TRUST_LINE);
     fireEvent.mouseLeave(promo());
     act(() => jest.advanceTimersByTime(4000));
-    expect(promo()).toHaveTextContent(PROMO_MESSAGES[1].text);
+    expect(liveSlot()).toHaveTextContent(PROMO_MESSAGES[0].text);
   });
 
-  it("shows only the first message when reduced motion is preferred", () => {
-    window.matchMedia = jest.fn().mockImplementation((query) => ({
-      matches: query.includes("prefers-reduced-motion"),
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
+  it("reduced motion, phones: shows the shop facts and never rotates", () => {
+    mockMedia({ reduce: true });
     renderHeader();
     act(() => jest.advanceTimersByTime(12000));
-    expect(promo()).toHaveTextContent(PROMO_MESSAGES[0].text);
+    expect(liveSlot()).toHaveTextContent(TRUST_LINE);
+  });
+
+  it("reduced motion, md+: shows the shop facts and the first promo, never rotating", () => {
+    mockMedia({ wide: true, reduce: true });
+    renderHeader();
+    act(() => jest.advanceTimersByTime(12000));
+    expect(promo()).toHaveTextContent(TRUST_LINE);
+    expect(liveSlot()).toHaveTextContent(PROMO_MESSAGES[0].text);
   });
 
   it("advertises no expired code", () => {

@@ -6,6 +6,7 @@ import { useWishlist } from "../context/WishlistContext";
 import { useStorefrontAuth } from "../context/StorefrontAuthContext";
 import SearchOverlay from "./SearchOverlay";
 import useHeaderCollapse from "../hooks/useHeaderCollapse";
+import { TrustHighlights } from "./TrustBadges";
 import { NAV_LINKS, DRAWER_LINKS, PROMO_MESSAGES } from "../lib/siteConfig";
 
 const PROMO_INTERVAL_MS = 4000;
@@ -15,12 +16,23 @@ const ICON_LINK =
 const BADGE =
   "absolute top-0.5 right-0.5 min-w-[16px] h-4 flex items-center justify-center bg-storefront-gold text-storefront-cream text-[9px] font-sans font-semibold rounded-full px-1 leading-none";
 
-function prefersReducedMotion() {
-  // jsdom and very old browsers lack matchMedia; treat as "no preference".
-  return (
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+function matchesMedia(query) {
+  // jsdom and very old browsers lack matchMedia; treat as "no match".
+  return typeof window.matchMedia === "function" && window.matchMedia(query).matches;
+}
+
+const WIDE_QUERY = "(min-width: 768px)";
+
+function useMediaMatch(query) {
+  const [matches, setMatches] = useState(() => matchesMedia(query));
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return undefined;
+    const list = window.matchMedia(query);
+    const onChange = () => setMatches(list.matches);
+    list.addEventListener?.("change", onChange);
+    return () => list.removeEventListener?.("change", onChange);
+  }, [query]);
+  return matches;
 }
 
 function PromoMessage({ text, to, href }) {
@@ -35,22 +47,32 @@ function PromoMessage({ text, to, href }) {
   return <span>{text}</span>;
 }
 
-// Rotating action line. Pauses on hover/focus so a link can be clicked or
-// read; reduced-motion visitors only ever see the first message.
+// The shop facts take every other slot on phones, so they show at the fold
+// on every page without crowding a 360px line.
+const TRUST_SLOT = "trust";
+const PHONE_SLOTS = PROMO_MESSAGES.flatMap((_, i) => [TRUST_SLOT, i]);
+const WIDE_SLOTS = PROMO_MESSAGES.map((_, i) => i);
+
+// Fixed-height action line. md+: shop facts stay on the left, promos rotate
+// on the right. Phones: one rotating slot that alternates facts and promos.
+// Pauses on hover/focus so a link can be clicked or read; reduced-motion
+// visitors see the facts (and on md+ the first promo) with no rotation.
 function PromoLine() {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [reduceMotion] = useState(prefersReducedMotion);
+  const [reduceMotion] = useState(() => matchesMedia("(prefers-reduced-motion: reduce)"));
+  const wide = useMediaMatch(WIDE_QUERY);
+  const slots = wide ? WIDE_SLOTS : PHONE_SLOTS;
+
+  useEffect(() => setIndex(0), [wide]);
 
   useEffect(() => {
-    if (paused || reduceMotion || PROMO_MESSAGES.length < 2) return undefined;
-    const id = setInterval(
-      () => setIndex((i) => (i + 1) % PROMO_MESSAGES.length),
-      PROMO_INTERVAL_MS
-    );
+    if (paused || reduceMotion || slots.length < 2) return undefined;
+    const id = setInterval(() => setIndex((i) => (i + 1) % slots.length), PROMO_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [paused, reduceMotion]);
+  }, [paused, reduceMotion, slots.length]);
 
+  const slot = slots[index % slots.length];
   return (
     <section
       aria-label="Promotions"
@@ -58,10 +80,17 @@ function PromoLine() {
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="h-8 md:h-auto flex md:block items-center bg-storefront-charcoal text-storefront-cream text-center text-[11px] sm:text-xs py-2 px-4 tracking-wider"
+      className="h-8 flex items-center bg-storefront-charcoal text-storefront-cream text-[11px] sm:text-xs px-4 sm:px-6 lg:px-8 tracking-wider"
     >
-      <div aria-live="polite" aria-atomic="true" className="w-full truncate">
-        <PromoMessage {...PROMO_MESSAGES[index]} />
+      <div className="max-w-7xl mx-auto w-full flex items-center justify-center md:justify-between gap-6">
+        {wide && <TrustHighlights variant="bar" className="flex-shrink-0" />}
+        <div aria-live="polite" aria-atomic="true" className="min-w-0 truncate text-center md:text-right">
+          {slot === TRUST_SLOT ? (
+            <TrustHighlights variant="bar" className="justify-center" />
+          ) : (
+            <PromoMessage {...PROMO_MESSAGES[slot]} />
+          )}
+        </div>
       </div>
     </section>
   );
@@ -127,10 +156,12 @@ export default function StorefrontHeader() {
   // strip right under the logo row (56px + 1px border); scrolling down
   // slides it up behind the logo row with a transform, so nothing below
   // moves, and the logo row's search icon takes over. md+ is unchanged.
+  // Short screens (landscape phones) never stick: the header would cover
+  // half the page.
   return (
     <>
       <header
-        className={`sticky -top-8 md:top-0 z-50 bg-storefront-cream font-sans transition-shadow duration-200 ${
+        className={`sticky -top-8 md:top-0 short:static z-50 bg-storefront-cream font-sans transition-shadow duration-200 ${
           scrolled ? (collapsed ? "shadow-sm" : "md:shadow-sm") : ""
         }`}
       >
@@ -247,7 +278,7 @@ export default function StorefrontHeader() {
       <div
         data-mobile-search-row
         aria-hidden={collapsed}
-        className={`md:hidden sticky top-[57px] z-40 font-sans transition-[transform,visibility] duration-200 ease-out motion-reduce:transition-none ${
+        className={`md:hidden sticky top-[57px] short:static z-40 font-sans transition-[transform,visibility] duration-200 ease-out motion-reduce:transition-none ${
           collapsed ? "-translate-y-full invisible" : ""
         }`}
       >

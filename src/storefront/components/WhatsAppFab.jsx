@@ -5,7 +5,9 @@ import { useCart } from "../context/CartContext";
 
 // No WhatsApp prompts in the buying path (owner 2026-11-05), and on a phone the
 // bubble sat on the Checkout / Pay button and the hold timer. Cart and checkout
-// keep their own WhatsApp link.
+// keep their own WhatsApp link. On short screens (landscape phones) it hides
+// while the sticky cart bar shows: lifted above the bar it sat mid-screen on
+// the product name; the product page has its own Ask on WhatsApp button.
 const BUYING_PATH = /^\/(cart|checkout)\/?$/;
 
 export function showsWhatsAppFab(pathname, cartOpen) {
@@ -22,7 +24,7 @@ export default function WhatsAppFab() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat on WhatsApp"
-      className="fixed bottom-6 [[data-sticky-cart]_&]:-translate-y-[72px] right-6 z-50 bg-storefront-whatsapp text-storefront-charcoal rounded-full w-14 h-14 flex items-center justify-center shadow-lg hover:scale-105 transition-transform duration-150 cursor-pointer"
+      className="fixed bottom-6 [[data-sticky-cart]_&]:-translate-y-[72px] short:[[data-sticky-cart]_&]:hidden right-6 z-50 bg-storefront-whatsapp text-storefront-charcoal rounded-full w-14 h-14 flex items-center justify-center shadow-lg hover:scale-105 transition-transform duration-150 cursor-pointer"
     >
       <MessageCircle size={26} strokeWidth={1.8} />
     </a>

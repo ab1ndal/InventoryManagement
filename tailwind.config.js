@@ -2,6 +2,10 @@ module.exports = {
   content: ["./src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
+      // Landscape phones: too short for sticky chrome to leave room for the page.
+      screens: {
+        short: { raw: "(max-height: 500px)" },
+      },
       colors: {
         primary: {
           DEFAULT: "#0066cc",
