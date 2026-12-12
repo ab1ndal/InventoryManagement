@@ -50,7 +50,13 @@ export function errorMessage(err: unknown): string {
 
 /** An HTTP error with a contract `code` (docs/.../online-orders-http-contracts.md). */
 export class ApiError extends HttpError {
-  constructor(status: number, readonly code: string, message: string) {
+  constructor(
+    status: number,
+    readonly code: string,
+    message: string,
+    /** Extra response fields the client acts on (e.g. the order a refusal is about). */
+    readonly extra: Record<string, unknown> = {},
+  ) {
     super(status, message);
   }
 }
@@ -73,7 +79,7 @@ export async function browserEndpoint(
   try {
     return json(200, await body(), cors);
   } catch (err) {
-    if (err instanceof ApiError) return json(err.status, { error: err.message, code: err.code }, cors);
+    if (err instanceof ApiError) return json(err.status, { ...err.extra, error: err.message, code: err.code }, cors);
     if (err instanceof HttpError) return json(err.status, { error: err.message }, cors);
     logEvent("error", `${name}_failed`, { error: errorMessage(err) });
     return json(500, { error: "internal error", code: "internal" }, cors);
@@ -146,6 +152,8 @@ export type OrderRow = {
   voucher_applied: number;
   credit_applied: number;
   gateway_amount: number;
+  promo_code: string | null;
+  voucher_code: string | null;
   cf_order_id: string | null;
   cf_payment_id: string | null;
   awb: string | null;
@@ -160,6 +168,7 @@ export type ProductPhotoRow = { productid: string; imageurl: string; productcolo
 export type OrderItemRow = {
   id: string;
   line_no: number;
+  variantid: string;
   product_name: string;
   productid: string;
   size: string | null;
@@ -195,6 +204,8 @@ export type Store = {
   creditBalance(authUserId: string): Promise<number | null>;
   orderByRef(ref: string): Promise<OrderRow | null>;
   orderByAttemptKey(attemptKey: string): Promise<OrderRow | null>;
+  /** pending_payment orders whose stock holds belong to this holder key, oldest first. */
+  pendingOrdersOfHolder(holderKey: string): Promise<OrderRow[]>;
   orderById(id: string): Promise<OrderRow | null>;
   orderItems(orderId: string): Promise<OrderItemRow[]>;
   voucherValue(code: string): Promise<number | null>;
@@ -211,6 +222,7 @@ export type Store = {
 
 const ORDER_COLUMNS = "id, order_ref, attempt_key, status, fulfilment, customerid, auth_user_id, contact_name, " +
   "contact_phone, contact_email, address, subtotal, promo_discount, shipping, voucher_applied, credit_applied, gateway_amount, " +
+  "promo_code, voucher_code, " +
   "cf_order_id, cf_payment_id, awb, courier, courier_name, manual_tracking_url, manual_tracking_number, leftover_voucher_id, problem, " +
   "created_at";
 
@@ -288,11 +300,27 @@ export function createStore(db: SupabaseClient): Store {
     orderByAttemptKey: (key) => orderBy("attempt_key", key),
     orderById: (id) => orderBy("id", id),
 
+    async pendingOrdersOfHolder(holderKey) {
+      // Every order's holds carry the holder key it was created with (kept even after expiry
+      // until stock_holds_purge, and moved by stock_hold_adopt on sign-in).
+      const holds = check(
+        await db.from("stock_holds").select("order_id").eq("holder_key", holderKey).not("order_id", "is", null),
+        "stock_holds by holder",
+      ) as unknown as { order_id: string }[];
+      const ids = [...new Set(holds.map((h) => String(h.order_id)))];
+      if (ids.length === 0) return [];
+      const rows = check(
+        await db.from("orders").select(ORDER_COLUMNS).in("id", ids).eq("status", "pending_payment").order("created_at"),
+        "pending orders of holder",
+      ) as unknown as Record<string, unknown>[];
+      return rows.map((r) => toOrder(r)!);
+    },
+
     async orderItems(orderId) {
       const rows = check(
         await db
           .from("order_items")
-          .select("id, line_no, product_name, productid, size, color, qty, unit_price, paid_value, status, refunded_qty, last_piece")
+          .select("id, line_no, variantid, product_name, productid, size, color, qty, unit_price, paid_value, status, refunded_qty, last_piece")
           .eq("order_id", orderId)
           .order("line_no"),
         "order_items",

@@ -70,6 +70,8 @@ export function order(over: Partial<OrderRow> = {}): OrderRow {
     voucher_applied: 0,
     credit_applied: 0,
     gateway_amount: 1080,
+    promo_code: null,
+    voucher_code: null,
     cf_order_id: "cf-1",
     cf_payment_id: null,
     awb: null,
@@ -88,6 +90,7 @@ export function item(over: Partial<OrderItemRow> = {}): OrderItemRow {
   return {
     id: "i-1",
     line_no: 1,
+    variantid: V1,
     product_name: "Silk Kurti",
     productid: "BC25001",
     size: "M",
@@ -110,6 +113,8 @@ export class FakeStore implements Store {
   variantRows: VariantRow[] = [variant()];
   credit = new Map<string, number>();
   orders: OrderRow[] = [];
+  /** Holder key of each order's stock holds, by order id. */
+  holders = new Map<string, string>();
   items = new Map<string, OrderItemRow[]>();
   vouchers = new Map<string, number>();
   photos: ProductPhotoRow[] = [];
@@ -151,6 +156,9 @@ export class FakeStore implements Store {
   }
   orderByAttemptKey(key: string) {
     return Promise.resolve(this.orders.find((o) => o.attempt_key === key) ?? null);
+  }
+  pendingOrdersOfHolder(holderKey: string) {
+    return Promise.resolve(this.orders.filter((o) => o.status === "pending_payment" && this.holders.get(o.id) === holderKey));
   }
   orderById(id: string) {
     return Promise.resolve(this.orders.find((o) => o.id === id) ?? null);

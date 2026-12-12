@@ -45,6 +45,16 @@ it("turns a non-2xx body into an OrdersApiError carrying code and status", async
   expect(createOrderMessage(err.code)).toBe("Prices updated, please review");
 });
 
+it("keeps the earlier order's ref and token on a payment_in_progress refusal", async () => {
+  supabase.functions.invoke.mockResolvedValue({
+    data: null,
+    error: httpError(409, { error: "still processing", code: "payment_in_progress", orderRef: "WEB-000041", accessToken: "tok41" }),
+  });
+  const err = await createOrder({}).catch((e) => e);
+  expect([err.code, err.orderRef, err.accessToken]).toEqual(["payment_in_progress", "WEB-000041", "tok41"]);
+  expect(createOrderMessage(err.code)).toMatch(/earlier payment is still being processed/);
+});
+
 it("marks a failure without a response as a network error", async () => {
   supabase.functions.invoke.mockResolvedValue({ data: null, error: { message: "Failed to send a request" } });
   await expect(orderStatus({ orderRef: "WEB-1", accessToken: "t" })).rejects.toMatchObject({ code: "network" });

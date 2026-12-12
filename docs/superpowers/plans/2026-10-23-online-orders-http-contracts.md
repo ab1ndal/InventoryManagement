@@ -62,7 +62,16 @@ consumed at confirm. Another holder's units → 409 `out_of_stock`.)
 (`fulfilment: "pickup"`: `address` needs only `{ name, phone, email? }`; the order stores `{ name, phone }` and ₹0 shipping.)
 Res 200: `{ orderRef: "WEB-000123", accessToken: string, paymentSessionId: string|null, cashfreeMode: "sandbox"|"production", paid: boolean }`
 (`paid: true` and `paymentSessionId: null` when credit/voucher covered everything.)
-Errors: 403 `checkout_off`; 409 `price_changed` (re-quote); 409 `out_of_stock`; 422 `invalid_address` / `not_up` / `unverifiable_pincode` / `invalid_code`; 429 `rate_limited`; 502 `gateway_error`.
+Same order again (double tap, second tab, reload: a new attemptKey): if the same holder key has a
+`pending_payment` order with identical content (variant ids + quantities, fulfilment, address lines and
+pincode, promo/voucher codes, subtotal/discount/shipping/voucher/credit/gateway amounts), that order is
+used instead of creating one: paid at Cashfree → it is confirmed and returned (`paid: true`); a payment
+on it PENDING (or SUCCESS before PAID) → 409 `payment_in_progress` with extra fields
+`{ orderRef, accessToken }` of that order; Cashfree order ACTIVE → its `orderRef` and live
+`paymentSessionId`. Not ACTIVE (none, EXPIRED, TERMINATED) → created as normal. A different order from
+the same shopper, and any other holder's order, is never touched. Earlier orders are found through
+their stock holds.
+Errors: 403 `checkout_off`; 409 `price_changed` (re-quote); 409 `out_of_stock`; 409 `payment_in_progress`; 422 `invalid_address` / `not_up` / `unverifiable_pincode` / `invalid_code`; 429 `rate_limited`; 502 `gateway_error`.
 
 ### POST `order-status`
 Req: `{ orderRef, accessToken }` (or no token with a signed-in owner's JWT)

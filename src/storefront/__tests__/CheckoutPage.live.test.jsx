@@ -602,6 +602,37 @@ it("opens Cashfree checkout and reuses the attempt key on retry", async () => {
   expect(mockApi.newAttemptKey).toHaveBeenCalledTimes(1);
 });
 
+it("goes to the earlier order when the server says it is already paid", async () => {
+  mockApi.createOrder.mockResolvedValue({ orderRef: "WEB-000041", accessToken: "tok41", paymentSessionId: null, cashfreeMode: "sandbox", paid: true });
+  renderPage();
+  fillAddress();
+  const pay = await screen.findByRole("button", { name: "Pay ₹3,080" });
+  await waitFor(() => expect(pay).toBeEnabled());
+  userEvent.click(pay);
+  expect(await screen.findByTestId("order-route")).toHaveTextContent("/order/WEB-000041?t=tok41");
+  expect(mockApi.loadCashfree).not.toHaveBeenCalled();
+});
+
+it("links to the earlier order while its payment is still being processed, and opens no payment page", async () => {
+  mockApi.createOrder.mockRejectedValueOnce(
+    new OrdersApiError("still processing", { code: "payment_in_progress", status: 409, orderRef: "WEB-000041", accessToken: "tok/41" })
+  );
+  renderPage();
+  fillAddress();
+  const pay = await screen.findByRole("button", { name: "Pay ₹3,080" });
+  await waitFor(() => expect(pay).toBeEnabled());
+  userEvent.click(pay);
+  expect(await screen.findByText(/earlier payment is still being processed/i)).toBeInTheDocument();
+  const link = screen.getByRole("link", { name: "See your earlier order" });
+  expect(link).toHaveAttribute("href", "/order/WEB-000041?t=tok%2F41");
+  expect(mockApi.loadCashfree).not.toHaveBeenCalled();
+  await waitFor(() => expect(pay).toBeEnabled());
+  mockApi.createOrder.mockRejectedValueOnce(new OrdersApiError("gateway", { code: "gateway_error", status: 502 }));
+  userEvent.click(pay);
+  expect(await screen.findByText("We couldn't start the payment. Please try again.")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "See your earlier order" })).not.toBeInTheDocument();
+});
+
 it("re-quotes and asks for review when prices changed", async () => {
   mockApi.createOrder.mockRejectedValue(new OrdersApiError("price", { code: "price_changed", status: 409 }));
   renderPage();
