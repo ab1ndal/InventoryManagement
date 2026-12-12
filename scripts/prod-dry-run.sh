@@ -20,14 +20,14 @@ if [[ "${1:-}" == "--local" ]]; then LOCAL=1; shift; fi
 
 run_sql_file() {
   if [[ $LOCAL == 1 ]]; then "$ROOT/scripts/test-db.sh" sql "$1"
-  else (cd "$ROOT" && supabase db query --linked -f "$1"); fi
+  else (cd "$ROOT" && supabase db query --remote --yes -f "$1"); fi
 }
 # Plain CSV for the snapshot: the default agent JSON carries a random boundary
 # id, so two identical snapshots would never compare equal.
 snapshot() {
   if [[ $LOCAL == 1 ]]; then
     psql -h "${TEST_DB_DIR:-${TMPDIR:-/tmp}/bc-test-db}" -p "${TEST_DB_PORT:-54329}" -U postgres -At -c "$SEQ_SNAPSHOT"
-  else (cd "$ROOT" && supabase db query --linked --agent=no -o csv "$SEQ_SNAPSHOT" 2>/dev/null); fi
+  else (cd "$ROOT" && supabase db query --remote --read-only --agent=no -o csv "$SEQ_SNAPSHOT" 2>/dev/null); fi
 }
 SEQ_SNAPSHOT="select schemaname || '.' || sequencename as seq, coalesce(last_value, 0) as last_value
   from pg_sequences where schemaname = 'public' order by 1;"
