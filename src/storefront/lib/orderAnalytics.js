@@ -36,7 +36,8 @@ function claimOnce(kind, orderRef) {
 export function trackOrderOutcome(order, confirmed) {
   if (confirmed) {
     if (claimOnce("purchase", order.orderRef)) trackEvent("purchase", purchasePayload(order));
-  } else if (order.status === "payment_failed" || order.status === "expired") {
+  } else if (order.status === "payment_failed" || order.status === "expired" || order.paymentRetry) {
+    // paymentRetry: the order stays open after a failed or dropped attempt, but the attempt itself failed.
     if (claimOnce("payment_failed", order.orderRef)) trackEvent("payment_failed", paymentFailedPayload(order));
   }
 }
