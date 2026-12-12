@@ -368,6 +368,17 @@ describe("CartContext — stock holds", () => {
     });
   });
 
+  it("sends add_to_cart_failed held_by_other when another cart has the last one", async () => {
+    mockInvoke.mockResolvedValue(
+      holdResponse([{ variantId: "v1", requested: 1, held: 0, available: 0, reason: "unavailable" }])
+    );
+    renderHarness();
+    fireEvent.click(screen.getByRole("button", { name: "add-v1" }));
+    await waitFor(() =>
+      expect(mockTrack).toHaveBeenCalledWith("add_to_cart_failed", { item_id: "p1", reason: "held_by_other" })
+    );
+  });
+
   it("does not toast on a re-check, only on a fresh add", async () => {
     renderHarness();
     fireEvent.click(screen.getByRole("button", { name: "add-v1-qty3" }));

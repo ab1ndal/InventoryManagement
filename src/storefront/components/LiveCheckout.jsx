@@ -18,6 +18,7 @@ import { rememberPendingOrder } from "../lib/pendingOrder";
 import { guestHolderKey } from "../lib/holder";
 import { pauseAnalytics, trackEvent } from "../lib/analytics";
 import { cartPayload } from "../lib/ecommerceEvents";
+import { errorCode, pincodePrefix } from "../lib/behaviourEvents";
 import { INDIAN_STATES } from "../lib/checkout";
 
 const QUOTE_DEBOUNCE_MS = 300;
@@ -110,6 +111,8 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
   const beginTracked = useRef(false);
   const shippingTracked = useRef(false);
   const autofilled = useRef({ pincode: "", city: "", state: "" });
+  // Pincode last reported by delivery_check: once per pincode, not per re-quote.
+  const checkedPincode = useRef("");
 
   const fulfilment = watch("fulfilment");
   const pickup = fulfilment === "pickup";
@@ -163,6 +166,12 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
         // Express is not offered here (or any more): the server priced standard, so show that choice.
         if (res.speed && res.speed !== speed) setSpeed(res.speed);
         setQuoteError(false);
+        if (pincode && checkedPincode.current !== pincode) {
+          checkedPincode.current = pincode;
+          const deliverable = res.pincode?.ok === true;
+          trackEvent("delivery_check", { pincode_prefix: pincodePrefix(pincode), deliverable, quote_shown: deliverable });
+          if (!deliverable) trackEvent("pincode_unserviceable", { pincode_prefix: pincodePrefix(pincode) });
+        }
         if (pincode && res.pincode?.ok) {
           onPincodePlace?.(autofillFromPincode(pincode, res.pincode, autofilled.current, getValues, setValue));
         }
@@ -176,6 +185,7 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
         if (!active) return;
         console.warn("checkout-quote failed", { code: error.code, status: error.status, message: error.message });
         setQuoteError(true);
+        trackEvent("shipping_quote_failed", { error_code: errorCode(error), fulfilment, ...(pincode && { pincode_prefix: pincodePrefix(pincode) }) });
       } finally {
         if (active) setQuoting(false);
       }
@@ -228,6 +238,9 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
   // the shopper to the first one.
   function onInvalid(errors) {
     attemptInFlight.current = false;
+    FIELD_ORDER.filter((f) => errors[f]).forEach((field) =>
+      trackEvent("checkout_field_error", { field, error_type: errors[field].type })
+    );
     const first = FIELD_ORDER.map((f) => (errors[f] ? document.getElementById(f) : null)).find(Boolean);
     if (!first) return;
     first.scrollIntoView?.({ block: "center" });
@@ -236,12 +249,14 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
 
   async function placeOrder(values) {
     if (blockReason) {
+      trackEvent("checkout_blocked", { reason: quoteError || !q ? "no_quote" : unavailable.length > 0 ? "items_unavailable" : "no_delivery" });
       attemptInFlight.current = false;
       setNotice(blockReason);
       return;
     }
     setSubmitting(true);
     trackEvent("add_payment_info", cartPayload(items, { value: q.subtotal - q.promoDiscount }));
+    let stage = "create_order";
     try {
       const payload = {
         attemptKey,
@@ -260,12 +275,14 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
         navigate(`/order/${res.orderRef}?t=${encodeURIComponent(res.accessToken)}`);
         return;
       }
+      stage = "payment_sdk";
       const cashfree = await loadCashfree(res.cashfreeMode);
       // Redirects this tab to Cashfree; it returns to /order/:ref?t=… afterwards.
       const result = await cashfree.checkout({ paymentSessionId: res.paymentSessionId, redirectTarget: "_self" });
       if (result?.error) throw new Error(result.error.message || "Payment page could not open");
     } catch (error) {
       console.warn("create-order failed", { code: error.code, status: error.status, message: error.message });
+      trackEvent(stage === "payment_sdk" ? "payment_sdk_error" : "create_order_error", { error_code: errorCode(error) });
       endAttempt();
       if (error.code === "checkout_off") {
         onCheckoutOff();

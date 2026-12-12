@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, X } from "lucide-react";
 import { useProductSearch } from "../hooks/useProductSearch";
-import { SEARCH_MIN_CHARS } from "../lib/searchUtils";
+import { SEARCH_MIN_CHARS, sanitizeSearchQuery } from "../lib/searchUtils";
 import { isSoldOut } from "../lib/stock";
 import { productPath } from "../lib/productPath";
 import SearchNoResults from "./SearchNoResults";
@@ -16,9 +16,14 @@ const LIST = { id: "search_overlay", name: "Search suggestions" };
 export default function SearchOverlay({ open, onClose }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const { results, total, loading } = useProductSearch(query);
+  const { results, total, loading, searchedFor } = useProductSearch(query);
   const inputRef = useRef(null);
   const navigate = useNavigate();
+  // The search on screen once its results have arrived, so closing the
+  // overlay on an empty one can be reported as search_no_results.
+  const settled = useRef(null);
+  const settledTerm = !loading && searchedFor && searchedFor === sanitizeSearchQuery(query) ? searchedFor : null;
+  settled.current = settledTerm ? { term: settledTerm, count: total } : null;
 
   // Focus the input on open; clear state on close so the next open starts fresh.
   useEffect(() => {
@@ -26,6 +31,10 @@ export default function SearchOverlay({ open, onClose }) {
       const t = setTimeout(() => inputRef.current?.focus(), 20);
       return () => clearTimeout(t);
     }
+    const last = settled.current;
+    settled.current = null;
+    const search = last && last.count === 0 && searchPayload(last.term);
+    if (search) trackEvent("search_no_results", search);
     setQuery("");
     setActive(0);
   }, [open]);
@@ -52,8 +61,8 @@ export default function SearchOverlay({ open, onClose }) {
   // A picked suggestion ends the search here; "See all" is counted by the results page.
   const go = (product) => {
     const search = searchPayload(clean);
-    if (search) trackEvent("search", search);
-    trackEvent("select_item", selectItemPayload(LIST, product, results.indexOf(product)));
+    if (search) trackEvent("search", { ...search, results_count: total });
+    trackEvent("select_item", { ...selectItemPayload(LIST, product, results.indexOf(product)), ...search });
     navigate(productPath(product));
     onClose();
   };

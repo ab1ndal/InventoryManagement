@@ -672,3 +672,76 @@ describe("ProductDetailPage — units held in other carts", () => {
     expect(mockAddItem).toHaveBeenCalledWith(expect.objectContaining({ variant_id: "v2", stock: 2 }));
   });
 });
+
+describe("ProductDetailPage — behaviour events", () => {
+  const SIZED = [
+    { variantid: "s1", size: "M|38", color: "Green", stock: 1 },
+    { variantid: "s2", size: "L|40", color: "Green", stock: 0 },
+    { variantid: "s3", size: "XL|42", color: "Peach", stock: 1 },
+  ];
+  const named = (name) => mockTrack.mock.calls.filter(([n]) => n === name).map(([, p]) => p);
+
+  beforeEach(() => mockTrack.mockReset());
+
+  it("sends size_select with the size and whether it is in stock in the picked colour", async () => {
+    await renderPage(PRODUCT, SIZED);
+    fireEvent.click(screen.getByRole("button", { name: "M (38)" }));
+    expect(named("size_select")).toEqual([{ item_id: "BC252742", size: "M (38)", in_stock: true }]);
+  });
+
+  it("sends sold_out_size_tap for a tap on a struck-out size, which adds nothing else", async () => {
+    await renderPage(PRODUCT, SIZED);
+    const soldOut = screen.getByRole("button", { name: "L (40), out of stock" });
+    fireEvent.pointerUp(soldOut);
+    fireEvent.click(soldOut);
+    expect(named("sold_out_size_tap")).toEqual([{ item_id: "BC252742", size: "L (40)" }]);
+    expect(named("size_select")).toEqual([]);
+  });
+
+  it("sends add_to_cart_no_size when Add to Cart is tapped before a size", async () => {
+    window.HTMLElement.prototype.scrollIntoView = jest.fn();
+    await renderPage(PRODUCT, SIZED);
+    fireEvent.click(screen.getByRole("button", { name: /choose a size/i }));
+    expect(named("add_to_cart_no_size")).toEqual([{ item_id: "BC252742", missing: "size" }]);
+    delete window.HTMLElement.prototype.scrollIntoView;
+  });
+
+  it("sends size_guide_open when the guide opens", async () => {
+    await renderPage(PRODUCT, SIZED);
+    fireEvent.click(screen.getByRole("button", { name: /size guide/i }));
+    await screen.findByRole("dialog");
+    expect(named("size_guide_open")).toEqual([{ item_id: "BC252742" }]);
+  });
+
+  it("sends photo_view once per photo, not for the first or a revisit", async () => {
+    await renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "View image 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "View image 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "View image 2" }));
+    expect(named("photo_view")).toEqual([{ item_id: "BC252742", index: 1 }]);
+  });
+
+  it("sends add_to_cart_failed held_by_other for a tap on the blocked button", async () => {
+    useVariantAvailability.mockImplementation((id) =>
+      id === "v2" ? { variant_id: "v2", stock: 1, held_by_others: 1, available: 0, my_held: 0, others_expire_at: null } : null
+    );
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Peach" }));
+    fireEvent.pointerUp(screen.getByRole("button", { name: /in someone's cart/i }));
+    expect(named("add_to_cart_failed")).toEqual([{ item_id: "BC252742", reason: "held_by_other" }]);
+  });
+
+  it("sends add_to_cart_failed sold_out for a tap on Sold out", async () => {
+    await renderPage(PRODUCT, VARIANTS.map((v) => ({ ...v, stock: 0 })));
+    fireEvent.pointerUp(screen.getByRole("button", { name: "Sold out" }));
+    expect(named("add_to_cart_failed")).toEqual([{ item_id: "BC252742", reason: "sold_out" }]);
+  });
+
+  it("sends add_to_cart_failed stock_limit when the cart already holds all the stock", async () => {
+    mockAddItem.mockReturnValue(0);
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Peach" }));
+    fireEvent.click(screen.getByRole("button", { name: /add to cart/i }));
+    expect(named("add_to_cart_failed")).toEqual([{ item_id: "BC252742", reason: "stock_limit" }]);
+  });
+});

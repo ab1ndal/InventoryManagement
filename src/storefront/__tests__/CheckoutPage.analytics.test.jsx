@@ -116,3 +116,78 @@ it("sends add_payment_info only for a valid Pay tap, and carries no personal fie
   expect(named("add_payment_info")).toEqual([["add_payment_info", { value: 2800, currency: "INR", items: [ITEM_EVENT] }]]);
   expect(JSON.stringify(mockTrack.mock.calls)).not.toMatch(/Priya|9810873280|Sihani/);
 });
+
+describe("blocked actions", () => {
+  const { OrdersApiError } = jest.requireActual("../lib/ordersApi");
+
+  async function payWithAddress() {
+    renderPage();
+    await screen.findByTestId("quote-shipping");
+    fillAddress();
+    const pay = await screen.findByRole("button", { name: "Pay ₹2,880" });
+    await waitFor(() => expect(pay).toBeEnabled());
+    userEvent.click(pay);
+  }
+
+  it("sends checkout_field_error with field names only, never the values", async () => {
+    renderPage();
+    await screen.findByTestId("quote-shipping");
+    userEvent.type(screen.getByLabelText(/^phone/i), "98108");
+    userEvent.click(screen.getByRole("button", { name: /pay|place order/i }));
+    await screen.findByText("Enter a valid 10-digit Indian mobile number");
+    const fields = named("checkout_field_error").map(([, p]) => p.field);
+    expect(fields).toEqual(expect.arrayContaining(["name", "phone"]));
+    named("checkout_field_error").forEach(([, p]) => expect(Object.keys(p).sort()).toEqual(["error_type", "field"]));
+    expect(JSON.stringify(mockTrack.mock.calls)).not.toMatch(/98108/);
+  });
+
+  it("sends delivery_check once per pincode with only its first 3 digits", async () => {
+    renderPage();
+    await screen.findByTestId("quote-shipping");
+    fillAddress();
+    await waitFor(() => expect(named("delivery_check")).toHaveLength(1));
+    expect(named("delivery_check")[0][1]).toEqual({ pincode_prefix: "201", deliverable: true, quote_shown: true });
+    expect(JSON.stringify(mockTrack.mock.calls)).not.toMatch(/201001/);
+  });
+
+  it("sends pincode_unserviceable when the pincode cannot be delivered to", async () => {
+    mockApi.quote.mockImplementation(async (p) =>
+      p.pincode ? quoteResponse({ pincode: { ok: false } }) : quoteResponse({ pincode: null, shippingSource: "none" })
+    );
+    renderPage();
+    await screen.findByTestId("quote-shipping");
+    userEvent.type(screen.getByLabelText(/pincode/i), "999999");
+    await waitFor(() => expect(named("pincode_unserviceable")).toHaveLength(1));
+    expect(named("pincode_unserviceable")[0][1]).toEqual({ pincode_prefix: "999" });
+    expect(named("delivery_check")[0][1]).toEqual({ pincode_prefix: "999", deliverable: false, quote_shown: false });
+  });
+
+  it("sends shipping_quote_failed with the error code when the quote call fails", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    mockApi.quote.mockRejectedValue(new OrdersApiError("down", { code: "quote_failed" }));
+    renderPage();
+    await waitFor(() => expect(named("shipping_quote_failed").length).toBeGreaterThan(0));
+    expect(named("shipping_quote_failed")[0][1]).toEqual({ error_code: "quote_failed", fulfilment: "ship" });
+    console.warn.mockRestore();
+  });
+
+  it("sends create_order_error with the code only", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    mockApi.createOrder.mockRejectedValue(new OrdersApiError("busy", { code: "payment_in_progress" }));
+    await payWithAddress();
+    await waitFor(() => expect(named("create_order_error")).toHaveLength(1));
+    expect(named("create_order_error")[0][1]).toEqual({ error_code: "payment_in_progress" });
+    expect(named("payment_sdk_error")).toHaveLength(0);
+    console.warn.mockRestore();
+  });
+
+  it("sends payment_sdk_error when the payment page cannot load", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    mockApi.loadCashfree.mockRejectedValue(new OrdersApiError("no sdk", { code: "sdk_load_failed" }));
+    await payWithAddress();
+    await waitFor(() => expect(named("payment_sdk_error")).toHaveLength(1));
+    expect(named("payment_sdk_error")[0][1]).toEqual({ error_code: "sdk_load_failed" });
+    expect(named("create_order_error")).toHaveLength(0);
+    console.warn.mockRestore();
+  });
+});

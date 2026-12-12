@@ -5,7 +5,8 @@ import { ShoppingBag } from "lucide-react";
 // button is off screen — above it after scrolling past, or below the fold on
 // a phone before reaching it — so a purchase button is always one tap away
 // without ever showing two at once.
-export default function StickyAddToCart({ targetRef, image, name, price, soldOut = false, label, disabled = false, onClick }) {
+// `onBlockedTap`: a tap on the disabled button (pointer events still reach it), for analytics.
+export default function StickyAddToCart({ targetRef, image, name, price, soldOut = false, label, disabled = false, onClick, onBlockedTap }) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -57,6 +58,7 @@ export default function StickyAddToCart({ targetRef, image, name, price, soldOut
           type="button"
           disabled={disabled}
           onClick={onClick}
+          onPointerUp={disabled ? onBlockedTap : undefined}
           className="flex items-center justify-center gap-2 bg-storefront-gold text-white font-sans text-[11px] tracking-[0.15em] uppercase px-5 sm:px-10 py-3.5 hover:bg-storefront-gold-dark transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0 max-w-[55%] text-center leading-snug"
         >
           {!soldOut && <ShoppingBag size={15} className="flex-shrink-0" aria-hidden="true" />}

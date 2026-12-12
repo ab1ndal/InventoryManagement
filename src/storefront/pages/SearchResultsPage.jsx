@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import ProductCard from "../components/ProductCard";
 import SearchNoResults from "../components/SearchNoResults";
@@ -33,18 +33,22 @@ export default function SearchResultsPage() {
 function SearchResults({ q }) {
   const [limit, setLimit] = useState(SEARCH_PAGE_SIZE);
   const clean = sanitizeSearchQuery(q);
-  const { results, total, loading } = useProductSearch(q, limit);
+  const { results, total, loading, searchedFor } = useProductSearch(q, limit);
   const firstLoad = loading && results.length === 0;
   const searchable = clean.length >= SEARCH_MIN_CHARS;
-  // Keyed by q, so once per search; the ref absorbs StrictMode's effect replay.
+  const searchTerm = searchPayload(clean)?.search_term;
+  const cardList = useMemo(() => ({ ...LIST, searchTerm }), [searchTerm]);
+  // Keyed by q, so once per search, sent when its first results arrive so it
+  // carries their count; the ref absorbs StrictMode's effect replay.
   const searchTracked = useRef(false);
 
   useEffect(() => {
-    if (!searchable || searchTracked.current) return;
+    if (!searchable || searchTracked.current || loading || searchedFor !== clean) return;
     searchTracked.current = true;
-    const payload = searchPayload(clean);
-    if (payload) trackEvent("search", payload);
-  }, [searchable, clean]);
+    if (!searchTerm) return;
+    trackEvent("search", { search_term: searchTerm, results_count: total });
+    if (total === 0) trackEvent("search_no_results", { search_term: searchTerm });
+  }, [searchable, loading, searchedFor, clean, searchTerm, total]);
   useItemListView(LIST, results, loading);
 
   return (
@@ -82,7 +86,7 @@ function SearchResults({ q }) {
             {results.length > 0 && (
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-5">
                 {results.map((p, i) => (
-                  <ProductCard key={p.productid} product={p} priority={i < 4} list={LIST} position={i} />
+                  <ProductCard key={p.productid} product={p} priority={i < 4} list={cardList} position={i} />
                 ))}
               </div>
             )}

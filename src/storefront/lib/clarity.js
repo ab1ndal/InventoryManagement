@@ -76,6 +76,13 @@ export function stopClarity() {
   if (wasLoaded && typeof window.clarity === "function") window.clarity("stop");
 }
 
+// Calls the Clarity API only while the tag is loaded: never before the idle
+// load, never once stopped (private address, admin), never in tests or dev.
+export function clarityCall(...args) {
+  if (state !== "loaded" || typeof window.clarity !== "function") return;
+  window.clarity(...args);
+}
+
 // Tests only: forget the state so each test starts from a fresh page load.
 export function resetClarityForTests() {
   state = "idle";
