@@ -57,14 +57,18 @@ const HIGHLIGHT_MS = 2500;
 // (sm+) self-start stops the row stretching it to the rail's height. Stacked on
 // phones it must keep the default stretch: self-start there sizes the frame
 // from its contents, so it stays collapsed until the photo has downloaded.
+// Phones cap the frame's height so the name and price show on the first
+// screen, not only the photo (half of phone product views lasted under 10s);
+// the frame stays full width and BlurFillImage picks the fit for the new shape.
+// The 18rem floor keeps the photo large on short screens.
 const GALLERY_FRAME =
-  "flex-1 sm:self-start aspect-[3/4] md:max-w-[calc((100svh-182px)*0.75)] bg-storefront-cream";
+  "flex-1 sm:self-start aspect-[3/4] max-h-[max(18rem,calc(100svh-33rem))] sm:max-h-none md:max-w-[calc((100svh-182px)*0.75)] bg-storefront-cream";
 
 function BackToShopLink({ group }) {
   return (
     <Link
       to={group ? `/collections/${group.slug}` : "/shop"}
-      className="inline-flex items-center gap-1.5 text-[10px] font-sans tracking-[0.15em] uppercase text-storefront-muted hover:text-storefront-charcoal transition-colors mb-8"
+      className="inline-flex items-center gap-1.5 text-[10px] font-sans tracking-[0.15em] uppercase text-storefront-muted hover:text-storefront-charcoal transition-colors mb-4 sm:mb-8"
     >
       <ArrowLeft size={11} />
       {group ? group.title : "Shop"}
@@ -76,9 +80,9 @@ function BackToShopLink({ group }) {
 // the photo frame keeps its place and the footer stays below the fold.
 function ProductLoading() {
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-28 min-h-svh">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-8 pb-28 min-h-svh">
       <BackToShopLink />
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1.1fr_1fr] gap-10 lg:gap-16">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1.1fr_1fr] gap-6 sm:gap-10 lg:gap-16">
         <div className="flex flex-col-reverse sm:flex-row gap-3">
           <div className="hidden sm:block sm:w-[72px] flex-shrink-0" />
           <div data-testid="product-loading-frame" className={`${GALLERY_FRAME} flex items-center justify-center`}>
@@ -140,7 +144,7 @@ function ProductGallery({ paths, name, active, onSelect, onEnlarge }) {
               aria-label={`View image ${i + 1}`}
               aria-current={i === active}
               onClick={() => onSelect(i)}
-              className={`relative w-16 sm:w-full aspect-[3/4] flex-shrink-0 overflow-hidden border transition-colors duration-200 cursor-pointer ${
+              className={`relative w-12 sm:w-full aspect-[3/4] flex-shrink-0 overflow-hidden border transition-colors duration-200 cursor-pointer ${
                 i === active
                   ? "border-storefront-gold"
                   : "border-storefront-border/60 hover:border-storefront-charcoal/50"
@@ -444,11 +448,11 @@ function ProductDetail({ publicId, param }) {
         type="product"
         image={ogImage}
       />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-28">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-8 pb-28">
         {/* Breadcrumb */}
         <BackToShopLink group={categoryGroup(product.categoryid)} />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1.1fr_1fr] gap-10 lg:gap-16">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1.1fr_1fr] gap-6 sm:gap-10 lg:gap-16">
           {/* Gallery — stays in view on desktop while the info column scrolls.
               The sticky header is 150px tall on md+, so stick 16px below it. */}
           <div className="md:sticky md:top-[166px] md:self-start">
@@ -463,7 +467,10 @@ function ProductDetail({ publicId, param }) {
 
           {/* Info */}
           <div className="flex flex-col">
-            <h1 className="font-display text-3xl lg:text-4xl font-semibold text-storefront-charcoal leading-tight mb-3">
+            {/* Smaller on phones only via max-sm: a responsive sm:text-3xl
+                would bring its own line height and override leading-tight
+                on tablets and laptops. */}
+            <h1 className="font-display text-3xl max-sm:text-2xl max-sm:leading-tight lg:text-4xl font-semibold text-storefront-charcoal leading-tight mb-3">
               {product.name}
             </h1>
 
