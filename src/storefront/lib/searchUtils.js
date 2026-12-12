@@ -54,7 +54,7 @@ const CONCEPT_WORDS = {
   winter: ["winter", "wool", "velvet", "tweed", "shawl", "jacket"],
   wedding: ["wedding", "sherwani", "lehenga", "jodhpuri"],
   party: ["party", "gown", "cord"],
-  festive: ["festive", "silk", "lehenga", "sharara", "sherwani"],
+  festive: ["festive", "lehenga", "sharara", "sherwani"],
   formal: ["formal", "blazer", "coat", "shirt"],
 };
 
