@@ -62,14 +62,15 @@ consumed at confirm. Another holder's units → 409 `out_of_stock`.)
 (`fulfilment: "pickup"`: `address` needs only `{ name, phone, email? }`; the order stores `{ name, phone }` and ₹0 shipping.)
 Res 200: `{ orderRef: "WEB-000123", accessToken: string, paymentSessionId: string|null, cashfreeMode: "sandbox"|"production", paid: boolean }`
 (`paid: true` and `paymentSessionId: null` when credit/voucher covered everything.)
-One payable Cashfree order per holder: a new attemptKey first settles the same holder key's earlier
-`pending_payment` orders (found through their stock holds; other holders' orders are never touched).
-Paid at Cashfree → that earlier order is confirmed and returned instead (`paid: true`, its own
-`orderRef`); a payment on it still in progress (PENDING/SUCCESS payment, TERMINATION_REQUESTED, or
-Cashfree refused/timed out on Terminate Order) → 409 `payment_in_progress` with extra fields
-`{ orderRef, accessToken }` of the earlier order; otherwise it is terminated at Cashfree
-(`PATCH /orders/{id}` `order_status: TERMINATED`) and `online_order_fail(.., 'expired', ..)` here, then
-the new order is created. The same attemptKey retried never runs this step.
+Same order again (double tap, second tab, reload: a new attemptKey): if the same holder key has a
+`pending_payment` order with identical content (variant ids + quantities, fulfilment, address lines and
+pincode, promo/voucher codes, subtotal/discount/shipping/voucher/credit/gateway amounts), that order is
+used instead of creating one: paid at Cashfree → it is confirmed and returned (`paid: true`); a payment
+on it PENDING (or SUCCESS before PAID) → 409 `payment_in_progress` with extra fields
+`{ orderRef, accessToken }` of that order; Cashfree order ACTIVE → its `orderRef` and live
+`paymentSessionId`. Not ACTIVE (none, EXPIRED, TERMINATED) → created as normal. A different order from
+the same shopper, and any other holder's order, is never touched. Earlier orders are found through
+their stock holds.
 Errors: 403 `checkout_off`; 409 `price_changed` (re-quote); 409 `out_of_stock`; 409 `payment_in_progress`; 422 `invalid_address` / `not_up` / `unverifiable_pincode` / `invalid_code`; 429 `rate_limited`; 502 `gateway_error`.
 
 ### POST `order-status`

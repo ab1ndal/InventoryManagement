@@ -152,6 +152,8 @@ export type OrderRow = {
   voucher_applied: number;
   credit_applied: number;
   gateway_amount: number;
+  promo_code: string | null;
+  voucher_code: string | null;
   cf_order_id: string | null;
   cf_payment_id: string | null;
   awb: string | null;
@@ -166,6 +168,7 @@ export type ProductPhotoRow = { productid: string; imageurl: string; productcolo
 export type OrderItemRow = {
   id: string;
   line_no: number;
+  variantid: string;
   product_name: string;
   productid: string;
   size: string | null;
@@ -219,6 +222,7 @@ export type Store = {
 
 const ORDER_COLUMNS = "id, order_ref, attempt_key, status, fulfilment, customerid, auth_user_id, contact_name, " +
   "contact_phone, contact_email, address, subtotal, promo_discount, shipping, voucher_applied, credit_applied, gateway_amount, " +
+  "promo_code, voucher_code, " +
   "cf_order_id, cf_payment_id, awb, courier, courier_name, manual_tracking_url, manual_tracking_number, leftover_voucher_id, problem, " +
   "created_at";
 
@@ -316,7 +320,7 @@ export function createStore(db: SupabaseClient): Store {
       const rows = check(
         await db
           .from("order_items")
-          .select("id, line_no, product_name, productid, size, color, qty, unit_price, paid_value, status, refunded_qty, last_piece")
+          .select("id, line_no, variantid, product_name, productid, size, color, qty, unit_price, paid_value, status, refunded_qty, last_piece")
           .eq("order_id", orderId)
           .order("line_no"),
         "order_items",

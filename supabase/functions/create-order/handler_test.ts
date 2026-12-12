@@ -2,7 +2,6 @@ import { assert, assertEquals } from "@std/assert";
 import { handler } from "./handler.ts";
 import { sha256Hex } from "../_shared/context.ts";
 import { CashfreeError } from "../_shared/cashfree.ts";
-import { reconcilePayment } from "../_shared/confirm.ts";
 import {
   ambiguousCfError,
   ATTEMPT,
@@ -11,6 +10,7 @@ import {
   definiteCfError,
   fakeShiprocket,
   FakeStore,
+  item,
   order,
   ORIGIN,
   post,
@@ -43,8 +43,16 @@ function withCreate(store: FakeStore, gateway?: number) {
       subtotal: Number(p.subtotal),
       shipping: Number(p.shipping),
       gateway_amount: gateway ?? Number(p.gateway_amount),
+      promo_discount: Number(p.promo_discount),
+      voucher_applied: Number(p.voucher_applied),
+      credit_applied: Number(p.credit_applied),
+      promo_code: (p.promo_code as string | null) ?? null,
+      voucher_code: (p.voucher_code as string | null) ?? null,
+      fulfilment: p.fulfilment as "ship" | "pickup",
+      address: p.address as unknown as Record<string, unknown>,
     });
     store.orders.push(o);
+    store.items.set(o.id, (args.p_items as Record<string, unknown>[]).map((i, n) => item({ id: `i-${n}`, variantid: String(i.variant_id), qty: Number(i.qty) })));
     if (p.holder_key) store.holders.set(o.id, String(p.holder_key));
     return [{ order_id: o.id, order_ref: o.order_ref, created: true }];
   };
@@ -352,167 +360,136 @@ Deno.test("create-order: units held by others → 409 out_of_stock before any or
   assertEquals(deps.store.callsTo("online_order_create"), []);
 });
 
-// ---------------------------------------------------------------- one payable order per shopper
+// ---------------------------------------------------------------- same order again → one payment
 
 const HOLDER = "g:55555555-5555-4555-8555-555555555555";
 const OTHER_HOLDER = "g:77777777-7777-4777-8777-777777777777";
+const ATTEMPT_2 = "88888888-8888-4888-8888-888888888888";
 
-/** online_order_fail stand-in: pending_payment → the given status (holds released), else a no-op. */
-function failLikeDb(store: FakeStore) {
-  store.impls.online_order_fail = (a) => {
-    const o = store.orders.find((x) => x.order_ref === a.p_order_ref);
-    if (o?.status === "pending_payment") o.status = String(a.p_status);
-    return null;
-  };
-}
-
-/** A shopper with an earlier checkout still pending_payment, its Cashfree order ACTIVE. */
-function earlierCheckout(holder = HOLDER, ref = "WEB-000041", id = "o-old") {
-  const store = withCreate(new FakeStore());
-  failLikeDb(store);
-  const deps = testDeps({ store });
-  const old = addEarlier(deps, holder, ref, id);
-  return { store, deps, old };
-}
-
-function addEarlier(deps: ReturnType<typeof testDeps>, holder: string, ref: string, id: string) {
-  const old = order({ id, order_ref: ref, attempt_key: `66666666-6666-4666-8666-${id.padStart(12, "0").slice(-12)}`, cf_order_id: `cf-${ref}` });
+/** A pending order of `holder` identical to body() (V1 ×1, ship, same address, ₹1,080), Cashfree ACTIVE. */
+function addEarlier(deps: ReturnType<typeof testDeps>, holder = HOLDER, ref = "WEB-000041", id = "o-old") {
+  const old = order({ id, order_ref: ref, attempt_key: `66666666-6666-4666-8666-${ref.replace(/\D/g, "").padStart(12, "0")}`, cf_order_id: `cf-${ref}` });
   deps.store.orders.push(old);
   deps.store.holders.set(id, holder);
-  deps.cashfree.orders.set(ref, {
-    cfOrderId: `cf-${ref}`,
-    orderRef: ref,
-    status: "ACTIVE",
-    amount: 1080,
-    currency: "INR",
-    paymentSessionId: `session-${ref}`,
-  });
+  deps.store.items.set(id, [item({ id: `i-${id}`, variantid: V1, qty: 1 })]);
+  deps.cashfree.orders.set(ref, { cfOrderId: `cf-${ref}`, orderRef: ref, status: "ACTIVE", amount: 1080, currency: "INR", paymentSessionId: `session-${ref}` });
   return old;
 }
 
-const fnOrder = (store: FakeStore) => store.calls.map((c) => c.fn).filter((f) => f === "online_order_fail" || f === "online_order_create");
+function setup() {
+  const store = withCreate(new FakeStore());
+  const deps = testDeps({ store });
+  return { store, deps, old: addEarlier(deps) };
+}
 
-Deno.test("create-order ONE-PAYABLE: a second checkout terminates the earlier order, expires it, then creates the new one", async () => {
-  const { store, deps, old } = earlierCheckout();
-  const res = await handler(post(URL_, body({ holderKey: HOLDER })), deps);
-  const json = await res.json();
-  assertEquals([res.status, json.orderRef, json.paymentSessionId, json.paid], [200, "WEB-000042", "session-WEB-000042", false]);
-  assertEquals(deps.cashfree.terminated, ["WEB-000041"]);
-  assertEquals(deps.cashfree.orders.get("WEB-000041")?.status, "TERMINATED");
-  const [fail] = store.callsTo("online_order_fail");
-  assertEquals([fail.p_order_ref, fail.p_status], ["WEB-000041", "expired"]);
-  assertEquals(old.status, "expired");
-  assertEquals(fnOrder(store), ["online_order_fail", "online_order_create"], "earlier holds released before the new order");
+async function send(deps: ReturnType<typeof testDeps>, b: unknown, headers: Record<string, string> = {}) {
+  const res = await handler(post(URL_, b, headers), deps);
+  return { res, json: await res.json() };
+}
+
+const repeat = (over: Record<string, unknown> = {}) => body({ holderKey: HOLDER, ...over });
+
+/** The positive control every test ends with: an identical repeat now pays the ACTIVE earlier order. */
+async function expectResumed(deps: ReturnType<typeof testDeps>, ref: string, b = repeat()) {
+  const before = deps.store.callsTo("online_order_create").length;
+  const { res, json } = await send(deps, b);
+  assertEquals([res.status, json.orderRef, json.paymentSessionId, json.paid], [200, ref, `session-${ref}`, false]);
+  assertEquals(deps.store.callsTo("online_order_create").length, before, "nothing new created");
+}
+
+Deno.test("create-order REPEAT: identical order again → the earlier order and its live session, no new order", async () => {
+  const { store, deps } = setup();
+  await expectResumed(deps, "WEB-000041");
+  assertEquals(deps.cashfree.created.length, 0, "no second Cashfree order");
+  assertEquals(store.calls.some((c) => c.fn === "online_order_fail"), false);
 });
 
-Deno.test("create-order ONE-PAYABLE: earlier order already paid at Cashfree → confirmed and returned, no new order", async () => {
-  const { store, deps, old } = earlierCheckout();
+Deno.test("create-order REPEAT: a different order from the same shopper is created; the earlier one is left alone", async () => {
+  const variations: Record<string, unknown>[] = [
+    { items: [{ variantId: V1, qty: 2 }] },
+    { address: { ...address, line1: "2 MG Road" } },
+    { address: { ...address, pincode: "201002" } },
+    { fulfilment: "pickup", address: { name: "Asha Gupta", phone: "98765 43210" } },
+  ];
+  for (const v of variations) {
+    const { store, deps, old } = setup();
+    const { res, json } = await send(deps, repeat(v));
+    assertEquals([res.status, json.orderRef], [200, "WEB-000042"], JSON.stringify(v));
+    assertEquals([old.status, deps.cashfree.orders.get("WEB-000041")?.status], ["pending_payment", "ACTIVE"]);
+    assertEquals(store.calls.some((c) => c.fn === "online_order_fail"), false);
+    // and the new order repeated with another attemptKey is itself the one paid
+    await expectResumed(deps, "WEB-000042", repeat({ ...v, attemptKey: ATTEMPT_2 }));
+  }
+  const { deps } = setup();
+  deps.store.orders[0].promo_code = "DIWALI10";
+  assertEquals((await send(deps, repeat())).json.orderRef, "WEB-000042", "different code → different order");
+});
+
+Deno.test("create-order REPEAT: identical but the earlier Cashfree order is no longer ACTIVE → a new order", async () => {
+  for (const status of [null, "EXPIRED", "TERMINATED"] as const) {
+    const { deps } = setup();
+    if (status === null) deps.cashfree.orders.delete("WEB-000041");
+    else deps.cashfree.orders.set("WEB-000041", { ...deps.cashfree.orders.get("WEB-000041")!, status, paymentSessionId: null });
+    const { res, json } = await send(deps, repeat());
+    assertEquals([res.status, json.orderRef], [200, "WEB-000042"], String(status));
+    await expectResumed(deps, "WEB-000042", repeat({ attemptKey: ATTEMPT_2 }));
+  }
+});
+
+Deno.test("create-order REPEAT: the same attemptKey retried still returns its own order", async () => {
+  const { deps, old } = setup();
+  await expectResumed(deps, "WEB-000041");
+  const { json } = await send(deps, repeat({ attemptKey: old.attempt_key }));
+  assertEquals([json.orderRef, json.paymentSessionId], ["WEB-000041", "session-WEB-000041"]);
+  assertEquals(deps.store.callsTo("online_order_create").length, 0);
+});
+
+Deno.test("create-order REPEAT: another shopper's identical order (same phone) is never used or touched", async () => {
+  const store = withCreate(new FakeStore());
+  const deps = testDeps({ store });
+  const theirs = addEarlier(deps, OTHER_HOLDER, "WEB-000040", "o-theirs");
+  const { json } = await send(deps, repeat());
+  assertEquals(json.orderRef, "WEB-000042");
+  assertEquals([theirs.status, deps.cashfree.orders.get("WEB-000040")?.status], ["pending_payment", "ACTIVE"]);
+  // a signed-in shopper is matched by u:<uid> only, never by the guest key in the body
+  const user = await send(deps, repeat({ attemptKey: ATTEMPT_2 }), { authorization: "Bearer user.jwt" });
+  assertEquals(user.json.orderRef, "WEB-000042", "the guest's order is not the user's");
+  addEarlier(deps, `u:${USER}`, "WEB-000039", "o-user");
+  const again = await send(deps, repeat({ attemptKey: "99999999-9999-4999-8999-999999999999" }), { authorization: "Bearer user.jwt" });
+  assertEquals([again.json.orderRef, again.json.paymentSessionId], ["WEB-000039", "session-WEB-000039"]);
+});
+
+Deno.test("create-order REPEAT: earlier identical order already paid at Cashfree → that order, paid, no new order", async () => {
+  const { store, deps, old } = setup();
   store.impls.online_order_confirm_payment = confirmLikeDb(store);
   deps.cashfree.pay(old);
-  const res = await handler(post(URL_, body({ holderKey: HOLDER })), deps);
-  const json = await res.json();
+  const { res, json } = await send(deps, repeat());
   assertEquals([res.status, json.orderRef, json.paymentSessionId, json.paid], [200, "WEB-000041", null, true]);
   assertEquals(old.status, "paid");
   assertEquals(store.tokenHashes.get("o-old"), await sha256Hex(json.accessToken), "the returned token opens that order");
-  assertEquals(store.callsTo("online_order_create"), []);
-  assertEquals([deps.cashfree.created.length, deps.cashfree.terminated.length], [0, 0]);
+  assertEquals([store.callsTo("online_order_create").length, deps.cashfree.created.length], [0, 0]);
 });
 
-Deno.test("create-order ONE-PAYABLE: a payment still in progress on the earlier order → 409, nothing terminated or created", async () => {
-  const { store, deps } = earlierCheckout();
-  deps.cashfree.payments.set("WEB-000041", [{ cfPaymentId: "p-1", status: "PENDING", amount: 1080, currency: "INR", time: null }]);
-  const token = "earlier-token";
-  store.impls.online_order_access_ok = async (a) => a.p_token_hash === (await sha256Hex(token));
-  const cfOld = deps.cashfree.orders.get("WEB-000041")!;
-  deps.cashfree.orders.set("WEB-000041", { ...cfOld, returnUrl: `https://www.bindalscreations.com/order/WEB-000041?t=${token}` });
-  const res = await handler(post(URL_, body({ holderKey: HOLDER })), deps);
-  const json = await res.json();
-  assertEquals([res.status, json.code, json.orderRef, json.accessToken], [409, "payment_in_progress", "WEB-000041", token]);
-  assertEquals(store.tokenHashes.has("o-old"), false, "the return URL token is kept, not rotated");
-  assertEquals([deps.cashfree.terminated.length, deps.cashfree.created.length], [0, 0]);
-  assertEquals(fnOrder(store), []);
-});
-
-Deno.test("create-order ONE-PAYABLE: Cashfree refusing (or timing out on) the terminate → 409, earlier order left pending", async () => {
-  for (const err of [new CashfreeError(400, "order_terminate_failed", "PATCH: payment in progress"), new CashfreeError(0, "timeout", "PATCH: timed out")]) {
-    const { store, deps, old } = earlierCheckout();
-    deps.cashfree.terminateError = err;
-    const res = await handler(post(URL_, body({ holderKey: HOLDER })), deps);
-    const json = await res.json();
-    assertEquals([res.status, json.code, json.orderRef], [409, "payment_in_progress", "WEB-000041"]);
-    assert(typeof json.accessToken === "string" && json.accessToken.length > 0);
-    assertEquals(store.tokenHashes.get("o-old"), await sha256Hex(json.accessToken));
-    assertEquals([old.status, deps.cashfree.terminated], ["pending_payment", ["WEB-000041"]]);
-    assertEquals(fnOrder(store), []);
-  }
-  const { store, deps } = earlierCheckout();
-  deps.cashfree.terminateStatus = "TERMINATION_REQUESTED";
-  const res = await handler(post(URL_, body({ holderKey: HOLDER })), deps);
-  assertEquals([res.status, (await res.json()).code], [409, "payment_in_progress"]);
-  assertEquals(fnOrder(store), []);
-});
-
-Deno.test("create-order ONE-PAYABLE: retrying the new order's attemptKey returns it and never terminates it", async () => {
-  const { store, deps } = earlierCheckout();
-  const first = await (await handler(post(URL_, body({ holderKey: HOLDER })), deps)).json();
-  const again = await handler(post(URL_, body({ holderKey: HOLDER })), deps);
-  const json = await again.json();
-  assertEquals([again.status, json.orderRef, json.paymentSessionId], [200, first.orderRef, first.paymentSessionId]);
-  assertEquals(deps.cashfree.terminated, ["WEB-000041"], "only the earlier order");
-  assertEquals(store.callsTo("online_order_create").length, 1);
-  assertEquals(store.orders.find((o) => o.order_ref === "WEB-000042")?.status, "pending_payment");
-});
-
-Deno.test("create-order ONE-PAYABLE: another shopper's pending order (same phone even) is never touched", async () => {
-  const { store, deps, old } = earlierCheckout();
-  const theirs = addEarlier(deps, OTHER_HOLDER, "WEB-000040", "o-theirs");
-  const signedIn = addEarlier(deps, `u:${USER}`, "WEB-000039", "o-user");
-  assertEquals([theirs.contact_phone, signedIn.contact_phone], [old.contact_phone, old.contact_phone]);
-  const res = await handler(post(URL_, body({ holderKey: HOLDER })), deps);
-  assertEquals(res.status, 200);
-  assertEquals(deps.cashfree.terminated, ["WEB-000041"]);
-  assertEquals(store.callsTo("online_order_fail").map((a) => a.p_order_ref), ["WEB-000041"]);
-  assertEquals([theirs.status, signedIn.status], ["pending_payment", "pending_payment"]);
-  assertEquals([deps.cashfree.orders.get("WEB-000040")?.status, deps.cashfree.orders.get("WEB-000039")?.status], ["ACTIVE", "ACTIVE"]);
-});
-
-Deno.test("create-order ONE-PAYABLE: a signed-in shopper's earlier order is found by u:<uid>, not by a guest key in the body", async () => {
-  const { store, deps } = earlierCheckout(`u:${USER}`);
-  addEarlier(deps, HOLDER, "WEB-000040", "o-guest");
-  const res = await handler(post(URL_, body({ holderKey: HOLDER }), { authorization: "Bearer user.jwt" }), deps);
-  assertEquals(res.status, 200);
-  assertEquals(deps.cashfree.terminated, ["WEB-000041"]);
-  assertEquals(store.orders.find((o) => o.order_ref === "WEB-000040")?.status, "pending_payment");
-});
-
-Deno.test("create-order ONE-PAYABLE: a late success on the terminated order is refunded, never kept", async () => {
-  const { store, deps, old } = earlierCheckout();
-  // The new order now holds the units, so the late order cannot re-take them (DB: holds unavailable).
-  store.impls.online_order_confirm_payment = confirmLikeDb(store, { holdsGone: true });
-  assertEquals((await handler(post(URL_, body({ holderKey: HOLDER })), deps)).status, 200);
-  deps.cashfree.pay(old, "late-pay");
-  const r = await reconcilePayment(deps, "WEB-000041");
-  assertEquals(r, { outcome: "refund_required", refunds: ["AUTO-WEB-000041"] });
-  assertEquals(deps.cashfree.createdRefunds, [{ orderRef: "WEB-000041", refundId: "AUTO-WEB-000041", amount: 1080 }]);
-  assertEquals(store.orders.find((o) => o.order_ref === "WEB-000042")?.status, "pending_payment");
-});
-
-Deno.test("create-order ONE-PAYABLE: earlier order with no Cashfree order, or already EXPIRED there, is expired without a terminate call", async () => {
-  for (const cfStatus of [null, "EXPIRED"] as const) {
-    const { store, deps, old } = earlierCheckout();
-    if (cfStatus === null) deps.cashfree.orders.delete("WEB-000041");
-    else deps.cashfree.orders.set("WEB-000041", { ...deps.cashfree.orders.get("WEB-000041")!, status: cfStatus });
-    const res = await handler(post(URL_, body({ holderKey: HOLDER })), deps);
-    assertEquals([res.status, (await res.json()).orderRef], [200, "WEB-000042"]);
-    assertEquals([deps.cashfree.terminated.length, old.status], [0, "expired"]);
-    assertEquals(fnOrder(store), ["online_order_fail", "online_order_create"]);
+Deno.test("create-order REPEAT: a payment still in progress on the earlier order → 409 with a link to it", async () => {
+  for (const status of ["PENDING", "SUCCESS"] as const) {
+    const { store, deps } = setup();
+    deps.cashfree.payments.set("WEB-000041", [{ cfPaymentId: "p-1", status, amount: 1080, currency: "INR", time: null }]);
+    const token = "earlier-token";
+    const hash = await sha256Hex(token);
+    store.impls.online_order_access_ok = (a) => a.p_token_hash === hash;
+    const cfOld = deps.cashfree.orders.get("WEB-000041")!;
+    deps.cashfree.orders.set("WEB-000041", { ...cfOld, returnUrl: `https://www.bindalscreations.com/order/WEB-000041?t=${token}` });
+    const { res, json } = await send(deps, repeat());
+    assertEquals([res.status, json.code, json.orderRef, json.accessToken], [409, "payment_in_progress", "WEB-000041", token]);
+    assertEquals(store.tokenHashes.has("o-old"), false, "the return URL token is kept, not rotated");
+    assertEquals([store.callsTo("online_order_create").length, deps.cashfree.created.length], [0, 0]);
   }
 });
 
-Deno.test("create-order ONE-PAYABLE: Cashfree unreachable while checking the earlier order → 502, no new order", async () => {
-  const { store, deps, old } = earlierCheckout();
+Deno.test("create-order REPEAT: Cashfree unreachable while checking the earlier order → 502, no new order", async () => {
+  const { store, deps } = setup();
   deps.cashfree.getPayments = () => Promise.reject(new CashfreeError(0, "timeout", "GET payments: timed out"));
-  const res = await handler(post(URL_, body({ holderKey: HOLDER })), deps);
-  assertEquals([res.status, (await res.json()).code], [502, "gateway_error"]);
-  assertEquals([old.status, fnOrder(store)], ["pending_payment", []]);
+  const { res, json } = await send(deps, repeat());
+  assertEquals([res.status, json.code], [502, "gateway_error"]);
+  assertEquals(store.callsTo("online_order_create").length, 0);
 });

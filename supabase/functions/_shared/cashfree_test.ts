@@ -287,20 +287,3 @@ Deno.test("verifyCashfreeSignature is usable without a client (webhook handler)"
 Deno.test("createCashfree refuses empty credentials", () => {
   assertThrows(() => createCashfree({ clientId: "", clientSecret: "x", env: "sandbox", fetch: fakeFetch(hang).fetch }));
 });
-
-Deno.test("terminateOrder: PATCH /orders/{ref} with order_status TERMINATED, returns the order", async () => {
-  const { cf, calls } = client(() => jsonResponse(200, { ...createdBody, order_status: "TERMINATED" }));
-  const o = await cf.terminateOrder("WEB-000001");
-  assertEquals(o.status, "TERMINATED");
-  assertEquals(calls.length, 1);
-  assertEquals([calls[0].method, calls[0].url], ["PATCH", "https://sandbox.cashfree.com/pg/orders/WEB-000001"]);
-  assertEquals(calls[0].body, { order_status: "TERMINATED" });
-  assertEquals(calls[0].headers.get("x-api-version"), CASHFREE_API_VERSION);
-});
-
-Deno.test("terminateOrder: a refusal (payment in progress) is a definite CashfreeError", async () => {
-  const { cf } = client(() => jsonResponse(400, { message: "order cannot be terminated", code: "order_terminate_failed" }));
-  const err = await assertRejects(() => cf.terminateOrder("WEB-000001"), CashfreeError);
-  assertEquals([err.status, err.ambiguous], [400, false]);
-  await assertRejects(() => cf.terminateOrder("bad ref!"), RangeError);
-});

@@ -70,6 +70,8 @@ export function order(over: Partial<OrderRow> = {}): OrderRow {
     voucher_applied: 0,
     credit_applied: 0,
     gateway_amount: 1080,
+    promo_code: null,
+    voucher_code: null,
     cf_order_id: "cf-1",
     cf_payment_id: null,
     awb: null,
@@ -88,6 +90,7 @@ export function item(over: Partial<OrderItemRow> = {}): OrderItemRow {
   return {
     id: "i-1",
     line_no: 1,
+    variantid: V1,
     product_name: "Silk Kurti",
     productid: "BC25001",
     size: "M",
@@ -197,11 +200,6 @@ export class FakeCashfree implements CashfreeClient {
   createdRefunds: { orderRef: string; refundId: string; amount: number }[] = [];
   getOrderCalls = 0;
   createError: Error | null = null;
-  terminated: string[] = [];
-  /** Thrown by terminateOrder (e.g. Cashfree refusing while a payment is in progress). */
-  terminateError: Error | null = null;
-  /** Status terminateOrder leaves the order in. */
-  terminateStatus: CfOrder["status"] = "TERMINATED";
 
   createOrder(input: CreateOrderInput) {
     this.created.push(input);
@@ -223,15 +221,6 @@ export class FakeCashfree implements CashfreeClient {
   }
   getPayments(orderRef: string) {
     return Promise.resolve(this.payments.get(orderRef) ?? []);
-  }
-  terminateOrder(orderRef: string) {
-    this.terminated.push(orderRef);
-    if (this.terminateError) return Promise.reject(this.terminateError);
-    const o = this.orders.get(orderRef);
-    if (!o) return Promise.reject(new CashfreeError(404, "order_not_found", "PATCH: not found"));
-    const next = { ...o, status: this.terminateStatus, paymentSessionId: null };
-    this.orders.set(orderRef, next);
-    return Promise.resolve(next);
   }
   createRefund(orderRef: string, refund: { refundId: string; amount: number; note?: string }) {
     this.createdRefunds.push({ orderRef, refundId: refund.refundId, amount: refund.amount });

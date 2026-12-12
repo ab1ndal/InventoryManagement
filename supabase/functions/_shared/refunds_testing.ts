@@ -319,7 +319,6 @@ export class FakeCashfree {
       createOrder: notUsed,
       getOrder: notUsed,
       getPayments: notUsed,
-      terminateOrder: notUsed,
       verifyWebhook: notUsed,
       createRefund: (orderRef, { refundId, amount }) => {
         this.createCalls.push({ orderRef, refundId, amount });
