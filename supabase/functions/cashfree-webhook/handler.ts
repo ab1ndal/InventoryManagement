@@ -2,23 +2,27 @@
  * POST cashfree-webhook (plan Task 5, R4, R5, R13). No CORS.
  *
  * The signature is checked over the raw body text before anything is
- * parsed (401 when it fails). After that the answer is always 200, because
- * Cashfree retries until it gets one and every action here is idempotent:
+ * parsed (401 when it fails). After that the answer is 200, or 500 when
+ * processing threw (DB / Cashfree unreachable) so Cashfree redelivers it
+ * (3 retries over ~40 min); every action here is idempotent:
  *   PAYMENT_SUCCESS_WEBHOOK      → reconcilePayment (re-reads Cashfree; R4)
  *   PAYMENT_FAILED / USER_DROPPED → order event only (R5: the order stays
  *                                   payable until Cashfree expires it)
  *   REFUND_STATUS_WEBHOOK        → online_refund_set_status for our refund
  *                                   legs (refund_id = leg id); AUTO-… refunds
- *                                   are only logged on the order
+ *                                   are logged on the order, and a cancelled /
+ *                                   rejected / failed one re-runs its
+ *                                   auto_refund job (online_auto_refund_recheck)
  *   AUTO_REFUND_STATUS_WEBHOOK   → logged
- * Processing errors are logged, not returned: the order-status poll and the
- * run-jobs expiry sweep reconcile anything a lost webhook leaves behind.
+ * The order-status poll and the run-jobs expiry sweep reconcile anything a
+ * lost webhook leaves behind; owed refunds are retried by their auto_refund job.
  */
 
 import { json } from "../_shared/http.ts";
 import type { CfRefundStatus } from "../_shared/cashfree.ts";
 import { type AppDeps, errorMessage, logEvent } from "../_shared/context.ts";
 import { reconcilePayment } from "../_shared/confirm.ts";
+import { DEAD_REFUND_STATUSES } from "../_shared/jobs/auto_refund.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -77,6 +81,11 @@ async function process(deps: AppDeps, type: string, data: Json): Promise<void> {
       };
       if (refundId?.startsWith("AUTO-")) {
         await logOnOrder(deps, ref, "auto_refund_status", info);
+        // The job re-reads Cashfree itself; this only wakes it up.
+        if (ref && DEAD_REFUND_STATUSES.has(status) && (await deps.store.orderByRef(ref))) {
+          await deps.store.rpc("online_auto_refund_recheck", { p_order_ref: ref, p_refund_id: refundId });
+          deps.kickJobs();
+        }
         return;
       }
       if (!refundId || !UUID_RE.test(refundId)) {
@@ -127,6 +136,7 @@ export async function handler(req: Request, deps: AppDeps): Promise<Response> {
     await process(deps, type, obj(body.data));
   } catch (err) {
     logEvent("error", "cashfree_webhook_failed", { type, error: errorMessage(err) });
+    return json(500, { error: "processing failed" });
   }
   return json(200, { ok: true });
 }

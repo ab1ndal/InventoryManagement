@@ -5,11 +5,17 @@
  * Modes (body `{ "mode": ... }` or `?mode=`):
  *   jobs (default) — online_jobs_claim → handlerFor(kind) → online_job_finish.
  *     A handler that throws, or a kind without a handler, finishes ok=false;
- *     the DB backs off and flags the order after 10 attempts.
+ *     the DB backs off and flags the order after 10 attempts (auto_refund jobs
+ *     never stop: owed money keeps retrying hourly; see jobs/auto_refund.ts).
  *   expire — R5: each pending order older than 45 min is checked with
  *     Cashfree: PAID → the confirm path; EXPIRED/TERMINATED or never created
  *     → online_order_fail(expired); still ACTIVE after 24 h → problem flag.
  *     Also purges stock holds expired over a day ago (stock_holds_purge).
+ *   refund_check (daily) — automatic refunds owed over 24 h and not settled for
+ *     good are re-read from Cashfree: SUCCESS → settled; still moving → the shop
+ *     is emailed once; nothing live → the auto_refund job runs again
+ *     (jobs/auto_refund.ts checkOpenAutoRefunds). Shop refund legs are polled
+ *     hourly by refund-sweeper instead.
  */
 
 import { json } from "../_shared/http.ts";
@@ -17,6 +23,7 @@ import { constantTimeEqual } from "../_shared/cashfree.ts";
 import { type AppDeps, errorMessage, logEvent } from "../_shared/context.ts";
 import { reconcilePayment } from "../_shared/confirm.ts";
 import { handlerFor as defaultHandlerFor } from "../_shared/jobs/index.ts";
+import { checkOpenAutoRefunds } from "../_shared/jobs/auto_refund.ts";
 import type { JobContext, JobHandler, OrderJob } from "../_shared/jobs/types.ts";
 
 export const CLAIM_LIMIT = 10;
@@ -38,7 +45,14 @@ export function authorized(req: Request, env: { cronSecret: string; serviceRoleK
 }
 
 /** An order_jobs row as online_jobs_claim returns it. */
-export type ClaimedJob = { id: string; order_id: string; kind: string; ref_id: string | null; attempts: number };
+export type ClaimedJob = {
+  id: string;
+  order_id: string;
+  kind: string;
+  ref_id: string | null;
+  attempts: number;
+  data?: Record<string, unknown> | null;
+};
 
 /** Handlers see `kind:ref_id` (e.g. refund_notify:<refund uuid>); handlerFor dispatches on the part before ':'. */
 export function toOrderJob(row: ClaimedJob): OrderJob {
@@ -47,6 +61,7 @@ export function toOrderJob(row: ClaimedJob): OrderJob {
     order_id: row.order_id,
     kind: row.ref_id ? `${row.kind}:${row.ref_id}` : row.kind,
     attempts: row.attempts,
+    data: row.data ?? {},
   };
 }
 
@@ -148,6 +163,7 @@ export async function handler(req: Request, deps: RunJobsDeps): Promise<Response
   try {
     if (mode === "" || mode === "jobs") return json(200, { mode: "jobs", ...(await runJobs(deps)) });
     if (mode === "expire") return json(200, { mode: "expire", ...(await expireStale(deps)) });
+    if (mode === "refund_check") return json(200, { mode: "refund_check", ...(await checkOpenAutoRefunds(deps)) });
     return json(400, { error: `unknown mode ${mode}` });
   } catch (err) {
     logEvent("error", "run_jobs_failed", { mode, error: errorMessage(err) });

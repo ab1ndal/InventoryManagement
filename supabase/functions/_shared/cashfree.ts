@@ -111,6 +111,10 @@ export type CfRefund = {
   refundId: string;
   status: CfRefundStatus;
   amount: number;
+  /** The payment refunded (REST returns a string, the webhook a number); null when absent. */
+  cfPaymentId?: string | null;
+  /** MERCHANT_INITIATED | PAYMENT_AUTO_REFUND | UNRECONCILED_AUTO_REFUND; null when absent. */
+  refundType?: string | null;
 };
 
 export type CashfreeClient = {
@@ -124,6 +128,8 @@ export type CashfreeClient = {
   ): Promise<CfRefund>;
   /** null when Cashfree has no such refund. */
   getRefund(orderRef: string, refundId: string): Promise<CfRefund | null>;
+  /** Every refund on the order, ours and Cashfree's own auto refunds. */
+  listRefunds(orderRef: string): Promise<CfRefund[]>;
   verifyWebhook(rawBody: string, signature: string, timestamp: string): Promise<boolean>;
 };
 
@@ -230,6 +236,8 @@ export function createCashfree(config: CashfreeConfig): CashfreeClient {
       refundId: String(d.refund_id ?? ""),
       status: String(d.refund_status) as CfRefundStatus,
       amount: Number(d.refund_amount),
+      cfPaymentId: d.cf_payment_id === null || d.cf_payment_id === undefined ? null : String(d.cf_payment_id),
+      refundType: typeof d.refund_type === "string" ? d.refund_type : null,
     };
   }
 
@@ -341,7 +349,7 @@ export function createCashfree(config: CashfreeConfig): CashfreeClient {
       assertRef(orderRef, ORDER_REF_RE, "order ref");
       assertRef(refundId, REFUND_ID_RE, "refund id");
       try {
-        // UNVERIFIED: GET /orders/{order_id}/refunds/{refund_id} (not in our notes).
+        // GET /pg/orders/{order_id}/refunds/{refund_id}; 404 refund_not_found (Cashfree refunds skill §Step 2, REFERENCE.md errors).
         const { data } = await call(
           "GET",
           `/orders/${encodeURIComponent(orderRef)}/refunds/${encodeURIComponent(refundId)}`,
@@ -351,6 +359,16 @@ export function createCashfree(config: CashfreeConfig): CashfreeClient {
         if (err instanceof CashfreeError && err.status === 404) return null;
         throw err;
       }
+    },
+
+    async listRefunds(orderRef) {
+      assertRef(orderRef, ORDER_REF_RE, "order ref");
+      // GET /pg/orders/{order_id}/refunds (Cashfree refunds skill: PGOrderFetchRefunds).
+      const { data } = await call("GET", `/orders/${encodeURIComponent(orderRef)}/refunds`);
+      if (!Array.isArray(data)) {
+        throw new CashfreeError(200, "bad_response", "GET refunds: expected an array");
+      }
+      return data.map((r: Record<string, unknown>) => parseRefund(r));
     },
 
     verifyWebhook(rawBody, signature, timestamp) {
