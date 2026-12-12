@@ -14,7 +14,9 @@
  *   manual_tracking  {orderId, carrier?, trackingNumber?}  manual order: carrier name and its tracking number (empty clears)
  *   mark_ready       {orderId}                   store pickup: paid (shelf checked) → ready_for_pickup | cancelled
  *   mark_collected   {orderId}                   store pickup: ready_for_pickup → delivered
- *   cancel           {orderId, opKey, reason}    paid, processed (stock confirmed, no shipper booked), ready_for_pickup (store pickup), or packed (manual)
+ *   cancel           {orderId, opKey, reason, requestedBy, refundChoice?}  paid, processed (stock confirmed, no shipper booked), ready_for_pickup (store pickup), or packed (manual).
+ *                    requestedBy shop | customer; refundChoice original (default) | store_credit (customer only,
+ *                    not shipped: 400 credit_needs_customer, 409 already_shipped)
  *   retry            {orderId}                   re-run failed jobs / resume Process
  *   send_back        {orderId, opKey, manualCancelConfirmed?}                  stalled Choose / Process → processed (paid only when it has no plan)
  *   rebook           {orderId, opKey, parcelLost, note, manualCancelConfirmed?} packed/shipped → paid | cancelled
@@ -158,6 +160,10 @@ function awaitingShipper(order: OrderRow): boolean {
 }
 
 const MANUAL_COURIERS: readonly ManualCourier[] = ["porter", "self"];
+const CANCEL_REQUESTERS = ["shop", "customer"] as const;
+const CANCEL_REFUND_CHOICES = ["original", "store_credit"] as const;
+/** The parcel has left the shop (pickup: collected). Same list as orderHelpers.js SHIPPED_STATUSES. */
+const SHIPPED_STATUSES: readonly string[] = ["shipped", "out_for_delivery", "delivered", "rto", "rto_received"];
 const MANUAL_STAGES: readonly ManualStage[] = ["packed", "shipped", "out_for_delivery"];
 
 function enumField<T extends string>(body: Record<string, unknown>, key: string, allowed: readonly T[]): T {
@@ -388,7 +394,21 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         const orderId = uuidField(body, "orderId");
         const opKey = textField(body, "opKey");
         const reason = textField(body, "reason");
-        const r = await runCancel(ship, orderId, user.id, opKey, reason);
+        const requestedBy = enumField(body, "requestedBy", CANCEL_REQUESTERS);
+        const refundChoice = body.refundChoice === undefined
+          ? "original"
+          : enumField(body, "refundChoice", CANCEL_REFUND_CHOICES);
+        if (refundChoice === "store_credit") {
+          // Owner rule 2026-12-12: store credit only when the customer asked, before the order ships.
+          if (requestedBy !== "customer") {
+            return fail(400, "credit_needs_customer", "store credit is only for a cancel the customer asked for");
+          }
+          const current = await deps.db.getOrder(orderId);
+          if (current && SHIPPED_STATUSES.includes(current.status)) {
+            return fail(409, "already_shipped", `store credit is only offered before the order ships (order is ${current.status})`);
+          }
+        }
+        const r = await runCancel(ship, orderId, user.id, opKey, reason, { requestedBy, refundChoice });
         if (r.kind === "busy") return fail(409, "busy", "another staff action holds this order");
         // Already cancelled (e.g. by a rebook that refunded everything): nothing to do.
         if (r.kind === "bad_state" && r.status === "cancelled") return await orderBody(orderId);

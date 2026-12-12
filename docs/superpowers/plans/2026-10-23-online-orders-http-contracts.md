@@ -141,7 +141,10 @@ Req: `{ action: "set_availability", orderId, itemId, availableQty }`
      // sent on crossing into shipped carries the number.
    | `{ action: "mark_ready", orderId }`               // pickup: paid (shelf checked) → ready_for_pickup (billId) or cancelled (nothing available; refundId)
    | `{ action: "mark_collected", orderId }`           // pickup: ready_for_pickup → delivered (delivered_at = now)
-   | `{ action: "cancel", orderId, opKey, reason }`    // paid, processed (stock confirmed, no shipper booked), ready_for_pickup, or packed on a manual order
+   | `{ action: "cancel", orderId, opKey, reason, requestedBy, refundChoice? }`    // paid, processed (stock confirmed, no shipper booked), ready_for_pickup, or packed on a manual order
+     // requestedBy "shop" | "customer" (required). refundChoice "original" (default) | "store_credit": store credit
+     // only when the customer asked and the order has not shipped (400 credit_needs_customer, 409 already_shipped);
+     // it completes at once (store credit email). Original → refund started email.
    | `{ action: "retry", orderId }`              // re-runs failed job(s) / resumes process
    | `{ action: "rto_received", orderId }`           // rto → rto_received: records the parcel only; refundId null (on a repeat: the RTO refund, if checked)
    | `{ action: "rto_check", orderId, items: [{ itemId, receivedUnits, restockUnits }], note? }`
@@ -175,7 +178,7 @@ Res 200: `{ ok: true, order: <orders row>, refundId?: string, billId?: number, p
 - `return_preview` → `{ ok, preview: { credit_part, gateway_part, shipping, total } }` (no `order`).
 - `return_receive` → also `status` (`refunded` | `rejected`), `refund`, and `refundId` when a refund was created.
 - `return_cancel`, `mark_delivered` → just the order.
-Errors: 400 `invalid_request` (bad/missing field; `note` blank, `parcelLost` / `manualCancelConfirmed` not boolean; return actions: bad `reason`, `contactedAt` / `deliveredAt` not an ISO timestamp with zone, `items` empty or listing an item twice, `units` not a positive integer, `refundChoice` not store_credit / original, `receivedUnits` / `restockUnits` not non-negative integers or restock above received, `contentType` not an allowed image type, `trackingUrl` not an https:// link), 403 `forbidden` (`manualCancelConfirmed: true` from a non-superadmin, `set_live`, or `mark_delivered` of a non-Porter order, from an admin), 404 `not_found` (unknown `returnId` on add-photo / receive / cancel, unknown `photoId`), 409 `busy` (another staff action holds the order), 409 `bad_state`, 409 `price_changed` (choose_shipper, with `options`), 502 `courier_error` (order left in `processing` with `process_error`; Retry resumes).
+Errors: 400 `invalid_request` (bad/missing field; `note` blank, `parcelLost` / `manualCancelConfirmed` not boolean; return actions: bad `reason`, `contactedAt` / `deliveredAt` not an ISO timestamp with zone, `items` empty or listing an item twice, `units` not a positive integer, `refundChoice` not store_credit / original, `requestedBy` not shop / customer, `receivedUnits` / `restockUnits` not non-negative integers or restock above received, `contentType` not an allowed image type, `trackingUrl` not an https:// link), 403 `forbidden` (`manualCancelConfirmed: true` from a non-superadmin, `set_live`, or `mark_delivered` of a non-Porter order, from an admin), 404 `not_found` (unknown `returnId` on add-photo / receive / cancel, unknown `photoId`), 409 `busy` (another staff action holds the order), 409 `bad_state`, 409 `price_changed` (choose_shipper, with `options`), 502 `courier_error` (order left in `processing` with `process_error`; Retry resumes).
 
 `cancel` on an order that is already `cancelled` (e.g. by a rebook that refunded everything) → 200 with the order and no `refundId`.
 

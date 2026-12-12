@@ -1169,12 +1169,16 @@ export async function runChooseManual(
 
 export type CancelOutcome = { kind: "cancelled"; refundId: string | null; problem: string | null } | Refused;
 
+/** Who asked to cancel, and where the money goes (store credit: customer asked, not shipped). */
+export type CancelRequest = { requestedBy: "shop" | "customer"; refundChoice: "original" | "store_credit" };
+
 export async function runCancel(
   deps: ShipDeps,
   orderId: string,
   actor: string,
   opKey: string,
   reason: string,
+  request: CancelRequest,
 ): Promise<CancelOutcome> {
   const { db } = deps;
   const claim = await db.rpc<ClaimResult>("online_order_claim", {
@@ -1192,6 +1196,8 @@ export async function runCancel(
       p_order_id: orderId,
       p_actor: actor,
       p_reason: reason,
+      p_requested_by: request.requestedBy,
+      p_refund_choice: request.refundChoice,
     });
   } catch (err) {
     await recordError(db, orderId, err, opKey);

@@ -260,19 +260,25 @@ Deno.test("all units unavailable → Shiprocket order cancelled, refund returned
 
 Deno.test("cancel before AWB: DB cancel + refund, then Shiprocket order cancelled", async () => {
   const { db, sr, call } = setup();
-  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked" });
+  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked", requestedBy: "shop" });
   assertEquals(r.status, 200);
   assertEquals(r.body.refundId, "refund-cancel");
   assertEquals(r.body.order.status, "cancelled");
   assertEquals(db.fns(), ["online_order_claim", "online_order_cancel"]);
-  assertEquals(db.calls[1].args, { p_order_id: ORDER_ID, p_actor: ADMIN, p_reason: "customer asked" });
+  assertEquals(db.calls[1].args, {
+    p_order_id: ORDER_ID,
+    p_actor: ADMIN,
+    p_reason: "customer asked",
+    p_requested_by: "shop",
+    p_refund_choice: "original",
+  });
   assertEquals(sr.methods(), ["cancel"]);
   assertEquals(sr.calls[0].args, [[111]]);
 });
 
 Deno.test("cancel after AWB: no Shiprocket cancel, problem set, still cancelled + refunded", async () => {
   const { db, sr, call } = setup({ awb: "AWB9" });
-  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked" });
+  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked", requestedBy: "shop" });
   assertEquals(r.status, 200);
   assertEquals(r.body.refundId, "refund-cancel");
   assertEquals(sr.calls.length, 0);
@@ -283,7 +289,7 @@ Deno.test("cancel after AWB: no Shiprocket cancel, problem set, still cancelled 
 Deno.test("cancel: Shiprocket cancel failure → problem set, order still cancelled", async () => {
   const { db, sr, call } = setup();
   sr.failOnce.add("cancel");
-  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked" });
+  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked", requestedBy: "shop" });
   assertEquals(r.status, 200);
   assert(String(db.order.problem).includes("Shiprocket cancel failed"));
 });
@@ -295,10 +301,64 @@ Deno.test("cancel while processing → 409 busy; missing reason → 400", async 
     op_action: "process",
     op_lease_until: new Date(Date.now() + 60_000).toISOString(),
   });
-  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "x" });
+  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "x", requestedBy: "shop" });
   assertEquals([r.status, r.body.code], [409, "busy"]);
-  const noReason = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: " " });
+  const noReason = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: " ", requestedBy: "shop" });
   assertEquals(noReason.status, 400);
+});
+
+const CANCEL = { action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked" };
+
+Deno.test("cancel: customer asks for store credit before shipping → choice passed to the DB cancel", async () => {
+  const { db, call } = setup();
+  const r = await call({ ...CANCEL, requestedBy: "customer", refundChoice: "store_credit" });
+  assertEquals([r.status, r.body.order.status], [200, "cancelled"]);
+  assertEquals(db.fns(), ["online_order_claim", "online_order_cancel"]);
+  assertEquals(
+    [db.calls[1].args.p_requested_by, db.calls[1].args.p_refund_choice],
+    ["customer", "store_credit"],
+  );
+});
+
+Deno.test("cancel: refundChoice defaults to the original payment", async () => {
+  const { db, call } = setup();
+  const r = await call({ ...CANCEL, requestedBy: "customer" });
+  assertEquals(r.status, 200);
+  assertEquals(
+    [db.calls[1].args.p_requested_by, db.calls[1].args.p_refund_choice],
+    ["customer", "original"],
+  );
+});
+
+Deno.test("cancel: requestedBy required; bad requestedBy / refundChoice → 400, nothing called", async () => {
+  for (
+    const body of [
+      CANCEL,
+      { ...CANCEL, requestedBy: "staff" },
+      { ...CANCEL, requestedBy: "customer", refundChoice: "credit" },
+    ]
+  ) {
+    const { db, sr, call } = setup();
+    const r = await call(body);
+    assertEquals([r.status, r.body.code], [400, "invalid_request"], JSON.stringify(body));
+    assertEquals([db.calls, sr.methods()], [[], []]);
+  }
+});
+
+Deno.test("cancel: store credit when the shop cancels → 400 credit_needs_customer, nothing called", async () => {
+  const { db, sr, call } = setup();
+  const r = await call({ ...CANCEL, requestedBy: "shop", refundChoice: "store_credit" });
+  assertEquals([r.status, r.body.code], [400, "credit_needs_customer"]);
+  assertEquals([db.calls, sr.methods(), db.order.status], [[], [], "paid"]);
+});
+
+Deno.test("cancel: store credit after the order shipped → 409 already_shipped, nothing called", async () => {
+  for (const status of ["shipped", "out_for_delivery", "delivered", "rto", "rto_received"]) {
+    const { db, sr, call } = setup({ status });
+    const r = await call({ ...CANCEL, requestedBy: "customer", refundChoice: "store_credit" });
+    assertEquals([r.status, r.body.code], [409, "already_shipped"], status);
+    assertEquals([db.calls, sr.methods()], [[], []], status);
+  }
 });
 
 Deno.test("retry on a paid order: resets jobs, never creates a Shiprocket order (made at booking)", async () => {
@@ -376,7 +436,7 @@ Deno.test("set_live: admin → 403; superadmin → DB function", async () => {
 
 Deno.test("cancel on an order a rebook already cancelled → 200 with the order, no refundId", async () => {
   const { db, sr, call } = setup({ status: "cancelled" });
-  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked" });
+  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked", requestedBy: "shop" });
   assertEquals(r.status, 200);
   assertEquals(r.body.ok, true);
   assertEquals(r.body.order.status, "cancelled");
@@ -780,6 +840,7 @@ for (
       orderId: ORDER_ID,
       opKey: "c-1",
       reason: "customer asked",
+      requestedBy: "shop",
     }],
     ["send_back", { ...STUCK, awb: "AWB1" }, SEND_BACK],
   ] as const
@@ -835,7 +896,7 @@ Deno.test("pickup: mark_collected → delivered; from paid → 409 bad_state", a
 
 Deno.test("pickup: cancel from ready_for_pickup → claim + DB cancel, no Shiprocket call or problem", async () => {
   const { db, sr, call } = setup({ ...PICKUP, status: "ready_for_pickup", bill_id: 77 });
-  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "not collected" });
+  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "not collected", requestedBy: "shop" });
   assertEquals([r.status, r.body.order.status, r.body.refundId], [200, "cancelled", "refund-cancel"]);
   assertEquals(db.fns(), ["online_order_claim", "online_order_cancel"]);
   assertEquals([sr.methods(), db.order.problem], [[], null]);
@@ -1049,7 +1110,7 @@ Deno.test("manual_advance with a number: saved before the advance that queues th
 Deno.test("cancel: a manual order at processed or packed cancels, without a second Shiprocket cancel", async () => {
   for (const status of ["processed", "packed"]) {
     const { db, sr, call } = setup({ ...PROCESSED, status, sr_order_id: "111" });
-    const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked" });
+    const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked", requestedBy: "shop" });
     assertEquals([r.status, r.body.order.status, r.body.refundId], [200, "cancelled", "refund-cancel"], status);
     assertEquals([sr.methods(), db.order.problem], [[], null]);
   }
@@ -1057,7 +1118,7 @@ Deno.test("cancel: a manual order at processed or packed cancels, without a seco
 
 Deno.test("cancel: a manual order already picked up is refused", async () => {
   const { sr, call } = setup({ ...PROCESSED, status: "shipped" });
-  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked" });
+  const r = await call({ action: "cancel", orderId: ORDER_ID, opKey: "c-1", reason: "customer asked", requestedBy: "shop" });
   assertEquals([r.status, r.body.code], [409, "bad_state"]);
   assertEquals(sr.methods(), []);
 });
