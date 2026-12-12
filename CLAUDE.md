@@ -101,6 +101,8 @@ Use the output (not `schema/*.sql` files) as ground truth for current column nam
 
 New migrations go in `schema/migration_*.sql`. Never edit existing `schema/*.sql` table files.
 
+To try a migration and its `schema/test_*.sql` on live data, use `scripts/prod-dry-run.sh <files>` (one transaction, always rolled back). Never hand-wrap files in begin/rollback: sequences ignore rollback, so every test order used up a real WEB- order number. The script swaps the order-number counter for a temporary one and fails if a real number moved. For a throwaway local database, use `scripts/test-db.sh`.
+
 ## graphify
 
 This project has a graphify knowledge graph at graphify-out/.
