@@ -341,7 +341,7 @@ export function createCashfree(config: CashfreeConfig): CashfreeClient {
       assertRef(orderRef, ORDER_REF_RE, "order ref");
       assertRef(refundId, REFUND_ID_RE, "refund id");
       try {
-        // UNVERIFIED: GET /orders/{order_id}/refunds/{refund_id} (not in our notes).
+        // GET /pg/orders/{order_id}/refunds/{refund_id}; 404 refund_not_found (Cashfree refunds skill §Step 2, REFERENCE.md errors).
         const { data } = await call(
           "GET",
           `/orders/${encodeURIComponent(orderRef)}/refunds/${encodeURIComponent(refundId)}`,

@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { handler, legStatus } from "./handler.ts";
-import { confirmLikeDb, FakeStore, order, signedWebhook, testDeps } from "../_shared/pay_testing.ts";
+import { confirmLikeDb, FakeStore, fakeJobQueue, order, signedWebhook, testDeps } from "../_shared/pay_testing.ts";
+import { runAutoRefund } from "../_shared/jobs/auto_refund.ts";
 
 const LEG = "55555555-5555-4555-8555-555555555555";
 
@@ -45,8 +46,11 @@ Deno.test("webhook: bad signature or tampered body → 401 and no DB/Cashfree ca
 
 Deno.test("webhook: success for an expired order with holds gone → one AUTO refund across retries", async () => {
   const { deps } = setup(order({ status: "expired" }), { holdsGone: true });
+  const queue = fakeJobQueue(deps.store);
   deps.cashfree.pay(deps.store.orders[0]);
   for (let i = 0; i < 2; i++) assertEquals((await handler(await signedWebhook(success), deps)).status, 200);
+  assertEquals(queue.of("auto_refund").length, 1);
+  await runAutoRefund(deps, queue.asOrderJob(queue.of("auto_refund")[0]));
   assertEquals(deps.cashfree.createdRefunds, [{ orderRef: "WEB-000001", refundId: "AUTO-WEB-000001", amount: 1080 }]);
 });
 
@@ -98,13 +102,13 @@ Deno.test("webhook: refund status → online_refund_set_status on the leg; AUTO-
   ]);
 });
 
-Deno.test("webhook: verified but failing processing still answers 200; unknown order / type ignored", async () => {
+Deno.test("webhook: verified but failing processing → 500 so Cashfree redelivers; unknown order / type ignored", async () => {
   const { deps, store } = setup();
   store.impls.online_refund_set_status = () => {
     throw new Error("leg not found");
   };
   const refund = { type: "REFUND_STATUS_WEBHOOK", data: { refund: { refund_id: LEG, refund_status: "SUCCESS" } } };
-  assertEquals((await handler(await signedWebhook(refund), deps)).status, 200);
+  assertEquals((await handler(await signedWebhook(refund), deps)).status, 500);
   const other = { ...success, data: { ...success.data, order: { order_id: "WEB-777777" } } };
   assertEquals((await handler(await signedWebhook(other), deps)).status, 200);
   assertEquals((await handler(await signedWebhook({ type: "PAYMENT_CHARGES_WEBHOOK", data: {} }), deps)).status, 200);

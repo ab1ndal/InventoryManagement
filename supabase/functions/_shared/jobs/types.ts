@@ -12,6 +12,8 @@ export type OrderJob = {
   order_id: string;
   kind: string; // e.g. "shiprocket_create", "email_confirmed", "refund_notify:<refund uuid>"
   attempts: number;
+  /** order_jobs.data: job input (auto_refund, auto_refund_alert); {} for the other kinds. */
+  data?: Record<string, unknown>;
 };
 
 export type Mailer = {

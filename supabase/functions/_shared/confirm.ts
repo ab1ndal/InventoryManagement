@@ -12,8 +12,11 @@
  * payment on a paid order, an R4 mismatch) is refunded automatically:
  *   refund_id = `AUTO-<ref>` for the order's own payment,
  *   `AUTO-<ref>-<cf_payment_id>` (≤ 40 chars) for any further payment.
- * Get Refund is checked first and the refund id doubles as Cashfree's
- * idempotency key, so retries never pay out twice.
+ * The refund is recorded as an auto_refund order job (online_auto_refund_owed)
+ * before anything else and sent by run-jobs (jobs/auto_refund.ts), which
+ * retries until Cashfree accepts it. Recording is idempotent per refund id,
+ * and the refund id doubles as Cashfree's idempotency key, so retries never
+ * pay out twice.
  */
 
 import { type CashfreeClient, type CfPayment, toCfAmount } from "./cashfree.ts";
@@ -54,26 +57,16 @@ export async function confirmNoGateway(deps: ConfirmDeps, orderRef: string): Pro
   return res;
 }
 
-async function refundOnce(
-  deps: ConfirmDeps & { cashfree: CashfreeClient },
-  order: OrderRow,
-  refundId: string,
-  amount: number,
-  reason: string,
-): Promise<void> {
-  const existing = await deps.cashfree.getRefund(order.order_ref, refundId);
-  if (existing) return;
-  const r = await deps.cashfree.createRefund(order.order_ref, {
-    refundId,
-    amount,
-    note: `Automatic refund: ${reason}`,
-  });
-  logEvent("warn", "auto_refund_created", { orderRef: order.order_ref, refundId, amount, reason });
-  await deps.store.rpc("online_order_log_event", {
+/** Durably records the refund as owed; run-jobs (kicked by the caller) sends it to Cashfree. */
+async function oweRefund(deps: ConfirmDeps, order: OrderRow, refundId: string, p: CfPayment, reason: string): Promise<void> {
+  const created = await deps.store.rpc<boolean>("online_auto_refund_owed", {
     p_order_ref: order.order_ref,
-    p_kind: "auto_refund_created",
-    p_data: { refund_id: refundId, cf_refund_id: r.cfRefundId, amount, reason, refund_status: r.status },
+    p_refund_id: refundId,
+    p_cf_payment_id: p.cfPaymentId,
+    p_amount: toCfAmount(p.amount),
+    p_reason: reason,
   });
+  if (created) logEvent("warn", "auto_refund_owed", { orderRef: order.order_ref, refundId, amount: p.amount, reason });
 }
 
 /**
@@ -123,9 +116,10 @@ export async function reconcilePayment(deps: ConfirmDeps, orderRef: string): Pro
     const refunds: string[] = [];
     for (const [i, p] of payments.entries()) {
       const id = autoRefundId(orderRef, i === 0 ? null : p.cfPaymentId);
-      await refundOnce(d, order, id, p.amount, "payment_mismatch");
+      await oweRefund(d, order, id, p, "payment_mismatch");
       refunds.push(id);
     }
+    deps.kickJobs();
     return { outcome: "refund_required", refunds };
   }
 
@@ -135,7 +129,7 @@ export async function reconcilePayment(deps: ConfirmDeps, orderRef: string): Pro
     const res = await confirmOne(d, order, p);
     if (res.result === "refund_required") {
       const id = autoRefundId(orderRef, i === 0 && res.reason !== "duplicate_payment" ? null : p.cfPaymentId);
-      await refundOnce(d, order, id, p.amount, res.reason);
+      await oweRefund(d, order, id, p, res.reason);
       refunds.push(id);
     } else if (kept?.outcome !== "confirmed") {
       kept = { outcome: res.result, status: res.status };

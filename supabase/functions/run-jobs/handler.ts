@@ -5,7 +5,8 @@
  * Modes (body `{ "mode": ... }` or `?mode=`):
  *   jobs (default) — online_jobs_claim → handlerFor(kind) → online_job_finish.
  *     A handler that throws, or a kind without a handler, finishes ok=false;
- *     the DB backs off and flags the order after 10 attempts.
+ *     the DB backs off and flags the order after 10 attempts (auto_refund jobs
+ *     never stop: owed money keeps retrying hourly; see jobs/auto_refund.ts).
  *   expire — R5: each pending order older than 45 min is checked with
  *     Cashfree: PAID → the confirm path; EXPIRED/TERMINATED or never created
  *     → online_order_fail(expired); still ACTIVE after 24 h → problem flag.
@@ -38,7 +39,14 @@ export function authorized(req: Request, env: { cronSecret: string; serviceRoleK
 }
 
 /** An order_jobs row as online_jobs_claim returns it. */
-export type ClaimedJob = { id: string; order_id: string; kind: string; ref_id: string | null; attempts: number };
+export type ClaimedJob = {
+  id: string;
+  order_id: string;
+  kind: string;
+  ref_id: string | null;
+  attempts: number;
+  data?: Record<string, unknown> | null;
+};
 
 /** Handlers see `kind:ref_id` (e.g. refund_notify:<refund uuid>); handlerFor dispatches on the part before ':'. */
 export function toOrderJob(row: ClaimedJob): OrderJob {
@@ -47,6 +55,7 @@ export function toOrderJob(row: ClaimedJob): OrderJob {
     order_id: row.order_id,
     kind: row.ref_id ? `${row.kind}:${row.ref_id}` : row.kind,
     attempts: row.attempts,
+    data: row.data ?? {},
   };
 }
 

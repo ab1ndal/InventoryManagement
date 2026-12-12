@@ -200,6 +200,8 @@ export class FakeCashfree implements CashfreeClient {
   createdRefunds: { orderRef: string; refundId: string; amount: number }[] = [];
   getOrderCalls = 0;
   createError: Error | null = null;
+  /** When set, createRefund rejects with it (nothing is created). */
+  refundError: Error | null = null;
 
   createOrder(input: CreateOrderInput) {
     this.created.push(input);
@@ -223,6 +225,7 @@ export class FakeCashfree implements CashfreeClient {
     return Promise.resolve(this.payments.get(orderRef) ?? []);
   }
   createRefund(orderRef: string, refund: { refundId: string; amount: number; note?: string }) {
+    if (this.refundError) return Promise.reject(this.refundError);
     this.createdRefunds.push({ orderRef, refundId: refund.refundId, amount: refund.amount });
     const r: CfRefund = { cfRefundId: `cfr-${refund.refundId}`, refundId: refund.refundId, status: "PENDING", amount: refund.amount };
     this.refunds.set(`${orderRef}/${refund.refundId}`, r);
@@ -361,3 +364,46 @@ export function confirmLikeDb(store: FakeStore, opts: { holdsGone?: boolean } = 
   };
 }
 
+
+export type FakeJob = { order_id: string; kind: string; ref_id: string; status: string; data: Record<string, unknown> };
+
+/**
+ * Mimics the order_jobs side of migration_auto_refund_retry.sql: owed refunds and alerts are
+ * unique per (order, kind, ref_id); recheck makes a done auto_refund job pending again.
+ */
+export function fakeJobQueue(store: FakeStore) {
+  const jobs: FakeJob[] = [];
+  const add = (order_id: string, kind: string, ref_id: string, data: Record<string, unknown>) => {
+    if (jobs.some((j) => j.order_id === order_id && j.kind === kind && j.ref_id === ref_id)) return false;
+    jobs.push({ order_id, kind, ref_id, status: "pending", data });
+    return true;
+  };
+  store.impls.online_auto_refund_owed = (a) => {
+    const o = store.orders.find((x) => x.order_ref === a.p_order_ref)!;
+    return add(o.id, "auto_refund", String(a.p_refund_id), {
+      order_ref: o.order_ref,
+      cf_payment_id: a.p_cf_payment_id,
+      amount: a.p_amount,
+      reason: a.p_reason,
+    });
+  };
+  store.impls.online_auto_refund_alert = (a) =>
+    add(String(a.p_order_id), "auto_refund_alert", String(a.p_key), a.p_data as Record<string, unknown>);
+  store.impls.online_auto_refund_recheck = (a) => {
+    const o = store.orders.find((x) => x.order_ref === a.p_order_ref)!;
+    const id = String(a.p_refund_id);
+    const j = jobs.find((x) =>
+      x.order_id === o.id && x.kind === "auto_refund" &&
+      (x.ref_id === id || (/-R[0-9]$/.test(id) && x.ref_id.slice(0, 37) === id.slice(0, -3)))
+    );
+    if (!j) return false;
+    if (j.status === "done") j.status = "pending";
+    return true;
+  };
+  return {
+    jobs,
+    of: (kind: string) => jobs.filter((j) => j.kind === kind),
+    /** The job as run-jobs hands it to a handler. */
+    asOrderJob: (j: FakeJob, attempts = 1) => ({ id: `job-${j.ref_id}`, order_id: j.order_id, kind: `${j.kind}:${j.ref_id}`, attempts, data: j.data }),
+  };
+}

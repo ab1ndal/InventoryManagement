@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { autoRefundId, confirmNoGateway, reconcilePayment } from "./confirm.ts";
-import { confirmLikeDb, dbRaise, FakeCashfree, FakeStore, order, testDeps } from "./pay_testing.ts";
+import { confirmLikeDb, dbRaise, FakeCashfree, FakeStore, fakeJobQueue, order, testDeps } from "./pay_testing.ts";
 import type { OrderRow } from "./context.ts";
+import { runAutoRefund } from "./jobs/auto_refund.ts";
 
 function setup(o: OrderRow = order(), opts: { holdsGone?: boolean } = {}) {
   const store = new FakeStore();
@@ -9,7 +10,15 @@ function setup(o: OrderRow = order(), opts: { holdsGone?: boolean } = {}) {
   store.impls.online_order_confirm_payment = confirmLikeDb(store, opts);
   const cashfree = new FakeCashfree();
   const deps = testDeps({ store, cashfree });
-  return { store, cashfree, deps, o };
+  const queue = fakeJobQueue(store);
+  /** What run-jobs does with the queued auto_refund jobs. */
+  const drain = async () => {
+    for (const j of queue.of("auto_refund").filter((j) => j.status === "pending")) {
+      await runAutoRefund({ store, cashfree }, queue.asOrderJob(j));
+      j.status = "done";
+    }
+  };
+  return { store, cashfree, deps, o, queue, drain };
 }
 
 Deno.test("autoRefundId: AUTO-<ref>, payment-specific ids capped at 40 chars", () => {
@@ -54,10 +63,17 @@ Deno.test("reconcile: PAID → confirm with the SUCCESS payment's id, amount and
 });
 
 Deno.test("reconcile: late payment on an expired order whose holds are gone → exactly one AUTO refund, even when retried", async () => {
-  const { deps, store, cashfree, o } = setup(order({ status: "expired" }), { holdsGone: true });
+  const { deps, store, cashfree, o, drain, queue } = setup(order({ status: "expired" }), { holdsGone: true });
   cashfree.pay(o);
   assertEquals(await reconcilePayment(deps, o.order_ref), { outcome: "refund_required", refunds: ["AUTO-WEB-000001"] });
+  assertEquals(cashfree.createdRefunds, [], "recorded as an owed job, not sent inline");
+  assertEquals(queue.of("auto_refund").map((j) => [j.ref_id, j.data]), [
+    ["AUTO-WEB-000001", { order_ref: "WEB-000001", cf_payment_id: "pay-1", amount: 1080, reason: "holds_unavailable" }],
+  ]);
+  await drain();
   assertEquals(await reconcilePayment(deps, o.order_ref), { outcome: "refund_required", refunds: ["AUTO-WEB-000001"] });
+  await drain();
+  assertEquals(queue.of("auto_refund").length, 1);
   assertEquals(cashfree.createdRefunds, [{ orderRef: "WEB-000001", refundId: "AUTO-WEB-000001", amount: 1080 }]);
   assertEquals(store.callsTo("online_order_log_event").filter((a) => a.p_kind === "auto_refund_created").length, 1);
 });
@@ -70,10 +86,11 @@ Deno.test("reconcile R5: expired order with holds re-takeable → confirmed", as
 });
 
 Deno.test("reconcile: a second successful payment on a paid order is refunded under its own id", async () => {
-  const { deps, cashfree, o } = setup();
+  const { deps, cashfree, o, drain } = setup();
   cashfree.pay(o, "pay-1");
   cashfree.pay(o, "pay-2");
   assertEquals(await reconcilePayment(deps, o.order_ref), { outcome: "confirmed", status: "paid" });
+  await drain();
   assertEquals(cashfree.createdRefunds, [{ orderRef: "WEB-000001", refundId: "AUTO-WEB-000001-pay-2", amount: 1080 }]);
 });
 
@@ -85,10 +102,12 @@ Deno.test("reconcile R4: amount / currency / cf_order_id mismatch → no confirm
       ["cf_order_id", (cf: FakeCashfree, ref: string) => (cf.orders.get(ref)!.cfOrderId = "cf-other")],
     ] as const
   ) {
-    const { deps, store, cashfree, o } = setup();
+    const { deps, store, cashfree, o, drain } = setup();
     cashfree.pay(o);
     tweak(cashfree, o.order_ref);
     const r = await reconcilePayment(deps, o.order_ref);
+    assertEquals(deps.kicks.n, 1, name);
+    await drain();
     assertEquals(r, { outcome: "refund_required", refunds: ["AUTO-WEB-000001"] }, name);
     assertEquals(store.callsTo("online_order_confirm_payment").length, 0, name);
     assertEquals(store.callsTo("online_order_set_problem").length, 1, name);
@@ -103,10 +122,11 @@ Deno.test("reconcile: no stored cf_order_id (checkpoint lost) still confirms", a
 });
 
 Deno.test("reconcile: DB 'payment mismatch' raise → refunded, not thrown", async () => {
-  const { deps, store, cashfree, o } = setup();
+  const { deps, store, cashfree, o, drain } = setup();
   store.impls.online_order_confirm_payment = dbRaise("payment mismatch: amount 1080 for order WEB-000001 (expected 1000)");
   cashfree.pay(o);
   assertEquals(await reconcilePayment(deps, o.order_ref), { outcome: "refund_required", refunds: ["AUTO-WEB-000001"] });
+  await drain();
   assertEquals(cashfree.createdRefunds.length, 1);
 });
 
