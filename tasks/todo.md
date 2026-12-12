@@ -3,7 +3,16 @@
 Pruned 2026-10-29. Finished work lives in git history / PRs; this file keeps only what is open plus the
 reference facts still needed.
 
-## ▶ PICKUP (updated 2026-12-06 evening; resume here)
+## ▶ PICKUP (updated 2026-12-12; resume here)
+
+2026-12-12: LIVE #288-#297 (refund rules, behaviour events, trust badges + projection, gap B, exchange, cancel
+  credit, dry-run commit fix) and #299 hero fits first screen + "Call the shop" (regress before/after no diff).
+  OPEN: #298 shop reviews, prod dry-run passed; owner runs
+  `supabase db query --remote --yes -f /tmp/reviews-ship/apply_shop_reviews.sql`, then merge #298.
+  Waiting: Black L BC25379 count (shop), Cashfree support reply, AI "match the family" (plan in private
+  audits/2026-12-12-trust-research/), behaviour data review ~2026-12-26.
+  Known nits: WhatsApp FAB covers 3rd trust count + "7-day returns" chip on 360px phones; footer/top-bar contrast
+  and 10-11px text (impeccable detect). impeccable sends usage telemetry; owner to decide `telemetry off`.
 
 2026-12-06 late: MERGED + live (regress.sh 12/12 no diff): #273 checkout labels/autofill, #274 dead-end pages
   (search + category tiles), #275 Clarity loader (off until REACT_APP_CLARITY_ID set in Vercel) + GA4 digest
@@ -22,9 +31,8 @@ reference facts still needed.
   Clarity settings checked in Chrome: Balanced masking, GA4 linked, cookies + bot detection on; owner's own IP
   blocked; query params t + code masked.
   Clarity AI Visibility 2026-12-06: Brand names DONE (user entry "Bindals Creations" + 8 spelling variants, beside
-  Clarity's auto "Bindal's Creation"; bare "Bindals" left out = other shop). Citation NOT done: Clarity redirects
-  to "Almost there" until first session data is processed (tag confirmed in prod bundle). Retry Settings > AI
-  Visibility > Citation > Get Started after recordings appear. Bot activity: skipped (owner 2026-12-06; site on
+  Clarity's auto "Bindal's Creation"; bare "Bindals" left out = other shop). Citation DONE 2026-12-07 (domain www locked;
+  first read: 5 citations, homepage, query "bindals", 0 AI-referred sessions). Bot activity: skipped (owner 2026-12-06; site on
   Vercel, Clarity has no Vercel option, Cloudflare move declined).
   GSC 2026-12-06: URL Inspection scan of 925 sitemap URLs: 796 indexed, 64 unknown, 33 stale noindex (live pages
   now index,follow since #265; need recrawl), 32 discovered/crawled-not-indexed. 8 new lehengas requested in GSC UI
