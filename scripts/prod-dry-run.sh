@@ -42,10 +42,13 @@ trap 'rm -f "$BODY"' EXIT
   for f in "$@"; do
     echo "-- ==== $f"
     # psql meta-commands don't run through supabase db query; a file's own
-    # top-level begin/rollback becomes a savepoint inside the outer transaction.
+    # top-level begin/rollback becomes a savepoint inside the outer transaction;
+    # its commit releases the savepoint so a migration with its own begin/commit
+    # stays applied for the test files that follow (the outer rollback still undoes it).
     sed -E -e '/^\\/d' \
       -e 's/^begin;[[:space:]]*$/savepoint dry_run_file;/' \
-      -e 's/^(rollback|commit);[[:space:]]*$/rollback to savepoint dry_run_file;/' "$f"
+      -e 's/^rollback;[[:space:]]*$/rollback to savepoint dry_run_file;/' \
+      -e 's/^commit;[[:space:]]*$/release savepoint dry_run_file;/' "$f"
   done
   echo "rollback;"
 } > "$BODY"
