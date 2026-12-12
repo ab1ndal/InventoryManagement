@@ -14,13 +14,16 @@ const itemLabels = (list) =>
   within(list).getAllByRole("listitem").map((li) => li.querySelector("span.font-semibold").textContent);
 
 describe("TrustBadges", () => {
-  it("home: shows the shop proof with live counts and the four promises", () => {
+  it("home: leads with the live counts, then the shop proof and the four promises", () => {
     render(<TrustBadges variant="home" />);
+    const counts = screen.getByRole("list", { name: "Our shop in numbers" });
+    expect(within(counts).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "1,050+ ordersorders fulfilled in the past year",
+      "450+ customerscustomers served in the past year",
+      "850+ designsdesigns in stock now",
+    ]);
     expect(itemLabels(screen.getByRole("list", { name: "About our shop" }))).toEqual([
       "Since 2017",
-      "1,050+ orders",
-      "450+ customers",
-      "850+ designs",
       "Real store",
       "Secure payments",
     ]);
@@ -44,9 +47,9 @@ describe("TrustBadges", () => {
   it("projected: orders on track for this year, customers served this year, on home and product", () => {
     mockStats = { ...PAST_YEAR, orders: 1200, orders_mode: "projected", customers: 680, customers_mode: "this_year" };
     const { unmount } = render(<TrustBadges variant="home" />);
-    const proof = itemLabels(screen.getByRole("list", { name: "About our shop" }));
-    expect(proof[1]).toBe("1,200+ orders");
-    expect(proof[2]).toBe("680+ customers");
+    const counts = screen.getByRole("list", { name: "Our shop in numbers" });
+    expect(counts).toHaveTextContent("1,200+ orders");
+    expect(counts).toHaveTextContent("680+ customers");
     expect(screen.getByText("on track this year")).toBeInTheDocument();
     expect(screen.getByText("served this year")).toBeInTheDocument();
     unmount();
@@ -59,15 +62,15 @@ describe("TrustBadges", () => {
   it("last year: fulfilled and served last year", () => {
     mockStats = { ...PAST_YEAR, orders_mode: "last_year", customers_mode: "last_year" };
     render(<TrustBadges variant="home" />);
-    expect(screen.getByText("1,050+ orders")).toBeInTheDocument();
-    expect(screen.getByText("fulfilled last year")).toBeInTheDocument();
-    expect(screen.getByText("served last year")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Our shop in numbers" })).toHaveTextContent("1,050+ orders");
+    expect(screen.getByText(/fulfilled last year/)).toBeInTheDocument();
+    expect(screen.getByText(/served last year/)).toBeInTheDocument();
   });
 
   it("an unknown mode reads as the past year", () => {
     mockStats = { ...PAST_YEAR, orders_mode: "someday", customers_mode: undefined };
     render(<TrustBadges variant="home" />);
-    expect(screen.getByText("1,050+ orders")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Our shop in numbers" })).toHaveTextContent("1,050+ orders");
     expect(screen.getByText("fulfilled in the past year")).toBeInTheDocument();
     expect(screen.getByText("served in the past year")).toBeInTheDocument();
   });

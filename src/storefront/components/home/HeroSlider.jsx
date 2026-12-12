@@ -1,77 +1,80 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
-import { getProductImageUrl } from "../../lib/productImage";
-import { HERO_SLIDES, HERO_TAGLINE } from "../../lib/heroSlides";
+import { ArrowRight, ChevronLeft, ChevronRight, MapPin, RotateCcw } from "lucide-react";
+import { HERO_SLIDES, HERO_PORTRAIT_MEDIA } from "../../lib/heroSlides";
+import { useTrustStats } from "../../hooks/useTrustStats";
 
-const AUTOPLAY_MS = 5000;
 const SWIPE_THRESHOLD_PX = 40;
-// Slides wait for the first image. This only matters if it never reports back,
-// such as a slide whose product has no photo.
+// The next slide's image waits for the first one, so the first (the LCP) has
+// the connection to itself. This only matters if it never reports back.
 const FIRST_IMAGE_WAIT_MS = 8000;
-// Width must be whitelisted in vercel.json images.sizes.
-const IMAGE_TRANSFORM = { width: 1000 };
 
-// Read once on mount. matchMedia is absent in some non-browser environments.
-function prefersReducedMotion() {
+// Upright phones: the hero fills what is left of the first screen after the
+// header (promo line 32px, logo row 57px, search row 46px) and the category
+// band (118px), less 72px so the first row of the trust band below (the
+// order, customer and design counts) shows before any scroll. 125vw is the
+// portrait banner's own 4:5 shape, so tall phones never stretch it. Browsers
+// without svh drop the height and keep the 4:5 aspect ratio.
+// Wide layout: the banner's 2.6:1 shape, capped so the counts row still shows
+// under the 150px desktop header; landscape phones (`short:`) have no room for
+// it and keep only the header above the hero.
+const SECTION_SIZE =
+  "aspect-[4/5] h-[clamp(330px,calc(100svh-325px),125vw)] " +
+  "banner:h-auto banner:aspect-[2.6/1] banner:min-h-[340px] banner:max-h-[min(740px,calc(100svh-235px))] " +
+  "short:min-h-0 short:max-h-[calc(100svh-150px)]";
+
+// One line that says who we are before the campaign does: a real shop, where
+// and since when, and the return promise (policyContent.js). Kept to two items
+// so it stays one line on a 360px phone.
+function HeroProof() {
+  const { since_year: since } = useTrustStats();
+  const items = [
+    { icon: MapPin, label: `Sihani Gate store since ${since}` },
+    { icon: RotateCcw, label: "7-day returns" },
+  ];
   return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    <ul
+      data-hero-proof
+      aria-label="About Bindal's Creation"
+      className="flex flex-wrap items-center gap-x-3.5 gap-y-1 font-sans text-[13px] font-medium leading-tight text-white"
+    >
+      {items.map(({ icon: Icon, label }) => (
+        <li key={label} className="flex items-center gap-1.5 whitespace-nowrap">
+          <Icon size={14} strokeWidth={2} className="flex-shrink-0 text-storefront-cream/90" aria-hidden="true" />
+          {label}
+        </li>
+      ))}
+    </ul>
   );
 }
 
-// Resolve every { productid } image to its first photo in one batched pass.
-// Returns a lookup: image config -> src (null until resolved).
-function useImageSources(slides) {
-  const [byProduct, setByProduct] = useState({});
-
-  useEffect(() => {
-    let active = true;
-    const ids = [
-      ...new Set(slides.flatMap((s) => s.images.map((img) => img.productid)).filter(Boolean)),
-    ];
-    Promise.all(ids.map((id) => getProductImageUrl(id, IMAGE_TRANSFORM))).then((urls) => {
-      if (!active) return;
-      setByProduct(Object.fromEntries(ids.map((id, i) => [id, urls[i]])));
-    });
-    return () => {
-      active = false;
-    };
-  }, [slides]);
-
-  return (img) => img.url || byProduct[img.productid] || null;
-}
-
-// A portrait mobileSrc is chosen by <picture> below md, so each device
-// downloads only its own file.
-function SlideImage({ src, mobileSrc, priority = false, onDone, className = "" }) {
-  if (!src) return <div className={`bg-storefront-gold/10 ${className}`} />;
-  const img = (
-    <img
-      src={src}
-      alt=""
-      decoding={priority ? "sync" : "async"}
-      fetchPriority={priority ? "high" : undefined}
-      onLoad={onDone}
-      onError={onDone}
-      className={`object-cover object-top ${className}`}
-    />
-  );
-  if (!mobileSrc) return img;
+// Wide screens have room for the strongest proof we have: the shop itself.
+// Landscape phones (`short:`) do not.
+function VisitStore() {
   return (
-    <picture>
-      <source media="(max-width: 767px)" srcSet={mobileSrc} />
-      {img}
-    </picture>
+    <Link
+      to="/contact"
+      className="group hidden banner:inline-flex short:hidden items-center gap-3 font-sans text-sm font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+    >
+      <img
+        src="/store/store-front-thumb.webp"
+        alt=""
+        width={192}
+        height={128}
+        decoding="async"
+        className="h-11 w-[66px] rounded-sm object-cover ring-1 ring-white/40"
+      />
+      <span className="underline decoration-white/50 underline-offset-4 group-hover:decoration-white">
+        Visit our store
+      </span>
+    </Link>
   );
 }
 
-function Slide({ slide, index, count, active, loadImages, onImageDone, srcFor }) {
-  // Several product photos -> side-by-side panel on desktop; one image -> full-bleed.
-  const panel = slide.images.length > 1;
-  const imageSrc = (img) => (loadImages ? srcFor(img) : null);
-
+function Slide({ slide, index, count, active, loadImage, onImageDone }) {
+  const { url, mobileUrl } = slide.images[0];
+  // Matches the preload in the server's home page (src/seoRender/pages.js).
+  const priority = index === 0;
   return (
     <div
       role="group"
@@ -79,123 +82,88 @@ function Slide({ slide, index, count, active, loadImages, onImageDone, srcFor })
       aria-label={`${index + 1} of ${count}: ${slide.headline}`}
       aria-hidden={!active}
       inert={!active}
-      className={`absolute inset-0 transition-opacity duration-700 ease-out motion-reduce:transition-none ${
+      className={`absolute inset-0 transition-opacity duration-300 ease-out motion-reduce:transition-none ${
         active ? "opacity-100 z-10" : "opacity-0 z-0"
       }`}
     >
-      {/* Gold-tinted cream backdrop makes square product photos look intentional. */}
-      <div className="absolute inset-0 bg-storefront-cream" aria-hidden="true">
-        <div className="absolute inset-0 bg-storefront-gold/[0.08]" />
-      </div>
-
-      {/* Full-bleed lead image: always on mobile, on desktop only for single-image slides. */}
-      <SlideImage
-        src={imageSrc(slide.images[0])}
-        mobileSrc={slide.images[0].mobileUrl}
-        // Matches the preload in the server's home page (src/seoRender/pages.js).
-        priority={index === 0}
-        onDone={onImageDone}
-        className={`absolute inset-0 h-full w-full ${panel ? "md:hidden" : ""}`}
-      />
-
-      {panel && (
-        <div className="hidden md:flex absolute inset-y-0 right-0 w-[60%] gap-3 py-6 pr-6 lg:gap-4 lg:py-8 lg:pr-8">
-          {slide.images.map((img, i) => (
-            <div
-              key={img.productid || img.url}
-              className={`relative flex-1 overflow-hidden rounded-sm bg-white ${i > 1 ? "hidden lg:block" : ""}`}
-            >
-              <SlideImage
-                src={imageSrc(img)}
-                onDone={onImageDone}
-                className="absolute inset-0 h-full w-full"
-              />
-            </div>
-          ))}
-        </div>
+      {loadImage ? (
+        <picture>
+          {mobileUrl && <source media={HERO_PORTRAIT_MEDIA} srcSet={mobileUrl} />}
+          <img
+            src={url}
+            alt=""
+            decoding={priority ? "sync" : "async"}
+            fetchPriority={priority ? "high" : undefined}
+            onLoad={onImageDone}
+            onError={onImageDone}
+            className="absolute inset-0 h-full w-full object-cover object-top"
+          />
+        </picture>
+      ) : (
+        <div className="absolute inset-0 bg-storefront-gold/10" />
       )}
 
-      {/* Scrims keep overlaid text readable on photos. */}
+      {/* Scrims keep the copy readable on any photo. */}
       <div
-        className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent md:hidden"
+        className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent banner:hidden"
         aria-hidden="true"
       />
-      {!panel && (
-        <div
-          className="hidden md:block absolute inset-0 bg-gradient-to-r from-black/55 via-black/20 to-transparent"
-          aria-hidden="true"
-        />
-      )}
-
       <div
-        className={`absolute inset-x-0 bottom-0 px-6 pb-14 text-white md:inset-y-0 md:right-auto md:flex md:w-[40%] md:flex-col md:justify-center md:px-10 md:pb-0 lg:px-16 ${
-          panel ? "md:text-storefront-charcoal" : ""
-        }`}
-      >
-        <p
-          className={`mb-3 font-sans text-xs font-medium uppercase tracking-[0.18em] ${
-            panel ? "text-white/90 md:text-storefront-gold-dark" : "text-white/90"
-          }`}
-        >
-          {HERO_TAGLINE}
-        </p>
-        <h2 className="font-display font-semibold leading-[1.05] text-[clamp(2rem,4.2vw,3.5rem)] text-inherit">
+        className="absolute inset-0 hidden bg-gradient-to-r from-black/65 via-black/25 to-transparent banner:block"
+        aria-hidden="true"
+      />
+
+      <div className="absolute inset-x-0 bottom-0 px-5 pb-11 text-white banner:inset-y-0 banner:right-auto banner:flex banner:w-[max(42%,400px)] banner:flex-col banner:justify-center banner:px-[clamp(1.5rem,4.5vw,4rem)] banner:pb-0">
+        <HeroProof />
+        <h2 className="mt-3 font-display font-semibold leading-[1.05] text-[clamp(2rem,4.2vw,3.5rem)] text-balance text-inherit">
           {slide.headline}
         </h2>
-        <p
-          className={`mt-3 max-w-sm font-sans text-sm leading-relaxed sm:text-base ${
-            panel ? "text-white/85 md:text-storefront-warm" : "text-white/85"
-          }`}
-        >
+        {/* The subline gives way first when the screen is short. */}
+        <p className="mt-2.5 max-w-sm text-pretty font-sans text-sm leading-relaxed text-white/90 sm:text-base [@media(max-height:700px)]:hidden">
           {slide.subline}
         </p>
-        <div className="mt-6">
+        <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
           <Link
             to={slide.href}
-            className="group inline-flex items-center gap-2 bg-storefront-gold px-7 py-3 font-sans text-xs font-medium uppercase tracking-widest text-white transition-colors hover:bg-storefront-gold-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-storefront-gold"
+            className="group inline-flex min-h-11 items-center gap-2 bg-storefront-gold px-6 font-sans text-[13px] font-semibold uppercase tracking-wider text-white transition-colors hover:bg-storefront-gold-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             {slide.cta}
-            <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            <ArrowRight
+              size={15}
+              className="transition-transform motion-reduce:transition-none group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
           </Link>
+          <VisitStore />
         </div>
       </div>
     </div>
   );
 }
 
-// Below lg, arrows would collide with the copy; touch/tablet use swipe and dots.
+// Below lg, arrows would collide with the copy; touch and tablet use swipe and dots.
 const arrowClass =
   "absolute top-1/2 z-20 -translate-y-1/2 hidden lg:flex h-10 w-10 items-center justify-center rounded-full bg-white/85 text-storefront-charcoal shadow-sm transition-colors hover:bg-white hover:text-storefront-gold cursor-pointer";
 
+// The first slide stays until the visitor moves on: no autoplay, because
+// rotating heroes are skipped and move the headline out from under a reader.
 export default function HeroSlider({ slides = HERO_SLIDES }) {
   const count = slides.length;
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [reducedMotion] = useState(prefersReducedMotion);
   const touchStart = useRef(null);
-  const srcFor = useImageSources(slides);
   const [firstImageDone, setFirstImageDone] = useState(false);
   // Only grows, so a slide fading out keeps its image and a return visit is instant.
   const slidesToLoad = useRef(new Set());
-
-  const autoplaying = !paused && !reducedMotion && count > 1;
 
   useEffect(() => {
     const t = setTimeout(() => setFirstImageDone(true), FIRST_IMAGE_WAIT_MS);
     return () => clearTimeout(t);
   }, []);
 
-  // Downloading every slide at once made a phone wait about 10 seconds for the first. The next slide
-  // starts only after the first image is done, and so does the clock, so it has time to arrive first.
+  // Downloading every slide at once made a phone wait about 10 seconds for the
+  // first. The next slide is fetched once the first image is done, ready for a swipe.
   slidesToLoad.current.add(index);
   if (firstImageDone && count > 0) slidesToLoad.current.add((index + 1) % count);
-
-  // Re-armed on every slide change, so manual navigation restarts the clock.
-  useEffect(() => {
-    if (!autoplaying || !firstImageDone) return undefined;
-    const t = setTimeout(() => setIndex((i) => (i + 1) % count), AUTOPLAY_MS);
-    return () => clearTimeout(t);
-  }, [autoplaying, firstImageDone, index, count]);
 
   const go = (dir) => setIndex((i) => (i + dir + count) % count);
 
@@ -217,21 +185,15 @@ export default function HeroSlider({ slides = HERO_SLIDES }) {
 
   if (count === 0) return null;
 
-  // Banners are 2.6:1, so the height cap (Andaaz's 740px at 1920 wide) only
-  // starts cropping them on screens wider than 1920px.
   return (
     <section
       aria-roledescription="carousel"
       aria-label="Featured collections"
-      className="relative w-full aspect-[4/5] overflow-hidden bg-storefront-cream md:aspect-[2.6/1] md:max-h-[740px]"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      className={`relative w-full overflow-hidden bg-storefront-charcoal ${SECTION_SIZE}`}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
-      <div aria-live={autoplaying ? "off" : "polite"} className="absolute inset-0">
+      <div aria-live="polite" className="absolute inset-0">
         {slides.map((slide, i) => (
           <Slide
             key={slide.id}
@@ -239,9 +201,8 @@ export default function HeroSlider({ slides = HERO_SLIDES }) {
             index={i}
             count={count}
             active={i === index}
-            loadImages={slidesToLoad.current.has(i)}
+            loadImage={slidesToLoad.current.has(i)}
             onImageDone={i === 0 ? () => setFirstImageDone(true) : undefined}
-            srcFor={srcFor}
           />
         ))}
       </div>
@@ -265,19 +226,19 @@ export default function HeroSlider({ slides = HERO_SLIDES }) {
             <ChevronRight size={20} aria-hidden="true" />
           </button>
 
-          <div className="absolute inset-x-0 bottom-4 z-20 flex justify-center gap-2">
+          <div className="absolute inset-x-0 bottom-0 z-20 flex justify-center gap-1">
             {slides.map((slide, i) => (
               <button
                 key={slide.id}
                 type="button"
                 onClick={() => setIndex(i)}
-                aria-label={`Go to slide ${i + 1}`}
+                aria-label={`Go to slide ${i + 1}: ${slide.headline}`}
                 aria-current={i === index ? "true" : undefined}
-                className="flex h-6 items-center cursor-pointer"
+                className="flex h-9 items-center px-1.5 cursor-pointer"
               >
                 <span
-                  className={`block h-1 rounded-full transition-all duration-300 ${
-                    i === index ? "w-7 bg-storefront-gold" : "w-3 bg-white/80 ring-1 ring-black/10"
+                  className={`block h-1 rounded-full transition-all duration-300 motion-reduce:transition-none ${
+                    i === index ? "w-7 bg-storefront-cream" : "w-3 bg-white/55"
                   }`}
                 />
               </button>

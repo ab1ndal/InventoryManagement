@@ -4,7 +4,7 @@ import { CACHE_DEGRADED, CACHE_RENDERED, renderResponse } from "../handler";
 import { renderHtml } from "../html";
 import { describePage } from "../pages";
 import { COLLECTIONS } from "../../storefront/lib/collections";
-import { HERO_SLIDES } from "../../storefront/lib/heroSlides";
+import { HERO_SLIDES, HERO_PORTRAIT_MEDIA, HERO_WIDE_MEDIA } from "../../storefront/lib/heroSlides";
 import { CATEGORY_RAILS, POOL_PAGE, planHomeRails, railHref } from "../../storefront/lib/homeRails";
 import { istDayKey } from "../../storefront/lib/productOrder";
 import { CATEGORY_LINKS } from "../../storefront/lib/siteConfig";
@@ -35,8 +35,8 @@ describe("describePage", () => {
   test("the home page preloads the first hero slide, one file per device, matching the app's breakpoint", async () => {
     const html = renderHtml(shell, await describePage("", rest()));
     const { url, mobileUrl } = HERO_SLIDES[0].images[0];
-    expect(html).toContain(`<link rel="preload" as="image" href="${mobileUrl}" media="(max-width: 767px)" fetchpriority="high"/>`);
-    expect(html).toContain(`<link rel="preload" as="image" href="${url}" media="(min-width: 768px)" fetchpriority="high"/>`);
+    expect(html).toContain(`<link rel="preload" as="image" href="${mobileUrl}" media="${HERO_PORTRAIT_MEDIA}" fetchpriority="high"/>`);
+    expect(html).toContain(`<link rel="preload" as="image" href="${url}" media="${HERO_WIDE_MEDIA}" fetchpriority="high"/>`);
     expect(html.match(/rel="preload" as="image"/g)).toHaveLength(2);
   });
 

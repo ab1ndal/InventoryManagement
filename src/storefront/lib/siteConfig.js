@@ -51,5 +51,8 @@ export const STORE_LATITUDE = 28.6658525;
 export const STORE_LONGITUDE = 77.4270128;
 export const GOOGLE_MAPS_URL = "https://maps.google.com/?cid=3990311017020362668";
 
+// The shop's phone, answered by staff in shop hours; the same number takes WhatsApp.
+export const SHOP_PHONE_TEL = "tel:+919810873280";
+
 // Where store-pickup orders are collected (checkout and order pages).
 export const SHOP_ADDRESS = "58 Sihani Gate Market, Near Durga Bhabhi Chowk, Ghaziabad, UP 201001";

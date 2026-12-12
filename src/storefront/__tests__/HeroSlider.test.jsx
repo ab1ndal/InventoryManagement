@@ -1,37 +1,20 @@
 import React from "react";
-import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import HeroSlider from "../components/home/HeroSlider";
-import { HERO_TAGLINE } from "../lib/heroSlides";
+import { HERO_PORTRAIT_MEDIA } from "../lib/heroSlides";
 
-// Plain function, not jest.fn: CRA's resetMocks would wipe a mock implementation.
-jest.mock("../lib/productImage", () => ({
-  getProductImageUrl: (id) => Promise.resolve(`https://img.test/${id}.webp`),
-}));
+jest.mock("../hooks/useTrustStats", () => ({ useTrustStats: () => ({ since_year: 2017 }) }));
 
-
-const SLIDES = [
-  { id: "a", headline: "Slide A", subline: "Sub A", cta: "Shop A", href: "/a", images: [{ productid: "BC1" }] },
-  { id: "b", headline: "Slide B", subline: "Sub B", cta: "Shop B", href: "/b", images: [{ productid: "BC2" }, { productid: "BC3" }] },
-  { id: "c", headline: "Slide C", subline: "Sub C", cta: "Shop C", href: "/c", images: [{ url: "/hero/c.jpg" }] },
-  {
-    id: "d",
-    headline: "Slide D",
-    subline: "Sub D",
-    cta: "Shop D",
-    href: "/d",
-    images: [{ url: "/hero/d-desktop.webp", mobileUrl: "/hero/d-mobile.webp" }],
-  },
-];
-
-function mockReducedMotion(reduce) {
-  window.matchMedia = jest.fn().mockImplementation((query) => ({
-    matches: reduce && query.includes("prefers-reduced-motion"),
-    media: query,
-    addEventListener: jest.fn(),
-    removeEventListener: jest.fn(),
-  }));
-}
+const slide = (id) => ({
+  id,
+  headline: `Slide ${id}`,
+  subline: `Sub ${id}`,
+  cta: `Shop ${id}`,
+  href: `/${id}`,
+  images: [{ url: `/hero/${id}-desktop.webp`, mobileUrl: `/hero/${id}-mobile.webp` }],
+});
+const SLIDES = ["A", "B", "C", "D"].map(slide);
 
 function renderSlider() {
   return render(
@@ -45,13 +28,11 @@ function renderSlider() {
 // these select them directly.
 /* eslint-disable testing-library/no-node-access */
 function loadedImages() {
-  return [...document.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+  return [...document.querySelectorAll("picture img")].map((img) => img.getAttribute("src"));
 }
 
-// The clock and the next slide both wait for the first image to finish.
-async function finishFirstImage() {
-  await act(async () => {});
-  fireEvent.load(document.querySelector('img[src="https://img.test/BC1.webp"]'));
+function finishFirstImage() {
+  fireEvent.load(document.querySelector('img[src="/hero/A-desktop.webp"]'));
 }
 /* eslint-enable testing-library/no-node-access */
 
@@ -64,73 +45,70 @@ function activeHeadline() {
 }
 
 describe("HeroSlider", () => {
-  beforeEach(() => mockReducedMotion(false));
   afterEach(() => jest.useRealTimers());
 
-  /* eslint-disable testing-library/no-container, testing-library/no-node-access */
-  it("opens every slide with who we are", () => {
+  it("opens with one proof line: the store, since when, and the return promise", () => {
     renderSlider();
-    expect(HERO_TAGLINE).toMatch(/since 2017/);
-    expect(screen.getAllByText(HERO_TAGLINE)).toHaveLength(SLIDES.length);
+    const proof = screen.getByRole("list", { name: "About Bindal's Creation" });
+    expect(proof).toHaveTextContent("Sihani Gate store since 2017");
+    expect(proof).toHaveTextContent("7-day returns");
+    expect(screen.getByRole("link", { name: /visit our store/i })).toHaveAttribute("href", "/contact");
   });
 
-  it("renders every slide from the config with its CTA link", async () => {
-    const { container } = renderSlider();
+  it("renders every slide from the config with its CTA link", () => {
+    renderSlider();
     SLIDES.forEach((s) => {
       expect(screen.getByRole("heading", { name: s.headline, hidden: true })).toBeInTheDocument();
     });
-    expect(screen.getByRole("link", { name: "Shop A" })).toHaveAttribute("href", "/a");
+    expect(screen.getByRole("link", { name: "Shop A" })).toHaveAttribute("href", "/A");
     expect(activeHeadline()).toBe("Slide A");
-    // Product photos resolve asynchronously.
-    // Images are decorative (alt=""): the headline and CTA carry the meaning.
-    await waitFor(() =>
-      expect(container.querySelector('img[src="https://img.test/BC1.webp"]')).not.toBeNull()
-    );
   });
 
-  it("serves a slide's mobileUrl below md and its url above", () => {
+  /* eslint-disable testing-library/no-container, testing-library/no-node-access */
+  it("serves the portrait file to upright phones and the wide banner to everything else", () => {
     const { container } = renderSlider();
-    fireEvent.click(screen.getByRole("button", { name: /go to slide 3/i }));
-    fireEvent.click(screen.getByRole("button", { name: /go to slide 4/i }));
-    const source = container.querySelector('picture source[srcset="/hero/d-mobile.webp"]');
-    expect(source).not.toBeNull();
-    expect(source).toHaveAttribute("media", "(max-width: 767px)");
-    expect(source.parentElement.querySelector("img")).toHaveAttribute("src", "/hero/d-desktop.webp");
-    // Slides without a mobileUrl render a bare <img>.
-    expect(container.querySelector('img[src="/hero/c.jpg"]').closest("picture")).toBeNull();
+    const source = container.querySelector('picture source[srcset="/hero/A-mobile.webp"]');
+    expect(source).toHaveAttribute("media", HERO_PORTRAIT_MEDIA);
+    expect(source.parentElement.querySelector("img")).toHaveAttribute("src", "/hero/A-desktop.webp");
   });
 
-  it("asks for only the first slide's image, at high priority, until that image is done", async () => {
+  it("asks for only the first slide's image, at high priority, until that image is done", () => {
     const { container } = renderSlider();
-    await act(async () => {});
-    expect(loadedImages()).toEqual(["https://img.test/BC1.webp"]);
-    expect(container.querySelector("img")).toHaveAttribute("fetchpriority", "high");
+    expect(loadedImages()).toEqual(["/hero/A-desktop.webp"]);
+    expect(container.querySelector("picture img")).toHaveAttribute("fetchpriority", "high");
   });
 
-  it("then fetches the next slide only, at normal priority", async () => {
+  it("then fetches the next slide only, at normal priority, ready for a swipe", () => {
     const { container } = renderSlider();
-    await finishFirstImage();
-    expect(loadedImages()).toContain("https://img.test/BC2.webp");
-    expect(loadedImages()).not.toContain("/hero/c.jpg");
-    expect(container.querySelector('img[src="https://img.test/BC2.webp"]')).not.toHaveAttribute("fetchpriority");
-  });
-
-  it("moves on if the first image fails", async () => {
-    const { container } = renderSlider();
-    await act(async () => {});
-    fireEvent.error(container.querySelector('img[src="https://img.test/BC1.webp"]'));
-    expect(loadedImages()).toContain("https://img.test/BC2.webp");
-  });
-
-  it("shows a slide's image at once when the visitor jumps to it, and keeps the ones already fetched", async () => {
-    renderSlider();
-    await finishFirstImage();
-    fireEvent.click(screen.getByRole("button", { name: /go to slide 3/i }));
-    expect(loadedImages()).toEqual(
-      expect.arrayContaining(["https://img.test/BC1.webp", "https://img.test/BC2.webp", "/hero/c.jpg", "/hero/d-desktop.webp"])
-    );
+    finishFirstImage();
+    expect(loadedImages()).toEqual(["/hero/A-desktop.webp", "/hero/B-desktop.webp"]);
+    expect(container.querySelector('img[src="/hero/B-desktop.webp"]')).not.toHaveAttribute("fetchpriority");
   });
   /* eslint-enable testing-library/no-container, testing-library/no-node-access */
+
+  it("moves on if the first image fails", () => {
+    renderSlider();
+    // eslint-disable-next-line testing-library/no-node-access
+    fireEvent.error(document.querySelector('img[src="/hero/A-desktop.webp"]'));
+    expect(loadedImages()).toContain("/hero/B-desktop.webp");
+  });
+
+  it("never changes slide on its own", () => {
+    jest.useFakeTimers();
+    renderSlider();
+    finishFirstImage();
+    act(() => jest.advanceTimersByTime(60000));
+    expect(activeHeadline()).toBe("Slide A");
+  });
+
+  it("shows a slide's image at once when the visitor jumps to it, and keeps the ones already fetched", () => {
+    renderSlider();
+    finishFirstImage();
+    fireEvent.click(screen.getByRole("button", { name: /go to slide 4/i }));
+    expect(loadedImages()).toEqual(
+      expect.arrayContaining(["/hero/A-desktop.webp", "/hero/B-desktop.webp", "/hero/D-desktop.webp"])
+    );
+  });
 
   it("moves forward and backward with the arrows, wrapping at the ends", () => {
     renderSlider();
@@ -141,47 +119,11 @@ describe("HeroSlider", () => {
     expect(activeHeadline()).toBe("Slide D");
   });
 
-  it("jumps to a slide from its dot", () => {
+  it("jumps to a slide from its dot, named after the slide", () => {
     renderSlider();
-    fireEvent.click(screen.getByRole("button", { name: /go to slide 3/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Go to slide 3: Slide C" }));
     expect(activeHeadline()).toBe("Slide C");
     expect(screen.getByRole("button", { name: /go to slide 3/i })).toHaveAttribute("aria-current", "true");
-  });
-
-  it("autoplays every 5 seconds once the first image is done", async () => {
-    jest.useFakeTimers();
-    renderSlider();
-    act(() => jest.advanceTimersByTime(5000));
-    expect(activeHeadline()).toBe("Slide A");
-    await finishFirstImage();
-    act(() => jest.advanceTimersByTime(5000));
-    expect(activeHeadline()).toBe("Slide B");
-  });
-
-  it("still autoplays if the first image never reports back", () => {
-    jest.useFakeTimers();
-    renderSlider();
-    act(() => jest.advanceTimersByTime(8000));
-    act(() => jest.advanceTimersByTime(5000));
-    expect(activeHeadline()).toBe("Slide B");
-  });
-
-  it("pauses autoplay on hover", async () => {
-    jest.useFakeTimers();
-    renderSlider();
-    await finishFirstImage();
-    fireEvent.mouseEnter(screen.getByRole("region", { name: "Featured collections" }));
-    act(() => jest.advanceTimersByTime(15000));
-    expect(activeHeadline()).toBe("Slide A");
-  });
-
-  it("does not autoplay when the visitor prefers reduced motion", async () => {
-    mockReducedMotion(true);
-    jest.useFakeTimers();
-    renderSlider();
-    await finishFirstImage();
-    act(() => jest.advanceTimersByTime(15000));
-    expect(activeHeadline()).toBe("Slide A");
   });
 
   it("changes slide on a horizontal swipe", () => {
