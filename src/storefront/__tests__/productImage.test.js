@@ -5,6 +5,7 @@ import {
   getProductImages,
   getProductImageUrl,
   imageColor,
+  primeProductImages,
 } from "../lib/productImage";
 
 jest.mock("lib/supabaseClient", () => ({
@@ -228,5 +229,37 @@ describe("imageColor", () => {
     expect(imageColor("https://x/green.webp")).toBe("Green");
     expect(imageColor("https://x/pink.webp")).toBe("Pink");
     expect(imageColor("https://x/unknown.webp")).toBeNull();
+  });
+});
+
+describe("primeProductImages", () => {
+  test("serves embedded photos without a query, ordered like the batched query", async () => {
+    const url = (name) => `${MOCKUP_DIR}/${name}.webp`;
+    primeProductImages([
+      {
+        productid: "PRIME1",
+        productimages: [
+          { imageurl: url("none"), displayorder: null, productcolor: "Blue" },
+          { imageurl: url("red"), displayorder: 1, productcolor: "Red" },
+          { imageurl: url("gold"), displayorder: 0, productcolor: "Gold" },
+        ],
+        productsizecolors: [
+          { color: "Gold", stock: 0 },
+          { color: "Red", stock: 2 },
+          { color: "Blue", stock: 1 },
+        ],
+      },
+    ]);
+    // Sold-out Gold drops behind; a missing displayorder sorts last, as in Postgres.
+    await expect(getProductImagePaths("PRIME1")).resolves.toEqual([url("red"), url("none"), url("gold")]);
+    expect(imageColor(url("red"))).toBe("Red");
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
+  test("skips rows without the embed, so those products still query", async () => {
+    const { in: inFn } = mockTable({ data: [] });
+    primeProductImages([{ productid: "PRIME2" }]);
+    await getProductImagePaths("PRIME2");
+    expect(inFn).toHaveBeenCalledWith("productid", ["PRIME2"]);
   });
 });

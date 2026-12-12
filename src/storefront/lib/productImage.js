@@ -111,6 +111,32 @@ export function imageColor(url) {
   return colorByUrl.get(url) ?? null;
 }
 
+// Postgres's ascending order, which fetchChunk relies on: a missing displayorder sorts last.
+function byDisplayOrder(a, b) {
+  if (a.displayorder == null || b.displayorder == null)
+    return (a.displayorder == null) - (b.displayorder == null);
+  return a.displayorder - b.displayorder;
+}
+
+/**
+ * Seed the cache from product rows that already embed `productimages(imageurl,displayorder,productcolor)`
+ * and `productsizecolors(color,stock)`, so a grid or product page shows its photos without a second
+ * round trip to the database after the product query (that wait held back the largest image on phones).
+ * Ordered exactly as fetchChunk orders them. Rows without the embed, or already cached, are skipped.
+ * @param {Array<{productid:string, productimages?:object[], productsizecolors?:object[]}>} rows
+ */
+export function primeProductImages(rows) {
+  for (const row of rows || []) {
+    if (!row?.productid || !Array.isArray(row.productimages) || cache.has(row.productid)) continue;
+    const images = row.productimages
+      .filter((img) => img.imageurl)
+      .sort(byDisplayOrder);
+    for (const img of images) if (img.productcolor) colorByUrl.set(img.imageurl, img.productcolor);
+    const paths = orderImagesByStock(images, row.productsizecolors).map((img) => img.imageurl);
+    cache.set(row.productid, Promise.resolve(paths));
+  }
+}
+
 export function getProductImagePaths(productid) {
   if (!productid) return Promise.resolve([]);
   if (!cache.has(productid)) {

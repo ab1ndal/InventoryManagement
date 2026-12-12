@@ -1,7 +1,7 @@
 // What each public URL means to a crawler: title, text, links and structured data.
 // Content comes from the same modules the React pages use, so the two cannot drift apart.
 
-import { COLLECTIONS, getCollection, segmentsFilter } from "../storefront/lib/collections";
+import { COLLECTIONS, WEDDING_FUNCTION_SLUGS, getCollection, segmentsFilter } from "../storefront/lib/collections";
 import { HERO_SLIDES } from "../storefront/lib/heroSlides";
 import {
   CATEGORY_RAILS,
@@ -161,6 +161,18 @@ function productList(products, colours = null) {
   });
   return `<ul>${cards.join("")}</ul>`;
 }
+
+// A phone shows the grid two cards to a row, and the largest thing on screen is one of the first two
+// photos. The app only asks for them after its code and two database queries, so the page names them
+// up front. Width 600 is what ProductCard asks for, so the browser reuses the download.
+const GRID_PRELOADS = 2;
+const GRID_PHOTO_WIDTH = 600;
+const gridPreloads = (products, colours = null) =>
+  products
+    .slice(0, GRID_PRELOADS)
+    .map((p) => firstImage(p, GRID_PHOTO_WIDTH, colours))
+    .filter(Boolean)
+    .map((href) => ({ href }));
 
 const itemList = (products) => ({
   "@context": "https://schema.org",
@@ -404,6 +416,7 @@ async function shopPage(rest) {
     title: SHOP_TITLE,
     description: SHOP_DESCRIPTION,
     canonical: "/shop",
+    preloadImages: gridPreloads(products),
     bodyHtml: frame(`<h1>Shop</h1>${productList(products)}`),
     jsonLd: [itemList(products)],
   };
@@ -463,6 +476,10 @@ async function colorCodesForCollection(collection, rest) {
   return rows.map((r) => r.code);
 }
 
+// The app lists these collections newest first, the same order as the query below.
+const newestFirstInApp = (collection) =>
+  !collection.productIds && !collection.segments && !WEDDING_FUNCTION_SLUGS.includes(collection.slug);
+
 async function collectionPage(slug, rest) {
   const collection = getCollection(slug);
   if (!collection) return NOT_FOUND;
@@ -476,6 +493,8 @@ async function collectionPage(slug, rest) {
     title: collection.seoTitle,
     description: collection.description,
     canonical: path,
+    // Curated and wedding pages order their grid differently from this list (see CollectionPage).
+    preloadImages: newestFirstInApp(collection) ? gridPreloads(products, colorCodes) : [],
     bodyHtml: frame(`<h1>${esc(collection.title)}</h1>${productList(products, colorCodes)}`),
     jsonLd: [
       breadcrumbs(["Home", "/"], ["Collections", "/collections"], [collection.title, path]),

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "lib/supabaseClient";
+import { primeProductImages } from "../lib/productImage";
 
 // What `.single()` reports when no row matches: the product does not exist, or row security hides
 // it (no photo, no price). Any other error is a failed read of a product that may well exist.
@@ -30,7 +31,7 @@ export function useProduct(publicId) {
       const { data, error } = await supabase
         .from("products")
         .select(
-          "productid, public_id, name:display_title, description, categoryid, fabric, retailprice, producturl, unit_type, categories(name), productsizecolors(variantid, size, color, stock)"
+          "productid, public_id, name:display_title, description, categoryid, fabric, retailprice, producturl, unit_type, categories(name), productsizecolors(variantid, size, color, stock), productimages(imageurl, displayorder, productcolor)"
         )
         .eq("public_id", publicId)
         .order("size", { referencedTable: "productsizecolors" })
@@ -50,7 +51,9 @@ export function useProduct(publicId) {
         return;
       }
 
-      const { productsizecolors, ...row } = data;
+      // Photos come embedded so the page shows its main photo without a second round trip.
+      primeProductImages([data]);
+      const { productsizecolors, productimages: _images, ...row } = data;
       setProduct(row);
       setVariants(productsizecolors ?? []);
       setLoading(false);

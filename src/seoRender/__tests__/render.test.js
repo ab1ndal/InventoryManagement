@@ -37,7 +37,7 @@ describe("describePage", () => {
     const { url, mobileUrl } = HERO_SLIDES[0].images[0];
     expect(html).toContain(`<link rel="preload" as="image" href="${mobileUrl}" media="(max-width: 767px)" fetchpriority="high"/>`);
     expect(html).toContain(`<link rel="preload" as="image" href="${url}" media="(min-width: 768px)" fetchpriority="high"/>`);
-    expect(html.match(/rel="preload"/g)).toHaveLength(2);
+    expect(html.match(/rel="preload" as="image"/g)).toHaveLength(2);
   });
 
   test("a product preloads its first photo and its text copies stay lazy, so one file is downloaded", async () => {
@@ -47,7 +47,7 @@ describe("describePage", () => {
     ];
     const html = renderHtml(shell, await describePage(P, rest([{ ...product, productimages: images }])));
     const first = "https://www.bindalscreations.com/images/BC1/a_1200.webp";
-    expect(html.match(/rel="preload"[^>]*>/g)).toEqual([
+    expect(html.match(/rel="preload" as="image"[^>]*>/g)).toEqual([
       `rel="preload" as="image" href="${first}" fetchpriority="high"/>`,
     ]);
     expect(html).toContain(`<img src="${first}"`);
@@ -57,9 +57,33 @@ describe("describePage", () => {
     photos.forEach((tag) => expect(tag).toContain('loading="lazy"'));
   });
 
+  test("a newest-first grid preloads its first two card photos at the width the cards ask for", async () => {
+    const card = (i) => ({
+      ...product,
+      public_id: idFor(i),
+      productid: `BC${i}`,
+      productimages: [{ imageurl: IMG.replace("BC1/a", `BC${i}/a`), displayorder: 0 }],
+    });
+    const rows = [card(1), card(2), card(3)];
+    for (const path of ["collections/sarees", "shop"]) {
+      const page = await describePage(path, rest(rows));
+      expect(page.preloadImages).toEqual([
+        { href: "https://www.bindalscreations.com/images/BC1/a_600.webp" },
+        { href: "https://www.bindalscreations.com/images/BC2/a_600.webp" },
+      ]);
+    }
+  });
+
+  test("curated and wedding grids, which the app orders differently, preload nothing", async () => {
+    for (const slug of ["diwali", "mehendi"]) {
+      const page = await describePage(`collections/${slug}`, rest());
+      expect(page.preloadImages).toEqual([]);
+    }
+  });
+
   test("a product with no photo preloads nothing", async () => {
     const html = renderHtml(shell, await describePage(P, rest([{ ...product, productimages: [] }])));
-    expect(html).not.toContain('rel="preload"');
+    expect(html).not.toContain('rel="preload" as="image"');
   });
 
   test("a product gives real text, an offer in rupees and a canonical URL", async () => {
