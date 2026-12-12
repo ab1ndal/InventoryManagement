@@ -16,10 +16,13 @@ const DEBOUNCE_MS = 150;
 //
 // `limit` grows rather than paging by offset: the sort is by title, which repeats, so offset pages could
 // show a piece twice or skip it. `results` stays on screen while a larger limit loads.
+// `searchedFor` is the cleaned query the current results answer ("" before any), so
+// callers can tell a settled empty search from one that has not run yet.
 export function useProductSearch(query, limit = SEARCH_PAGE_SIZE) {
   const [results, setResults] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [searchedFor, setSearchedFor] = useState("");
   // Category and colour lists are tiny and stable — fetch once, reuse across keystrokes.
   const categoriesRef = useRef(null);
   const coloursRef = useRef(null);
@@ -30,6 +33,7 @@ export function useProductSearch(query, limit = SEARCH_PAGE_SIZE) {
       setResults([]);
       setTotal(0);
       setLoading(false);
+      setSearchedFor("");
       return;
     }
 
@@ -72,6 +76,7 @@ export function useProductSearch(query, limit = SEARCH_PAGE_SIZE) {
         setResults(data || []);
         setTotal(count ?? data?.length ?? 0);
         setLoading(false);
+        setSearchedFor(clean);
       }
     }, DEBOUNCE_MS);
 
@@ -81,5 +86,5 @@ export function useProductSearch(query, limit = SEARCH_PAGE_SIZE) {
     };
   }, [query, limit]);
 
-  return { results, total, loading };
+  return { results, total, loading, searchedFor };
 }

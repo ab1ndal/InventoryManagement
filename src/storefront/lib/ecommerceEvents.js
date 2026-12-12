@@ -73,8 +73,11 @@ export function itemListPayload(list, products, startIndex = 0) {
   };
 }
 
+// A list of search results may carry `searchTerm` (already passed through
+// searchPayload), so a tap from search says which search led to it.
 export function selectItemPayload(list, product, index) {
-  return itemListPayload(list, [product], index);
+  const payload = itemListPayload(list, [product], index);
+  return list.searchTerm ? { ...payload, search_term: list.searchTerm } : payload;
 }
 
 export function addToCartPayload(line, quantity) {

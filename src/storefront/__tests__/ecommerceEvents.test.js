@@ -105,6 +105,12 @@ describe("event payloads", () => {
     const payload = selectItemPayload({ id: "home_sarees", name: "Sarees" }, PRODUCT, 3);
     expect(payload.items).toHaveLength(1);
     expect(payload.items[0]).toMatchObject({ item_id: "BC25001", index: 3, item_list_name: "Sarees" });
+    expect(payload).not.toHaveProperty("search_term");
+  });
+
+  it("select_item from a search list carries the search term", () => {
+    const payload = selectItemPayload({ id: "search_results", name: "Search results", searchTerm: "silk" }, PRODUCT, 0);
+    expect(payload.search_term).toBe("silk");
   });
 
   it("add_to_cart values only the units added", () => {
