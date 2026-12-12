@@ -15,7 +15,8 @@ grant execute on function pg_temp.as_user(text) to anon, authenticated;
 begin;
 insert into public.products (productid, name, purchaseprice, retailprice) values ('BC2599', 'x', 500, 1000);
 alter table public.profiles disable trigger user;
-insert into public.profiles (id, email, role) values ('00000000-0000-4000-8000-00000000000a', 'a@x.test', 'admin');
+-- Live profiles.is_active defaults to false, and is_admin() refuses inactive admins.
+insert into public.profiles (id, email, role, is_active) values ('00000000-0000-4000-8000-00000000000a', 'a@x.test', 'admin', true);
 insert into public.shop_reviews (id, source, reviewer_name, city, rating, body, review_date, product_id,
                                  consent_confirmed, status)
 values ('00000000-0000-4000-8000-000000000001', 'customer', 'Priya S.', 'Delhi', 5, 'Lovely', '2026-12-01', 'BC2599', true, 'published'),
@@ -146,7 +147,8 @@ begin
 end $$;
 reset role;
 
--- Deleting a product keeps its reviews, unlinked.
+-- Deleting a product keeps its reviews, unlinked. Live adds a mockups row for each new product.
+delete from public.mockups where productid = 'BC2599';
 delete from public.products where productid = 'BC2599';
 do $$
 begin
@@ -168,7 +170,8 @@ alter table storage.objects enable row level security;
 grant select, insert, update, delete on storage.objects to anon, authenticated;
 \ir migration_shop_reviews.sql
 alter table public.profiles disable trigger user;
-insert into public.profiles (id, email, role) values ('00000000-0000-4000-8000-00000000000a', 'a@x.test', 'admin');
+-- Live profiles.is_active defaults to false, and is_admin() refuses inactive admins.
+insert into public.profiles (id, email, role, is_active) values ('00000000-0000-4000-8000-00000000000a', 'a@x.test', 'admin', true);
 insert into storage.objects (bucket_id, name) values ('other', 'keep.webp');
 
 do $$
