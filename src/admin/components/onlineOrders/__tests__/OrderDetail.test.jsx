@@ -13,6 +13,8 @@ let mockGenerated = [];
 let mockGenerateImpl = null;
 let mockOpened = [];
 let mockGetOrderError = null;
+let mockNavigations = [];
+jest.mock("react-router-dom", () => ({ useNavigate: () => (to) => mockNavigations.push(to) }));
 
 jest.mock("../../billing/useBillPdf", () => ({
   useBillPdf: () => ({
@@ -103,6 +105,7 @@ beforeEach(() => {
   mockKeyCounter = 0;
   mockRole = "admin";
   mockGetOrderError = null;
+  mockNavigations = [];
 });
 
 const confirmButton = () => screen.getByRole("button", { name: "Confirm stock" });
@@ -1350,4 +1353,23 @@ describe("page structure", () => {
     expect(await screen.findByText("Could not load this order.")).toBeInTheDocument();
     expect(mockToasts).toEqual([["error", "Could not load order", "no such order"]]);
   });
+});
+
+test("a delivered order with a bill opens the Exchange page on that bill", async () => {
+  mockDetail = detail({ order: { status: "delivered", delivered_at: "2026-12-10T06:00:00Z", bill_id: 540 } });
+  render(<OrderDetail orderId="o1" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Exchange" }));
+  expect(mockNavigations).toEqual(["/admin/exchanges?bill=540"]);
+});
+
+test("no Exchange button before delivery or without a bill", async () => {
+  mockDetail = detail({ order: { status: "shipped", delivered_at: null, bill_id: 540 } });
+  const { unmount } = render(<OrderDetail orderId="o1" />);
+  await screen.findByText("Items");
+  expect(screen.queryByRole("button", { name: "Exchange" })).toBeNull();
+  unmount();
+  mockDetail = detail({ order: { status: "delivered", delivered_at: "2026-12-10T06:00:00Z", bill_id: null } });
+  render(<OrderDetail orderId="o1" />);
+  await screen.findByText("Items");
+  expect(screen.queryByRole("button", { name: "Exchange" })).toBeNull();
 });

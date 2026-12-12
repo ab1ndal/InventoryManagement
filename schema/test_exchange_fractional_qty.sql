@@ -141,9 +141,12 @@ begin
     (select data_type = 'numeric' and numeric_precision = 10 and numeric_scale = 3
        from information_schema.columns
       where table_schema = 'public' and table_name = 'exchanges' and column_name = 'quantity'));
-  perform pg_temp.ok('1 exchange_record keeps its 4-argument signature and security definer',
-    (select prosecdef from pg_proc
-      where oid = to_regprocedure('public.exchange_record(integer, integer, jsonb, timestamp without time zone)')));
+  -- schema/migration_exchange_record_restock.sql adds p_restock after p_returndate.
+  perform pg_temp.ok('1 exchange_record keeps its first 4 arguments and security definer',
+    (select count(*) = 1 and bool_and(prosecdef) from pg_proc
+      where proname = 'exchange_record' and pronamespace = 'public'::regnamespace
+        and pg_get_function_identity_arguments(oid) like
+            'p_billid integer, p_customerid integer, p_items jsonb, p_returndate timestamp without time zone%'));
 end $$;
 
 -- ---------- 2. A 3.5 m line returned whole ----------

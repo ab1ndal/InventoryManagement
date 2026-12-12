@@ -22,6 +22,7 @@ import {
   round2,
 } from "../components/billing/billUtils.js";
 import { computeCreditsApplied, computeExchangeBalance } from "../components/billing/exchangeHelpers.js";
+import { PAID_IN_FULL_TOLERANCE } from "../components/billing/paymentHelpers.js";
 import { buildBillItemsPayload } from "../components/billing/stockHelpers.js";
 import { customerName, money, variantLabel } from "../../utility/activitySummary.js";
 import { todayIST } from "../../utility/dateFormat.js";
@@ -689,6 +690,8 @@ export async function prepareBill(client, rawSpec) {
   // Exchange credit comes off the total before the payment is checked against it, as the screen
   // does (computeCreditsApplied; no store credit).
   const exchangeCredit = exchange?.credit ?? 0;
+  const straightSwap = spec.exchange?.straight_swap === true;
+  if (straightSwap && agreed > 0) fail(`exchange.straight_swap: the bill comes to the exchange credit and the customer pays nothing, but payment is ${agreed}`);
   const { effectiveTotal: effectiveGrandTotal } = computeCreditsApplied(computed.grandTotal, 0, exchangeCredit);
   const totals = computeBalanceAdjustedTotals(computed, {
     finalAmount: partial ? agreed : undefined,
@@ -699,10 +702,17 @@ export async function prepareBill(client, rawSpec) {
     allDiscounts: [],
     voucherPreTax: 0,
     docType: DOC_TYPE,
+    trimToCredit: straightSwap,
+    paidInFullTolerance: PAID_IN_FULL_TOLERANCE,
   });
-  // The screen asks for payment whenever something is left to pay.
-  if (exchange && effectiveGrandTotal > 0 && agreed === 0) {
-    fail(`payment is required: ₹${round2(effectiveGrandTotal)} is left to pay after the exchange credit of ₹${exchangeCredit}`);
+  const { exchangeCreditUsed, effectiveTotal } = computeCreditsApplied(totals.grandTotal, 0, exchangeCredit);
+  // The screen asks for payment whenever something is left to pay; paise the line discount %
+  // cannot reach are trimmed away first (computeBalanceAdjustedTotals).
+  if (exchange && effectiveTotal > 0 && agreed === 0) {
+    fail(
+      `payment is required: ₹${round2(effectiveGrandTotal)} is left to pay after the exchange credit of ₹${exchangeCredit}` +
+        ` (or exchange.straight_swap: true if the swap is at the shop's cost)`,
+    );
   }
   // Against the line total before the balance discount: the screen's final
   // amount would otherwise discount away any shortfall.
@@ -710,7 +720,7 @@ export async function prepareBill(client, rawSpec) {
   const dueText = exchange
     ? `what is left to pay after the exchange credit (bill total ${computed.grandTotal} − credit ${exchangeCredit} = ${round2(effectiveGrandTotal)})`
     : `the bill total ${computed.grandTotal}`;
-  if (Math.abs(diff) > PAYMENT_TOLERANCE) {
+  if (!straightSwap && Math.abs(diff) > PAYMENT_TOLERANCE) {
     fail(
       `Payment ${agreed}${partial ? ` (${spec.payment.amount} paid + ${spec.payment.balance_due} due)` : ""} ` +
         `differs from ${dueText} by ${Math.abs(diff)} (over ₹${PAYMENT_TOLERANCE}); ` +
@@ -719,7 +729,6 @@ export async function prepareBill(client, rawSpec) {
   }
   if (diff > 0) warnings.push(`Customer paid ₹${diff} more than ${dueText} (the screen records it as is)`);
 
-  const { exchangeCreditUsed, effectiveTotal } = computeCreditsApplied(totals.grandTotal, 0, exchangeCredit);
   const exchangeBalance = computeExchangeBalance(totals.grandTotal, 0, exchangeCredit);
   const balanceTo = spec.exchange?.balance ?? null;
   if (exchange) {

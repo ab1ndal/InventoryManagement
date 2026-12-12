@@ -1,7 +1,7 @@
 // src/admin/pages/ExchangePage.js
 import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { flushSync } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { logActivity } from "../../lib/activityLog";
 import { toast } from "sonner";
@@ -17,6 +17,7 @@ import {
 } from "../../components/ui/dialog";
 import ReturnReceiptView from "../components/billing/ReturnReceiptView";
 import { generateInvoicePdf } from "../components/billing/generateInvoicePdf";
+import { todayIST } from "../../utility/dateFormat";
 import {
   buildReturnedQtyMap,
   buildCreditGivenMap,
@@ -37,10 +38,47 @@ const EXCHANGE_ERRORS = {
   EXCHANGE_OVER_LINE: "The credit is more than this item was sold for. Search for the bill again and retry.",
   EXCHANGE_OVER_HELD: "This bill has already given back what the customer paid for it, as an earlier exchange, refund or store credit. No more credit can come from it.",
   EXCHANGE_WHOLE_LINE: "Fabric goes back whole: return the full length on the bill, or nothing. Search for the bill again and retry.",
+  EXCHANGE_BAD_DATE: "The return date is before the sale or after today. Pick a date in between.",
 };
+
+// PostgREST's "no function with these arguments": the database's exchange_record predates p_restock.
+const FUNCTION_NOT_FOUND = "PGRST202";
+const RESTOCK_MIGRATION = "schema/migration_exchange_record_restock.sql";
+
+// A bill's sale day (YYYY-MM-DD): bills store the shop's day with a +05:30 offset, so the
+// first ten characters are that day, as the CLI reads it (src/admin/lib/exchanges.js).
+export const billDay = (orderdate) => String(orderdate).slice(0, 10);
+
+// exchange_record's arguments. The return date goes at midday, as the CLI sends it, so no time
+// zone moves the day. p_restock is sent only when the piece is already on the shelf, so a
+// database without that parameter still takes every other exchange.
+export function buildExchangeRecordArgs({ bill, items, reasonMap, returnDate, onShelf }) {
+  return {
+    p_billid: bill.billid,
+    p_customerid: bill.customerid || null,
+    p_returndate: `${returnDate}T12:00:00`,
+    p_items: items.map(ri => ({
+      bill_item_id: ri.bill_item_id,
+      quantity: ri.returnQty,
+      credit_amount: ri.creditAmount,
+      reason: reasonMap[ri.bill_item_id]?.trim() || null,
+      // Snapshot so the record survives a later edit of the source bill,
+      // which deletes + reinserts bill_items and nulls original_bill_item_id.
+      product_name: ri.product_name || null,
+      product_code: ri.product_code || null,
+      // A returned manual item is restocked from the line's own product_code
+      // (exchange_record), so no manual_item_id is sent.
+      variantid: ri.variantid || null,
+    })),
+    ...(onShelf ? { p_restock: false } : {}),
+  };
+}
 
 export default function ExchangePage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  // ?bill=<billid> (the online order page's Exchange button) loads that bill straight away.
+  const prefillBillId = new URLSearchParams(location.search).get("bill");
   const receiptRef = useRef(null);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -56,6 +94,9 @@ export default function ExchangePage() {
   const [receiptReadyCredit, setReceiptReadyCredit] = useState(0);
   const [pendingCredit, setPendingCredit] = useState(null); // { amount, exchangeIds, customerId, sourceBillNumber, items[] }
   const [windowOverride, setWindowOverride] = useState(null); // { bill, ageText, windowStart } while the warning is open
+  const [returnDate, setReturnDate] = useState(() => todayIST());
+  const [onShelf, setOnShelf] = useState(null); // null until staff answer: true = already back on the shelf
+  const [straightSwap, setStraightSwap] = useState(false);
 
   // history
   const [history, setHistory] = useState([]);
@@ -167,6 +208,33 @@ export default function ExchangePage() {
     }
   }
 
+  // The prefill effect runs once per bill id; the ref keeps it on this render's handleLoadBill
+  // without re-running the lookup every render.
+  const loadBillRef = useRef(null);
+  useEffect(() => {
+    if (!prefillBillId) return;
+    let cancelled = false;
+    (async () => {
+      const { data: bill, error } = await supabase
+        .from("bills")
+        .select("billid, bill_number, orderdate, customerid, totalamount, customers(first_name, last_name)")
+        .eq("paymentstatus", "finalized")
+        .eq("billid", prefillBillId)
+        .maybeSingle();
+      if (cancelled) return;
+      if (error) {
+        toast.error("Could not load bill", { description: error.message });
+        return;
+      }
+      if (!bill) {
+        toast.error("Bill not found", { description: "Only a fully paid bill can be exchanged. Search for it below." });
+        return;
+      }
+      await loadBillRef.current(bill);
+    })();
+    return () => { cancelled = true; };
+  }, [prefillBillId]);
+
   // --- load bill ---
   async function handleLoadBill(bill) {
     // Online bills (linked from orders.bill_id): the window runs from delivery, not from the bill date
@@ -210,6 +278,8 @@ export default function ExchangePage() {
     });
     await loadBillItems(bill);
   }
+
+  loadBillRef.current = handleLoadBill;
 
   async function loadBillItems(bill) {
     try {
@@ -281,6 +351,9 @@ export default function ExchangePage() {
       setBillItems(augmented);
       setReturnQtyMap({});
       setReasonMap({});
+      setReturnDate(todayIST());
+      setOnShelf(null);
+      setStraightSwap(false);
       setSearchResults([]);
     } catch (err) {
       toast.error("Could not load bill items", { description: err.message });
@@ -306,7 +379,11 @@ export default function ExchangePage() {
     () => selected.reduce((s, it) => s + Number(it.creditAmount || 0), 0),
     [selected]
   );
-  const canConfirm = selected.length > 0 && !confirmSaving;
+  const minReturnDate = loadedBill ? billDay(loadedBill.orderdate) : "";
+  const maxReturnDate = todayIST();
+  // YYYY-MM-DD strings compare as dates.
+  const returnDateValid = !!returnDate && returnDate >= minReturnDate && returnDate <= maxReturnDate;
+  const canConfirm = selected.length > 0 && returnDateValid && onShelf !== null && !confirmSaving;
 
   // --- confirm flow ---
   async function handleConfirm() {
@@ -315,23 +392,13 @@ export default function ExchangePage() {
     try {
       // Restock, re-check the returnable qty and insert the exchange rows in one locked transaction;
       // ids come back in input order for linking to the new bill.
-      const { data: exchangeIds, error: exErr } = await supabase.rpc("exchange_record", {
-        p_billid: loadedBill.billid,
-        p_customerid: loadedBill.customerid || null,
-        p_items: selected.map(ri => ({
-          bill_item_id: ri.bill_item_id,
-          quantity: ri.returnQty,
-          credit_amount: ri.creditAmount,
-          reason: reasonMap[ri.bill_item_id]?.trim() || null,
-          // Snapshot so the record survives a later edit of the source bill,
-          // which deletes + reinserts bill_items and nulls original_bill_item_id.
-          product_name: ri.product_name || null,
-          product_code: ri.product_code || null,
-          // A returned manual item is restocked from the line's own product_code
-          // (exchange_record), so no manual_item_id is sent.
-          variantid: ri.variantid || null,
-        })),
-      });
+      const { data: exchangeIds, error: exErr } = await supabase.rpc(
+        "exchange_record",
+        buildExchangeRecordArgs({ bill: loadedBill, items: selected, reasonMap, returnDate, onShelf }),
+      );
+      if (exErr?.code === FUNCTION_NOT_FOUND && onShelf) {
+        throw new Error(`Nothing was saved: the database does not take "already back on the shelf" yet. The owner must run ${RESTOCK_MIGRATION} first.`);
+      }
       if (exErr) throw new Error(EXCHANGE_ERRORS[exErr.message] || `Exchange record failed: ${exErr.message}`);
 
       // Fire-and-forget: the helper never throws, so a logging problem cannot undo the saved exchange.
@@ -377,6 +444,8 @@ export default function ExchangePage() {
               creditAmount: ri.creditAmount,
             })),
             exchangeIds,
+            // BillingForm trims the new bill to exactly this credit, nothing to pay.
+            ...(straightSwap ? { trimToCredit: true } : {}),
           },
           prefilledCustomerId: loadedBill.customerid || null,
         },
@@ -395,6 +464,9 @@ export default function ExchangePage() {
     setBillItems([]);
     setReturnQtyMap({});
     setReasonMap({});
+    setReturnDate(todayIST());
+    setOnShelf(null);
+    setStraightSwap(false);
     setConfirmOpen(false);
     setPendingCredit(null);
   }
@@ -558,6 +630,63 @@ export default function ExchangePage() {
               })}
             </div>
 
+            <div className="grid gap-4 pt-2 border-t sm:grid-cols-2">
+              <div className="space-y-1 text-sm">
+                <label htmlFor="exchange-return-date" className="block font-medium">Return date</label>
+                <Input
+                  id="exchange-return-date"
+                  type="date"
+                  value={returnDate}
+                  min={minReturnDate}
+                  max={maxReturnDate}
+                  onChange={(e) => setReturnDate(e.target.value)}
+                  className="max-w-[11rem]"
+                />
+                {!returnDateValid && (
+                  <span className="block text-xs text-red-700">
+                    Pick a day from the bill date to today.
+                  </span>
+                )}
+              </div>
+              <fieldset className="space-y-1 text-sm">
+                <legend className="font-medium">Is the returned piece already back on the shelf?</legend>
+                <div className="flex gap-4 pt-1">
+                  <label className="inline-flex items-center gap-1.5">
+                    <input
+                      type="radio"
+                      name="on-shelf"
+                      checked={onShelf === true}
+                      onChange={() => setOnShelf(true)}
+                    />
+                    Yes, already counted
+                  </label>
+                  <label className="inline-flex items-center gap-1.5">
+                    <input
+                      type="radio"
+                      name="on-shelf"
+                      checked={onShelf === false}
+                      onChange={() => setOnShelf(false)}
+                    />
+                    No, add it back
+                  </label>
+                </div>
+              </fieldset>
+              <label className="inline-flex items-start gap-1.5 text-sm sm:col-span-2">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={straightSwap}
+                  onChange={(e) => setStraightSwap(e.target.checked)}
+                />
+                <span>
+                  Straight swap at our cost
+                  <span className="block text-xs text-muted-foreground">
+                    The new bill comes to exactly the credit and the customer pays nothing.
+                  </span>
+                </span>
+              </label>
+            </div>
+
             <div className="flex justify-between items-center pt-2 border-t">
               <div className="text-sm">
                 Items selected: <strong>{selected.length}</strong>
@@ -599,12 +728,18 @@ export default function ExchangePage() {
                 </div>
               ))}
             </div>
+            <div><strong>Return date:</strong> {returnDate ? new Date(`${returnDate}T12:00:00`).toLocaleDateString("en-IN") : "—"}</div>
+            <div>
+              <strong>Stock:</strong>{" "}
+              {onShelf ? "already back on the shelf, not added again" : "returned pieces are added back"}
+            </div>
+            {straightSwap && <div><strong>Straight swap at our cost:</strong> the new bill comes to the credit</div>}
             <div className="text-right font-semibold text-base pt-2">
               Total Credit: ₹{totalCredit.toFixed(2)}
             </div>
             {!loadedBill?.customerid && (
               <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">
-                No customer on this bill — stock will be restored and PDF will print, but no store credit can be saved.
+                No customer on this bill — {onShelf ? "stock is left as counted" : "stock will be restored"} and PDF will print, but no store credit can be saved.
               </div>
             )}
           </div>

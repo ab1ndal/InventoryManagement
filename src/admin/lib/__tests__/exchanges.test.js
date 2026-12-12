@@ -494,3 +494,84 @@ describe("checkBillAgainstSpec with an exchange", () => {
     );
   });
 });
+
+// Made-up data. A shirt sold for 820.99 is swapped for one with MRP 900 at the shop's cost: the
+// new bill must come to exactly the credit, with nothing paid and nothing refunded.
+describe("a bill paid wholly by exchange credit", () => {
+  const swapDb = (overrides = {}) => db({
+    "bills.select": { data: { ...sourceBill, payment_amount: 820.99 }, error: null },
+    "bill_items.select": { data: [{ ...sourceLine, total: 820.99 }], error: null },
+    "products.select": { data: [{ productid: "BC252051", name: "Georgette-Saree", categoryid: "SA", retailprice: 900, unit_type: "piece" }], error: null },
+    ...overrides,
+  });
+  const swapSlip = (exchange = {}, item = {}) => ({
+    ...exchangeSlip,
+    payment: undefined,
+    exchange: { ...exchangeSlip.exchange, ...exchange },
+    items: [{ variantid: VID, qty: 1, ...item }],
+  });
+  const paidByCredit = (q) => {
+    expect(q.status).toBe("finalized");
+    expect(q.totals).toMatchObject({ grand_total: 820.99, exchange_credit: 820.99, net_due: 0, paid: 0 });
+    expect(q.bill).toMatchObject({ totalamount: 820.99, payment_amount: 0, exchange_credit_used: 820.99, exchange_cash_refund: 0, paymentstatus: "finalized" });
+    expect(q.exchange.balance).toBe(0);
+  };
+
+  it("straight_swap trims the bill to the credit", async () => {
+    paidByCredit(await prepareBill(fakeSupabase(swapDb()), swapSlip({ straight_swap: true })));
+  });
+
+  it("trims paise the line discount % cannot reach without being asked", async () => {
+    paidByCredit(await prepareBill(fakeSupabase(swapDb()), swapSlip({}, { amount: 821.5 })));
+  });
+
+  it("still asks for payment beyond paise without straight_swap", async () => {
+    await expect(prepareBill(fakeSupabase(swapDb()), swapSlip())).rejects.toThrow(/payment is required: ₹79.01 is left to pay/);
+  });
+
+  it("refuses straight_swap with a payment", async () => {
+    await expect(
+      prepareBill(fakeSupabase(swapDb()), { ...swapSlip({ straight_swap: true }), payment: { method: "Cash", amount: 50 } }),
+    ).rejects.toThrow(/straight_swap.*pays nothing/);
+  });
+
+  it("refuses a straight_swap or on_shelf that is not true or false", () => {
+    expect(() => parseExchange({ ...exchangeSlip.exchange, straight_swap: "yes" })).toThrow(ExchangeInputError);
+    expect(() => parseExchange({ exchange_ids: [77], on_shelf: true })).toThrow(/on_shelf only goes with bill and items/);
+  });
+});
+
+describe("exchange.on_shelf: the returned piece is already back on the shelf", () => {
+  const withProduct = (stock) => db({
+    "productsizecolors.select": byIn([{ ...variantRows[1], stock }], "variantid"),
+    "products.select": { data: [{ productid: "BC26001", name: "Cotton-Kurti", categoryid: "KU", retailprice: 1500, unit_type: "piece" }], error: null },
+  });
+  const slip = { ...exchangeSlip, payment: undefined, items: [{ variantid: SRC_VID, qty: 1, amount: 1500 }] };
+
+  it("does not count it back in the stock plan", async () => {
+    const q = await prepareBill(fakeSupabase(withProduct(1)), { ...slip, exchange: { ...slip.exchange, on_shelf: true } });
+    expect(q.stock).toEqual([
+      { variantid: SRC_VID, productid: "BC26001", size: "M|38", color: "Black", stock_before: 1, change: -1, stock_after: 0 },
+    ]);
+    expect(q.exchange.returned[0].stock).toBeNull();
+    expect(q.exchange.record.p_restock).toBe(false);
+  });
+
+  it("sends p_restock false to exchange_record, and no p_restock otherwise", async () => {
+    const saved = { billid: 901, bill_number: "FY26-000337", negative_stock: [] };
+    const run = async (exchange) => {
+      const client = fakeSupabase({ ...withProduct(1), "rpc.exchange_record": { data: [17], error: null }, "rpc.bill_save": { data: saved, error: null } });
+      await createBill(client, { ...slip, exchange });
+      return client.calls.find((c) => c.fn === "exchange_record").args;
+    };
+    expect(await run({ ...slip.exchange, on_shelf: true })).toMatchObject({ p_billid: 700, p_restock: false });
+    expect(await run(slip.exchange)).not.toHaveProperty("p_restock");
+  });
+
+  it("names the restock migration when the database lacks p_restock", async () => {
+    const client = fakeSupabase({ ...withProduct(1), "rpc.exchange_record": { data: null, error: { code: "PGRST202", message: "no function" } } });
+    await expect(createBill(client, { ...slip, exchange: { ...slip.exchange, on_shelf: true } })).rejects.toThrow(
+      /does not take on_shelf \(p_restock\) yet; the owner must run schema\/migration_exchange_record_restock.sql/,
+    );
+  });
+});

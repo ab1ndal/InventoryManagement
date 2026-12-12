@@ -1,8 +1,13 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import ExchangePage from "../ExchangePage";
+import ExchangePage, { buildExchangeRecordArgs } from "../ExchangePage";
+import { todayIST } from "../../../utility/dateFormat";
 
 const mockNavigate = jest.fn();
-jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate }));
+let mockSearch = "";
+jest.mock("react-router-dom", () => ({
+  useNavigate: () => mockNavigate,
+  useLocation: () => ({ search: mockSearch }),
+}));
 jest.mock("sonner", () => ({
   toast: { error: jest.fn(), success: jest.fn(), warning: jest.fn(), info: jest.fn() },
 }));
@@ -52,6 +57,7 @@ beforeEach(() => {
     customers: { first_name: "Asha", last_name: "K" },
   };
   mockOrder = null;
+  mockSearch = "";
   mockTables = {
     bills: { data: [mockBill], error: null },
     exchanges: { data: [], error: null, count: 0 },
@@ -146,6 +152,7 @@ async function confirmExchange() {
   await loadBill();
   await screen.findByText(/Return items from Bill #FY26-000501/);
   fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "1" } });
+  fireEvent.click(screen.getByRole("radio", { name: "No, add it back" }));
   fireEvent.click(screen.getByRole("button", { name: "Review & Confirm" }));
   fireEvent.click(await screen.findByRole("button", { name: "Confirm Exchange" }));
 }
@@ -174,6 +181,7 @@ test("a past-window exchange that is allowed and completed gets one entry for ea
   fireEvent.click(await screen.findByRole("button", { name: "Allow Exchange" }));
   await screen.findByText(/Return items from Bill #FY26-000501/);
   fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "1" } });
+  fireEvent.click(screen.getByRole("radio", { name: "No, add it back" }));
   fireEvent.click(screen.getByRole("button", { name: "Review & Confirm" }));
   fireEvent.click(await screen.findByRole("button", { name: "Confirm Exchange" }));
   await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
@@ -188,6 +196,7 @@ test("confirm calls exchange_record once and links the returned ids", async () =
   await screen.findByText(/Return items from Bill #FY26-000501/);
   fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "1" } });
   fireEvent.change(screen.getByPlaceholderText("e.g., size mismatch"), { target: { value: " size " } });
+  fireEvent.click(screen.getByRole("radio", { name: "No, add it back" }));
   fireEvent.click(screen.getByRole("button", { name: "Review & Confirm" }));
   fireEvent.click(await screen.findByRole("button", { name: "Confirm Exchange" }));
 
@@ -196,6 +205,7 @@ test("confirm calls exchange_record once and links the returned ids", async () =
   expect(supabase.rpc).toHaveBeenCalledWith("exchange_record", {
     p_billid: 501,
     p_customerid: 7,
+    p_returndate: `${todayIST()}T12:00:00`,
     p_items: [{
       bill_item_id: 9001, quantity: 1, credit_amount: 1000, reason: "size",
       product_name: "Silk Kurta", product_code: "BC25001", variantid: "v-1",
@@ -222,6 +232,7 @@ async function confirmWith(label) {
   await loadBill();
   await screen.findByText(/Return items from Bill #FY26-000501/);
   fireEvent.click(screen.getByRole("checkbox", { name: label }));
+  fireEvent.click(screen.getByRole("radio", { name: "No, add it back" }));
   fireEvent.click(screen.getByRole("button", { name: "Review & Confirm" }));
   fireEvent.click(await screen.findByRole("button", { name: "Confirm Exchange" }));
 }
@@ -232,6 +243,7 @@ test("a 3.5 m fabric line offers only the whole length, and confirm sends 3.5 fo
   await screen.findByText(/Return items from Bill #FY26-000501/);
   expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: "Return all 3.5" }));
+  fireEvent.click(screen.getByRole("radio", { name: "No, add it back" }));
   fireEvent.click(screen.getByRole("button", { name: "Review & Confirm" }));
   fireEvent.click(await screen.findByRole("button", { name: "Confirm Exchange" }));
 
@@ -247,6 +259,7 @@ test("a 2 m fabric line also goes back only whole", async () => {
   await screen.findByText(/Return items from Bill #FY26-000501/);
   expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: "Return all 2" }));
+  fireEvent.click(screen.getByRole("radio", { name: "No, add it back" }));
   fireEvent.click(screen.getByRole("button", { name: "Review & Confirm" }));
   fireEvent.click(await screen.findByRole("button", { name: "Confirm Exchange" }));
   await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
@@ -280,7 +293,7 @@ test("a piece line takes whole numbers only", async () => {
   const qty = screen.getByRole("spinbutton");
   fireEvent.change(qty, { target: { value: "1.5" } });
   expect(qty).toHaveValue(1);
-  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: /Return all/ })).not.toBeInTheDocument();
 });
 
 test("a part-length refusal is shown in words", async () => {
@@ -290,4 +303,105 @@ test("a part-length refusal is shown in words", async () => {
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Exchange failed", {
     description: expect.stringMatching(/^Fabric goes back whole/),
   }));
+});
+
+// Picks one piece on the loaded bill and answers the shelf question.
+async function pickPiece(shelfAnswer = "No, add it back") {
+  await screen.findByText(/Return items from Bill #FY26-000501/);
+  fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "1" } });
+  if (shelfAnswer) fireEvent.click(screen.getByRole("radio", { name: shelfAnswer }));
+}
+
+async function confirmPicked() {
+  fireEvent.click(screen.getByRole("button", { name: "Review & Confirm" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirm Exchange" }));
+}
+
+test("?bill=<billid> loads that bill without a search, through the delivery-window check", async () => {
+  mockSearch = "?bill=501";
+  mockTables.bills = { data: mockBill, error: null }; // .maybeSingle() of the one bill
+  mockOrder = { delivered_at: daysAgo(2) };
+  render(<ExchangePage />);
+  await screen.findByText(/Return items from Bill #FY26-000501/);
+  expect(screen.getAllByText(/Customer:/)[0]).toHaveTextContent("Asha K");
+  expect(supabase.from).toHaveBeenCalledWith("orders");
+});
+
+test("?bill= for a bill that is not fully paid says so and stays on the search", async () => {
+  mockSearch = "?bill=999";
+  mockTables.bills = { data: null, error: null };
+  render(<ExchangePage />);
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Bill not found", expect.anything()));
+  expect(screen.getByPlaceholderText(/Bill number/)).toBeInTheDocument();
+});
+
+test("Review & Confirm waits for the shelf question", async () => {
+  await loadBill();
+  await pickPiece(null);
+  expect(screen.getByRole("button", { name: "Review & Confirm" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("radio", { name: "Yes, already counted" }));
+  expect(screen.getByRole("button", { name: "Review & Confirm" })).toBeEnabled();
+});
+
+test("a piece already on the shelf sends p_restock false and the chosen return date", async () => {
+  mockBill.orderdate = daysAgo(5);
+  await loadBill();
+  await pickPiece("Yes, already counted");
+  const yesterday = todayIST(new Date(Date.now() - 24 * 3600 * 1000));
+  fireEvent.change(screen.getByLabelText("Return date"), { target: { value: yesterday } });
+  await confirmPicked();
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+  expect(supabase.rpc.mock.calls[0][1]).toMatchObject({ p_returndate: `${yesterday}T12:00:00`, p_restock: false });
+});
+
+test("a return date after today or before the bill blocks confirm", async () => {
+  mockBill.orderdate = daysAgo(1);
+  await loadBill();
+  await pickPiece();
+  fireEvent.change(screen.getByLabelText("Return date"), { target: { value: "2000-01-01" } });
+  expect(screen.getByRole("button", { name: "Review & Confirm" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Return date"), { target: { value: "2999-01-01" } });
+  expect(screen.getByRole("button", { name: "Review & Confirm" })).toBeDisabled();
+});
+
+test("a database without p_restock names the migration and saves nothing", async () => {
+  supabase.rpc.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "no function" } });
+  await loadBill();
+  await pickPiece("Yes, already counted");
+  await confirmPicked();
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Exchange failed", {
+    description: expect.stringContaining("schema/migration_exchange_record_restock.sql"),
+  }));
+  expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+test("straight swap at our cost asks the bill screen to trim to the credit", async () => {
+  await loadBill();
+  await pickPiece();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Straight swap at our cost/ }));
+  await confirmPicked();
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+  expect(mockNavigate.mock.calls[0][1].state.exchangeCredit.trimToCredit).toBe(true);
+});
+
+test("without straight swap the bill screen gets no trim", async () => {
+  await loadBill();
+  await pickPiece();
+  await confirmPicked();
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+  expect(mockNavigate.mock.calls[0][1].state.exchangeCredit).not.toHaveProperty("trimToCredit");
+  expect(supabase.rpc.mock.calls[0][1]).not.toHaveProperty("p_restock");
+});
+
+test("buildExchangeRecordArgs sends p_restock only when the piece is on the shelf", () => {
+  const base = {
+    bill: { billid: 1, customerid: null },
+    items: [{ bill_item_id: 2, returnQty: 1, creditAmount: 10, product_name: "A", product_code: "BC1", variantid: "v" }],
+    reasonMap: {},
+    returnDate: "2026-12-12",
+  };
+  expect(buildExchangeRecordArgs({ ...base, onShelf: false })).not.toHaveProperty("p_restock");
+  expect(buildExchangeRecordArgs({ ...base, onShelf: true })).toMatchObject({
+    p_customerid: null, p_returndate: "2026-12-12T12:00:00", p_restock: false,
+  });
 });

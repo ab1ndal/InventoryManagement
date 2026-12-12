@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Minus, Plus, Check } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "../../../components/ui/button";
 import { Textarea } from "../../../components/ui/textarea";
@@ -108,6 +109,7 @@ function variantText(it) {
 }
 
 export default function OrderDetail({ orderId, onChanged }) {
+  const navigate = useNavigate();
   const [detail, setDetail] = useState(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [avail, setAvail] = useState({});
@@ -558,6 +560,16 @@ export default function OrderDetail({ orderId, onChanged }) {
         {order.status === "rto_received" && !order.rto_checked_at && (
           <Button variant="outline" disabled={pending} onClick={() => setDialog("rtocheck")}>
             Check returned parcel
+          </Button>
+        )}
+        {/* A delivered order's piece swapped at the shop goes through the Exchange page, on this bill. */}
+        {order.delivered_at && order.bill_id && (
+          <Button
+            variant="outline"
+            disabled={pending}
+            onClick={() => navigate(`/admin/exchanges?bill=${encodeURIComponent(order.bill_id)}`)}
+          >
+            Exchange
           </Button>
         )}
       </div>

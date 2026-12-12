@@ -253,3 +253,67 @@ describe("computeBalanceAdjustedTotals — total follows what the customer paid"
     expect(adj.grandTotal).toBe(1800);
   });
 });
+
+describe("computeBalanceAdjustedTotals — bill trimmed to exchange credit, nothing paid", () => {
+  const line = (mrp, extra = {}) => ({ mrp, quantity: 1, quickDiscountPct: 0, stitchType: "unstitched", ...extra });
+  const adjust = (items, credit, docType, extra = {}) => {
+    const computed = computeBillTotals(items, [], [], 0, 0, docType);
+    const effectiveGrandTotal = Math.max(0, round2(computed.grandTotal - credit));
+    return computeBalanceAdjustedTotals(computed, {
+      paymentAmount: 0,
+      effectiveGrandTotal,
+      items,
+      selectedCodes: [],
+      allDiscounts: [],
+      docType,
+      ...extra,
+    });
+  };
+
+  it("straight swap: MRP 900 against credit 820.99 comes to exactly 820.99", () => {
+    const adj = adjust([line(900)], 820.99, "bos", { trimToCredit: true });
+    expect(adj.grandTotal).toBe(820.99);
+    expect(round2(adj.grandTotal - 820.99)).toBe(0);
+  });
+
+  it("straight swap lands on the credit to the paisa on a Bill of Supply, alteration included", () => {
+    for (const [items, credit] of [
+      [[line(1499), line(650)], 1999.01],
+      [[line(3200, { stitchType: "stitched" }), line(400, { alteration_charge: 210 })], 2701.37],
+    ]) {
+      expect(adjust(items, credit, "bos", { trimToCredit: true }).grandTotal).toBe(credit);
+    }
+  });
+
+  // With GST a paisa of pre-tax discount can move the total by two (rounded tax), so some
+  // totals cannot be hit: the trim then stops a paisa under the credit, never over it.
+  it("straight swap with GST lands on the credit or a paisa under, across slabs", () => {
+    for (const [items, credit] of [
+      [[line(900)], 820.99],
+      [[line(3200, { stitchType: "stitched", gstRate: 18 })], 3001.37],
+      [[line(3200, { stitchType: "stitched", gstRate: 18 })], 2401.37],
+      [[line(1499), line(650)], 1999.01],
+    ]) {
+      const { grandTotal } = adjust(items, credit, "invoice", { trimToCredit: true });
+      expect(grandTotal).toBeLessThanOrEqual(credit);
+      expect(round2(credit - grandTotal)).toBeLessThanOrEqual(0.01);
+    }
+  });
+
+  it("paise left after the credit are trimmed without the opt-in", () => {
+    const adj = adjust([line(821.5)], 820.99, "bos", { paidInFullTolerance: 1 });
+    expect(adj.grandTotal).toBe(820.99);
+  });
+
+  it("unchanged beyond the tolerance without the opt-in, when paying, or with no credit", () => {
+    const items = [line(900)];
+    const computed = computeBillTotals(items, [], [], 0, 0, "bos");
+    expect(adjust(items, 820.99, "bos", { paidInFullTolerance: 1 }).grandTotal).toBe(900);
+    expect(adjust([line(821.5)], 820.99, "bos").grandTotal).toBe(821.5);
+    expect(adjust(items, 0, "bos", { trimToCredit: true }).grandTotal).toBe(900);
+    const paying = computeBalanceAdjustedTotals(computed, {
+      paymentAmount: 79.01, effectiveGrandTotal: 79.01, items, selectedCodes: [], allDiscounts: [], docType: "bos", trimToCredit: true,
+    });
+    expect(paying.grandTotal).toBe(900);
+  });
+});
