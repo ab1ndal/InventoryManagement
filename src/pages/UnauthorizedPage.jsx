@@ -24,7 +24,7 @@ export default function UnauthorizedPage() {
         icon: "✅",
       })
     );
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     navigate("/admin/login");
   };
 

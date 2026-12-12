@@ -6,6 +6,11 @@ import { StorefrontAuthProvider, useStorefrontAuth } from "../context/Storefront
 jest.mock("lib/supabaseClient");
 
 
+function SignOutProbe() {
+  const { signOut } = useStorefrontAuth();
+  return <button onClick={() => signOut()}>out</button>;
+}
+
 function Probe() {
   const { signInWithOtp } = useStorefrontAuth();
   return <button onClick={() => signInWithOtp("a@b.com")}>go</button>;
@@ -38,5 +43,17 @@ describe("StorefrontAuthContext", () => {
       email: "a@b.com",
       options: { emailRedirectTo: expect.stringContaining("/account") },
     });
+  });
+
+  it("signs out this device only, so other sessions (admin CLI, phone) survive", async () => {
+    render(
+      <StorefrontAuthProvider>
+        <SignOutProbe />
+      </StorefrontAuthProvider>
+    );
+    await act(async () => {
+      screen.getByText("out").click();
+    });
+    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 });

@@ -56,7 +56,7 @@ export default function RequireAdminAuth({ allowedRoles = ADMIN_ROLES }) {
         "toastData",
         JSON.stringify({ title: "Login Failed", description: NO_ADMIN_ACCESS, icon: "⚠️" })
       );
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
       return;
     }
     setProfile(reused ? parentProfile : checkedProfile(userId));

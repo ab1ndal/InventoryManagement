@@ -113,7 +113,9 @@ export default function AdminLayout() {
         icon: "✅",
       })
     );
-    await supabase.auth.signOut();
+    // Local only: the default ("global") also revokes the admin CLI's and
+    // other devices' sessions for this account.
+    await supabase.auth.signOut({ scope: "local" });
     navigate("/admin/login");
   };
 
