@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import HomePage from "../pages/HomePage";
 
 // Stub the data-fetching sections so the test doesn't hit Supabase.
+jest.mock("../hooks/useTrustStats", () => ({ useTrustStats: () => ({ orders: 500, customers: 450, designs: 850, since_year: 2017 }) }));
 jest.mock("../components/home/CategoryBand", () => () => <div data-testid="category-band" />);
 jest.mock("../components/home/HeroSlider", () => () => <div data-testid="hero" />);
 jest.mock("../components/home/OfferBand", () => () => <div data-testid="offer-band" />);
