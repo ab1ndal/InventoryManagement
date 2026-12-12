@@ -311,12 +311,56 @@ Deno.test("retry on a paid order: resets jobs, never creates a Shiprocket order 
   assertEquals(r.body.order.sr_order_id, null);
 });
 
-Deno.test("rto_received → refund id", async () => {
+Deno.test("rto_received only records the parcel: no refund yet", async () => {
   const { call } = setup({ status: "rto" });
   const r = await call({ action: "rto_received", orderId: ORDER_ID });
   assertEquals(r.status, 200);
-  assertEquals(r.body.refundId, "refund-rto");
+  assertEquals(r.body.refundId, null);
   assertEquals(r.body.order.status, "rto_received");
+});
+
+Deno.test("rto_check maps camelCase items and note to the RPC → refund id", async () => {
+  const { db, call } = setup({ status: "rto_received" });
+  const r = await call({
+    action: "rto_check",
+    orderId: ORDER_ID,
+    items: [{ itemId: ITEM_A, receivedUnits: 1, restockUnits: 0 }],
+    note: " stained ",
+  });
+  assertEquals(r.status, 200);
+  assertEquals(r.body.refundId, "refund-rto");
+  assertEquals(r.body.order.id, ORDER_ID);
+  assertEquals(db.calls[0], {
+    fn: "online_order_rto_check",
+    args: {
+      p_order_id: ORDER_ID,
+      p_actor: ADMIN,
+      p_items: [{ item_id: ITEM_A, received_units: 1, restock_units: 0 }],
+      p_note: "stained",
+    },
+  });
+});
+
+Deno.test("rto_check input validation → 400, no DB call; DB refusal → 409 bad_state", async () => {
+  const { db, call } = setup({ status: "rto" });
+  for (
+    const items of [
+      undefined,
+      [],
+      [{ itemId: ITEM_A, receivedUnits: 1, restockUnits: 2 }],
+      [{ itemId: ITEM_A, receivedUnits: -1, restockUnits: 0 }],
+      [{ itemId: "x", receivedUnits: 1, restockUnits: 1 }],
+    ]
+  ) assertEquals((await call({ action: "rto_check", orderId: ORDER_ID, items })).status, 400);
+  assertEquals((await call({ action: "rto_check", orderId: "x", items: [] })).status, 400);
+  assertEquals(db.calls.length, 0);
+  const r = await call({
+    action: "rto_check",
+    orderId: ORDER_ID,
+    items: [{ itemId: ITEM_A, receivedUnits: 1, restockUnits: 1 }],
+  });
+  assertEquals([r.status, r.body.code], [409, "bad_state"]);
+  assert(r.body.error.includes("mark the parcel received"));
 });
 
 Deno.test("set_live: admin → 403; superadmin → DB function", async () => {
@@ -477,6 +521,7 @@ const OPEN_RETURN = {
   contactedAt: "2026-10-20T10:00:00Z",
   items: [{ itemId: ITEM_A, units: 1 }],
   note: "torn seam",
+  refundChoice: "store_credit",
 };
 
 Deno.test("mark_delivered: admin → 403, no DB call; superadmin → RPC with actor", async () => {
@@ -518,6 +563,9 @@ Deno.test("return_open passes the superadmin flag (false for admin, true for sup
   assertEquals(db.calls[1].args.p_is_superadmin, true);
   assertEquals(db.calls[1].args.p_override_reason, "VIP");
   assertEquals(db.calls[0].args.p_items, [{ item_id: ITEM_A, units: 1 }]);
+  assertEquals(db.calls[0].args.p_refund_choice, "store_credit");
+  await call({ ...OPEN_RETURN, refundChoice: "original" });
+  assertEquals(db.calls[2].args.p_refund_choice, "original");
 });
 
 Deno.test("return_open input validation → 400, no DB call", async () => {
@@ -527,6 +575,8 @@ Deno.test("return_open input validation → 400, no DB call", async () => {
       { ...OPEN_RETURN, note: undefined },
       { ...OPEN_RETURN, reason: "regret" },
       { ...OPEN_RETURN, items: [{ itemId: ITEM_A, units: 1.5 }] },
+      { ...OPEN_RETURN, refundChoice: undefined },
+      { ...OPEN_RETURN, refundChoice: "voucher" },
     ]
   ) assertEquals((await call(bad)).status, 400);
   assertEquals(db.calls.length, 0);

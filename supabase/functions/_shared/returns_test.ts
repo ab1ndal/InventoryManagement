@@ -12,6 +12,7 @@ const OPEN = {
   contactedAt: "2026-10-20T10:00:00Z",
   items: [{ itemId: ITEM, units: 1 }],
   note: "torn seam",
+  refundChoice: "original",
 };
 
 const is400 = (fn: () => unknown) => assertThrows(fn, HttpError);
@@ -40,8 +41,21 @@ Deno.test("mapOpenReturn maps camelCase to RPC args", () => {
       p_note: "torn seam",
       p_return_awb: "AWB1",
       p_override_reason: null,
+      p_refund_choice: "original",
     },
   );
+  assertEquals(
+    mapOpenReturn({ ...OPEN, refundChoice: "store_credit" }, ORDER, ACTOR, false).p_refund_choice,
+    "store_credit",
+  );
+});
+
+Deno.test("mapOpenReturn requires refundChoice store_credit or original", () => {
+  const { refundChoice: _omit, ...noChoice } = OPEN;
+  is400(() => mapOpenReturn(noChoice, ORDER, ACTOR, false));
+  for (const c of [null, "", "voucher", "Original", 1]) {
+    is400(() => mapOpenReturn({ ...OPEN, refundChoice: c }, ORDER, ACTOR, false));
+  }
 });
 
 Deno.test("mapOpenReturn rejects bad reason, missing note, bad units, duplicates, empty items", () => {

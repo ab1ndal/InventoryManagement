@@ -475,6 +475,11 @@ export class FakeDb implements OrdersDb {
       case "online_order_rto_received":
         if (o.status !== "rto") throw raised(fn, `order is ${o.status}`);
         o.status = "rto_received";
+        return null as T;
+      case "online_order_rto_check":
+        if (o.status !== "rto_received") {
+          throw raised(fn, `mark the parcel received before checking it (now ${o.status})`);
+        }
         return "refund-rto" as T;
       case "online_job_retry":
         return this.jobsReset as T;

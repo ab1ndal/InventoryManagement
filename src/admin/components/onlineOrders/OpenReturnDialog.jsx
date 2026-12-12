@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "../../../components/ui/dialog";
 import {
+  REFUND_CHOICE_OPTIONS,
   RETURN_REASON_LABELS,
   istInputToIso,
   outsideReturnWindow,
@@ -28,6 +29,7 @@ export default function OpenReturnDialog({ open, order, items, role, pending, er
   const [note, setNote] = useState("");
   const [awb, setAwb] = useState("");
   const [override, setOverride] = useState("");
+  const [refundChoice, setRefundChoice] = useState(null);
 
   const rows = items
     .map((it) => ({ it, max: returnableUnits(it, order.returns) }))
@@ -39,6 +41,7 @@ export default function OpenReturnDialog({ open, order, items, role, pending, er
 
   const blocked =
     !contactedIso ||
+    !refundChoice ||
     chosen.length === 0 ||
     !note.trim() ||
     (outside && (!isSuper || !override.trim()));
@@ -56,6 +59,7 @@ export default function OpenReturnDialog({ open, order, items, role, pending, er
       contactedAt: contactedIso,
       items: chosen.map((r) => ({ itemId: r.it.id, units: Number(units[r.it.id]) })),
       note: note.trim(),
+      refundChoice,
     };
     if (awb.trim()) payload.returnAwb = awb.trim();
     if (outside) payload.overrideReason = override.trim();
@@ -132,6 +136,21 @@ export default function OpenReturnDialog({ open, order, items, role, pending, er
               ))}
             </ul>
           </div>
+          <fieldset>
+            <legend className="mb-1 block font-medium">Customer wants</legend>
+            {Object.entries(REFUND_CHOICE_OPTIONS).map(([k, label]) => (
+              <label key={k} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="refund-choice"
+                  value={k}
+                  checked={refundChoice === k}
+                  onChange={() => setRefundChoice(k)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
           <label className="block">
             <span className="mb-1 block font-medium">Note</span>
             <Textarea aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} />

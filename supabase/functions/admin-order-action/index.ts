@@ -19,9 +19,10 @@
  *   send_back        {orderId, opKey, manualCancelConfirmed?}                  stalled Choose / Process → processed (paid only when it has no plan)
  *   rebook           {orderId, opKey, parcelLost, note, manualCancelConfirmed?} packed/shipped → paid | cancelled
  *   release_op       {orderId, opKey}            abandon a send_back / rebook whose booking was not cancelled
- *   rto_received     {orderId}
+ *   rto_received     {orderId}                   rto → rto_received: parcel back, nothing restocked or refunded yet; {refundId: null, or the RTO refund on a repeat}
+ *   rto_check        {orderId, items:[{itemId, receivedUnits, restockUnits}], note?}  rto_received: restock what passed, refund every unit to the original payment; {refundId}
  *   mark_delivered   {orderId, deliveredAt, reason}   superadmin only; any admin for a manual order (reason optional)
- *   return_open      {orderId, reason, contactedAt, items, note, returnAwb?, overrideReason?}
+ *   return_open      {orderId, reason, contactedAt, items, note, refundChoice, returnAwb?, overrideReason?}  refundChoice store_credit | original, used when it is received
  *   return_photo_url {returnId, contentType}  →  {uploadUrl, path, token}
  *   return_photo_add {returnId, path}
  *   return_photo_view {photoId}               →  {url} (10 min)
@@ -440,6 +441,17 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         const refundId = await deps.db.rpc<string | null>("online_order_rto_received", {
           p_order_id: orderId,
           p_actor: user.id,
+        });
+        return await orderBody(orderId, { refundId });
+      }
+
+      case "rto_check": {
+        const orderId = uuidField(body, "orderId");
+        const refundId = await deps.db.rpc<string | null>("online_order_rto_check", {
+          p_order_id: orderId,
+          p_actor: user.id,
+          p_items: mapReceiveItems(body.items),
+          p_note: optionalText(body.note, "note"),
         });
         return await orderBody(orderId, { refundId });
       }

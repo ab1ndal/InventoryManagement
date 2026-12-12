@@ -4,9 +4,9 @@
  * Each run, in order:
  *   1. online_refund_default_expired(): refunds with no choice after 48 h → original;
  *      their gateway legs are sent to Cashfree.
- *   2. Gateway legs chosen > 10 min ago but never sent (a refund-choice request
- *      that crashed or hit a Cashfree timeout) are sent. refund_id = leg id, so
- *      a repeat never pays twice.
+ *   2. Gateway legs set to original > 10 min ago but never sent (shop-side refunds
+ *      and returns settled at creation, or a refund-choice request that crashed or
+ *      hit a Cashfree timeout) are sent. refund_id = leg id, so a repeat never pays twice.
  *   3. Sent legs still processing after 1 h are polled with getRefund.
  * "Refund completed" emails are not sent here: when a leg completes, the DB
  * trigger enqueues refund_notify:<id>:completed for run-jobs.

@@ -49,7 +49,7 @@ const opsOf = (table) => mockCalls.find((c) => c.table === table).ops;
 const NOW = new Date("2026-11-02T12:00:00.000Z");
 const STALE_CLAUSE =
   'and(courier.in.(porter,self),status.in.(processed,packed,shipped,out_for_delivery),updated_at.lt."2026-10-31T12:00:00.000Z")';
-const BASE_CLAUSES = `status.eq.paid,and(status.eq.processed,courier.is.null),problem.not.is.null,process_error.not.is.null,status.eq.rto,${STALE_CLAUSE}`;
+const BASE_CLAUSES = `status.eq.paid,and(status.eq.processed,courier.is.null),problem.not.is.null,process_error.not.is.null,status.eq.rto,and(status.eq.rto_received,rto_checked_at.is.null),${STALE_CLAUSE}`;
 
 const orOf = (table = "orders") => opsOf(table).find((o) => o[0] === "or")[1];
 

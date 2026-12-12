@@ -936,10 +936,9 @@ begin
   select * into rf from public.order_refunds where id = (plan ->> 'refund_id')::uuid;
   assert rf.credit_amount = 300 and rf.gateway_amount = 700, 'per-unit split of credit and gateway';
   assert pg_temp.credit(c) = 300, 'credit leg back as store credit immediately';
-  assert rf.status = 'awaiting_choice', 'gateway part awaits choice';
-  res := public.online_refund_choose(rf.token, 'original');
-  assert res ->> 'status' = 'processing' and jsonb_array_length(res -> 'gateway_legs') = 1, 'original → processing';
-  leg := (res #>> '{gateway_legs,0,leg_id}')::uuid;
+  -- migration_refund_owner_rules.sql: unavailable refunds go to the original payment at once.
+  assert rf.status = 'processing' and rf.choice = 'original' and rf.token is null, 'gateway part sent back at once';
+  select leg_id into leg from public.online_refund_open_legs(rf.id);
   perform public.online_refund_set_status(leg, 'processing', 'cf_rf_1', null);
   perform public.online_refund_set_status(leg, 'completed', 'cf_rf_1', 'SUCCESS');
   perform public.online_refund_set_status(leg, 'failed', null, 'late webhook');
@@ -1056,7 +1055,6 @@ begin
   perform public.online_order_set_availability(r.order_id, it, 2, null);
   bill := pg_temp.pack(r.order_id);
   rf_unavail := (select (process_plan ->> 'refund_id')::uuid from public.orders where id = r.order_id);
-  perform public.online_refund_choose((select token from public.order_refunds where id = rf_unavail), 'original');
   assert (select status from public.order_refunds where id = rf_unavail) = 'processing', 'earlier refund still processing';
   begin
     perform public.online_order_rto_received(r.order_id, null);
@@ -1067,7 +1065,10 @@ begin
   perform public.online_order_apply_tracking(awb, 'shipped', '{"shipment_status_id":6}');
   perform public.online_order_apply_tracking(awb, 'rto', '{"shipment_status_id":9}');
   assert pg_temp.stock(v) = 2, 'stock before RTO';
-  rf1 := public.online_order_rto_received(r.order_id, null);
+  assert public.online_order_rto_received(r.order_id, null) is null and pg_temp.stock(v) = 2,
+    'received only records the parcel';
+  rf1 := public.online_order_rto_check(r.order_id, null,
+    jsonb_build_array(jsonb_build_object('item_id', it, 'received_units', 2, 'restock_units', 2)), null);
   assert (select units from public.order_refunds where id = rf1) = 2, 'only the 2 shipped units refunded';
   assert (select total_amount from public.order_refunds where id = rf1) = 2000 and
          (select shipping_amount from public.order_refunds where id = rf1) = 0, 'item value, no shipping';
@@ -1075,12 +1076,12 @@ begin
   assert (select count(*) from public.exchanges e join public.bill_items bi on bi.bill_item_id = e.original_bill_item_id
           where bi.billid = bill and e.reason = 'RTO' and e.quantity = 2 and e.credit_amount = 2000
             and e.new_billid = bill) = 1, 'exchanges row offsets the bill';
-  rf2 := public.online_order_rto_received(r.order_id, null);
-  assert rf1 = rf2 and pg_temp.stock(v) = 4, 'second RTO call is a no-op';
+  rf2 := public.online_order_rto_check(r.order_id, null, '[]'::jsonb, null);
+  assert rf1 = rf2 and pg_temp.stock(v) = 4, 'second RTO check is a no-op';
+  assert public.online_order_rto_received(r.order_id, null) = rf1, 'repeat received returns the refund';
   assert (select count(*) from public.exchanges where reason = 'RTO') = 1, 'no duplicate exchanges';
-  -- guest RTO refund chosen as credit → voucher linked on the exchange row
-  perform public.online_refund_choose((select token from public.order_refunds where id = rf1), 'store_credit');
-  assert (select voucher_id is not null from public.exchanges where reason = 'RTO'), 'voucher linked to exchange';
+  assert (select choice = 'original' and status = 'processing' from public.order_refunds where id = rf1),
+    'RTO refund goes to the original payment';
   assert (select sum(l.amount) from public.order_refund_legs l join public.order_refunds x on x.id = l.refund_id
            where x.order_id = r.order_id and l.source = 'gateway')
          <= (select sum(gateway_part) from public.order_items where order_id = r.order_id), 'Σ gateway legs ≤ paid';

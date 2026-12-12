@@ -5,7 +5,8 @@ import { SHOP_ADDRESS } from "../lib/siteConfig";
 const OFF_PATH = {
   cancelled: "This order was cancelled. Any amount paid is being refunded.",
   rto: "The courier is returning this parcel to us. We'll refund the item value once it arrives.",
-  rto_received: "This parcel came back to us. The item value is being refunded; shipping is not refundable.",
+  rto_received:
+    "This parcel came back to us. Once we have checked it, the item value is refunded to your original payment; shipping is not refundable.",
 };
 
 // Order placed → Processed → Packed → Picked up → Out for delivery → Delivered

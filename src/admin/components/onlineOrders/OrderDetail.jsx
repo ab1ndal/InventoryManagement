@@ -17,6 +17,7 @@ import ChooseShipperDialog from "./ChooseShipperDialog";
 import PackedPhotosSection from "./PackedPhotosSection";
 import TrackingFields, { EMPTY_TRACKING } from "./TrackingFields";
 import ReturnsSection from "./ReturnsSection";
+import RtoCheckDialog from "./RtoCheckDialog";
 import { useBillPdf } from "../billing/useBillPdf";
 import { openBillPdf } from "../billing/billPdf";
 import {
@@ -112,7 +113,7 @@ export default function OrderDetail({ orderId, onChanged }) {
   const [avail, setAvail] = useState({});
   const [checked, setChecked] = useState(() => new Set());
   const [savingLine, setSavingLine] = useState(null);
-  const [dialog, setDialog] = useState(null); // 'confirm' | 'ship' | 'ready' | 'collected' | 'cancel' | 'rto' | 'sendback' | 'rebook' | 'release' | 'delivered' | 'advance' | 'tracking'
+  const [dialog, setDialog] = useState(null); // 'confirm' | 'ship' | 'ready' | 'collected' | 'cancel' | 'rto' | 'rtocheck' | 'sendback' | 'rebook' | 'release' | 'delivered' | 'advance' | 'tracking'
   const [pending, setPending] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [courierError, setCourierError] = useState(null);
@@ -129,6 +130,7 @@ export default function OrderDetail({ orderId, onChanged }) {
   // same op key can be resumed (retry, or superadmin manual-cancel confirmation).
   const [dialogProblem, setDialogProblem] = useState(null);
   const [deliveredError, setDeliveredError] = useState(null);
+  const [rtoCheckError, setRtoCheckError] = useState(null);
   // release_op target {key, label}: key is the open send-back/rebook dialog's key, or a new one.
   const [release, setRelease] = useState(null);
   // One op key per Cancel click; reused if that click's request is retried.
@@ -211,6 +213,7 @@ export default function OrderDetail({ orderId, onChanged }) {
     setAdvanceStep(null);
     setDialogProblem(null);
     setDeliveredError(null);
+    setRtoCheckError(null);
     setTrackingInput(EMPTY_TRACKING);
     opRef.current = null;
   };
@@ -259,6 +262,7 @@ export default function OrderDetail({ orderId, onChanged }) {
   const run = async (payload, successMessage) => {
     setPending(true);
     setDeliveredError(null);
+    setRtoCheckError(null);
     try {
       await action(payload);
       toast.success(successMessage);
@@ -279,6 +283,11 @@ export default function OrderDetail({ orderId, onChanged }) {
       } else if (err.code === "bad_state" && payload.action === "mark_delivered") {
         // Refusals of the date/reason come back as bad_state too; keep the typed values.
         setDeliveredError(err.message);
+        await load();
+        onChanged?.();
+      } else if (err.code === "bad_state" && payload.action === "rto_check") {
+        // Keep the typed counts and note so staff can correct them.
+        setRtoCheckError(err.message);
         await load();
         onChanged?.();
       } else if (err.code === "bad_state") {
@@ -544,6 +553,11 @@ export default function OrderDetail({ orderId, onChanged }) {
         {order.status === "rto" && (
           <Button variant="outline" disabled={pending} onClick={() => setDialog("rto")}>
             Parcel received back
+          </Button>
+        )}
+        {order.status === "rto_received" && !order.rto_checked_at && (
+          <Button variant="outline" disabled={pending} onClick={() => setDialog("rtocheck")}>
+            Check returned parcel
           </Button>
         )}
       </div>
@@ -1079,12 +1093,23 @@ export default function OrderDetail({ orderId, onChanged }) {
       <ConfirmDialog
         open={dialog === "rto"}
         title="Parcel received back?"
-        description="Stock is returned for the shipped units and their value is refunded. Shipping is not refunded."
+        description="Records that the parcel is back at the shop. Nothing is restocked or refunded until you check it."
         confirmLabel="Parcel received back"
         pending={pending}
         onClose={closeDialog}
-        onConfirm={() => run({ action: "rto_received", orderId }, "Return recorded and refund started")}
+        onConfirm={() => run({ action: "rto_received", orderId }, "Parcel marked received. Check it to restock and refund.")}
       />
+      {dialog === "rtocheck" && (
+        <RtoCheckDialog
+          open
+          orderId={orderId}
+          items={items}
+          pending={pending}
+          error={rtoCheckError}
+          onClose={closeDialog}
+          onSubmit={(payload) => run(payload, "Parcel checked and refund started")}
+        />
+      )}
       {billPdfOffscreen}
     </div>
   );

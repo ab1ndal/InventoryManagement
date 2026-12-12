@@ -17,7 +17,9 @@ import {
   normalizeOrderSearch,
   outsideReturnWindow,
   returnBadge,
+  refundChoiceText,
   returnableUnits,
+  rtoUnits,
   timelineRows,
   toISTInputValue,
   typedCarrier,
@@ -62,6 +64,25 @@ test("returnableUnits: shipped minus open units minus refunded received units", 
   expect(returnableUnits(item, [])).toBe(5);
   expect(returnableUnits(item, [ret("open", 0), ret("refunded", 1), ret("cancelled", 0)])).toBe(2);
   expect(returnableUnits({ id: "i2", shipped_qty: 1 }, [ret("open", 0)])).toBe(1);
+});
+
+test("rtoUnits: shipped not yet back, capped by units not yet refunded", () => {
+  expect(rtoUnits({ qty: 3, shipped_qty: 3, rto_qty: 0, refunded_qty: 0 })).toBe(3);
+  expect(rtoUnits({ qty: 3, shipped_qty: 3, rto_qty: 0, refunded_qty: 1 })).toBe(2);
+  expect(rtoUnits({ qty: 2, shipped_qty: 2, rto_qty: 2, refunded_qty: 0 })).toBe(0);
+  expect(rtoUnits({ qty: 2, shipped_qty: 1, rto_qty: 0, refunded_qty: 1 })).toBe(1);
+});
+
+test("refundChoiceText: the recorded choice, or email for old returns", () => {
+  expect(refundChoiceText("store_credit")).toBe("Refund: store credit");
+  expect(refundChoiceText("original")).toBe("Refund: original payment");
+  expect(refundChoiceText(null)).toBe("Customer will choose by email");
+});
+
+test("describeEvent labels the RTO check", () => {
+  expect(describeEvent({ kind: "rto_checked", from_status: "rto_received", to_status: "rto_received", data: {} }).label).toBe(
+    "Returned parcel checked"
+  );
 });
 
 test("isOutsideUp: flags any state other than Uttar Pradesh", () => {
@@ -193,6 +214,7 @@ describe("nextStepLabel", () => {
     [{ status: "shipped", courier: "shiprocket" }, "With courier"],
     [{ status: "out_for_delivery", courier: "shiprocket" }, "With courier"],
     [{ status: "rto" }, "Receive returned parcel"],
+    [{ status: "rto_received", rto_checked_at: null }, "Check returned parcel"],
   ])("%j: %s", (order, label) => {
     expect(nextStepLabel(order)).toBe(label);
     expect(nextStepIsStatus(order)).toBe(false);
@@ -202,7 +224,7 @@ describe("nextStepLabel", () => {
     [{ status: "delivered" }, "Delivered"],
     [{ status: "delivered", fulfilment: "pickup" }, "Collected"],
     [{ status: "cancelled" }, "Cancelled"],
-    [{ status: "rto_received" }, "RTO received"],
+    [{ status: "rto_received", rto_checked_at: "2026-12-12T10:00:00Z" }, "RTO received"],
     [{ status: "pending_payment" }, "Awaiting payment"],
     [{ status: "payment_failed" }, "Payment failed"],
     [{ status: "expired" }, "Expired"],

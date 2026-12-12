@@ -1,7 +1,8 @@
 /**
- * Refund emails (spec §8): the choice link, and "refund completed" (store
- * credit, voucher codes and/or the original payment method). Plain text, so
- * nothing from the order is ever interpreted as markup.
+ * Refund emails (spec §8): the choice link, "refund started" (money on its way
+ * back to the original payment method), and "refund completed" (store credit,
+ * voucher codes and/or the original payment method). Plain text, so nothing
+ * from the order is ever interpreted as markup.
  */
 
 import { customerFooter, SHOP_NAME } from "./emails.ts";
@@ -106,6 +107,33 @@ export function refundChoiceEmail(n: RefundNotice, siteUrl: string): Email {
     ...customerFooter(),
   ].join("\n");
   return { subject: `${SHOP_NAME}: please choose your refund for order ${n.orderRef}`, text };
+}
+
+/** Sent when gateway legs go to the original payment method, before Cashfree completes them. */
+export function refundInitiatedEmail(n: RefundNotice, _siteUrl: string): Email {
+  const original = n.legs
+    .filter((l) => l.destination === "original")
+    .reduce((s, l) => s + l.amount, 0);
+  const settled = settledLines(n);
+  const text = [
+    greeting(n),
+    "",
+    isReturn(n)
+      ? `We've received your returned item(s) from order ${n.orderRef} and they passed our check. ` +
+        "We've started your refund."
+      : `We've started a refund for order ${n.orderRef}.`,
+    "",
+    ...itemLines(n),
+    "",
+    `${rupees(round2(original))} is being sent back to your original payment method. ` +
+    "Banks usually take 5–7 working days to show it.",
+    ...(settled.length ? ["", "Already returned to you:", ...settled] : []),
+    "",
+    "We'll email you again once the refund is done.",
+    "",
+    ...customerFooter(),
+  ].join("\n");
+  return { subject: `${SHOP_NAME}: refund started for order ${n.orderRef}`, text };
 }
 
 export function refundCompletedEmail(n: RefundNotice, siteUrl: string): Email {

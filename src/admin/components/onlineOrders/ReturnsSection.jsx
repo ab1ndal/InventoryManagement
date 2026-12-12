@@ -12,7 +12,14 @@ import {
 import { action } from "./onlineOrdersApi";
 import OpenReturnDialog from "./OpenReturnDialog";
 import ReceiveReturnDialog from "./ReceiveReturnDialog";
-import { BUSY_MESSAGE, RETURN_REASON_LABELS, formatDateTime, returnableUnits, windowLabel } from "./orderHelpers";
+import {
+  BUSY_MESSAGE,
+  RETURN_REASON_LABELS,
+  formatDateTime,
+  refundChoiceText,
+  returnableUnits,
+  windowLabel,
+} from "./orderHelpers";
 
 const PHOTO_TYPES = "image/jpeg,image/png,image/webp,image/heic,image/heif";
 const STATUS_TEXT = { open: "Open", refunded: "Refunded", rejected: "Rejected", cancelled: "Cancelled" };
@@ -146,6 +153,7 @@ export default function ReturnsSection({ order, items, role, onChanged }) {
                 Contacted {formatDateTime(r.contacted_at)}
                 {r.return_awb ? ` · AWB ${r.return_awb}` : ""}
                 {r.override_reason ? ` · Window override: ${r.override_reason}` : ""}
+                {` · ${refundChoiceText(r.refund_choice)}`}
               </div>
               <p>{r.note}</p>
               <ul className="space-y-0.5">
