@@ -30,12 +30,39 @@ const SYNONYM_GROUPS = {
   sherwani: ["sherwani", "sherwanis", "shervani", "shervanis"],
   anarkali: ["anarkali", "anarkalis", "anarkalee"],
   kid: ["kid", "kids", "child", "children", "kiddies"],
+  // Occasion and season words shoppers type; expanded by CONCEPT_WORDS below.
+  winter: ["winter", "winters", "warm", "woollen"],
+  wedding: ["wedding", "weddings", "shaadi", "shadi", "marriage", "bridal"],
+  party: ["party", "parties", "partywear", "cocktail"],
+  festive: ["festive", "festival", "festivals", "diwali"],
+  formal: ["formal", "formals", "office"],
+  // Function colours: the haldi outfit is yellow, the mehndi one green.
+  yellow: ["yellow", "haldi"],
+  green: ["green", "mehndi", "mehendi", "mehandi"],
 };
 const SYNONYM_LOOKUP = Object.fromEntries(
   Object.entries(SYNONYM_GROUPS).flatMap(([canonical, spellings]) =>
     spellings.map((s) => [s, canonical])
   )
 );
+
+// Occasion and season words rarely appear in product text ("winter" matched
+// nothing while "woolen" matched 12), so each stands for any of the catalogue
+// words worn for it. Checked against live titles, fabrics and categories
+// (2026-12-12). The word itself stays in the list so its own matches remain.
+const CONCEPT_WORDS = {
+  winter: ["winter", "wool", "velvet", "tweed", "shawl", "jacket"],
+  wedding: ["wedding", "sherwani", "lehenga", "jodhpuri"],
+  party: ["party", "gown", "cord"],
+  festive: ["festive", "silk", "lehenga", "sharara", "sherwani"],
+  formal: ["formal", "blazer", "coat", "shirt"],
+};
+
+// The catalogue words a normalised search word stands for: its concept words,
+// or just itself.
+export function expandConcept(word) {
+  return CONCEPT_WORDS[word] || [word];
+}
 
 // Lower-cases, maps known spellings to one form, and otherwise drops a plural
 // "s"/"es" so "dupattas" finds "dupatta". Words with digits (product codes)
@@ -109,7 +136,8 @@ export function buildWordOr(word, categoryIds) {
 }
 
 // Every word must match (AND). Colour words become variant colour filters
-// (colour lives on product variants); the rest become `.or()` groups.
+// (colour lives on product variants); the rest become `.or()` groups. A
+// concept word's catalogue words share its one group, so any of them matches.
 export function buildSearchFilters(clean, { categories, colours }) {
   const orGroups = [];
   const colourFilters = [];
@@ -119,7 +147,11 @@ export function buildSearchFilters(clean, { categories, colours }) {
     if (codes.length) {
       colourFilters.push({ alias: `colour${colourFilters.length}`, codes });
     } else {
-      orGroups.push(buildWordOr(word, matchCategoryIds(word, categories)));
+      orGroups.push(
+        expandConcept(word)
+          .map((term) => buildWordOr(term, matchCategoryIds(term, categories)))
+          .join(",")
+      );
     }
   });
   return { orGroups, colourFilters };
