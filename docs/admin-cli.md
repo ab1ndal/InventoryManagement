@@ -696,8 +696,9 @@ passed to `exchange_record` as `p_returndate`. That needs
 the owner runs it, `bill create` refuses an exchange with `the owner must
 run schema/migration_exchange_record_return_date.sql first` before the
 exchange or the bill is written (a customer or manual item the spec creates
-is made first; the error's `NOTE` says so). `bill preview` works either way. The Exchange page has no date
-field, so its exchanges are still dated when they are entered.
+is made first; the error's `NOTE` says so). `bill preview` works either way. The Exchange page has the same
+return date field (today by default, from the bill date to today), and
+also asks whether the piece is already back on the shelf (`on_shelf`).
 
 **Two writes, as in the app.** `bill create` runs `exchange_record`, logs
 `Exchange recorded on bill #FY26-000123 — 1 item, ₹2750.00 credit (via CLI)`,
