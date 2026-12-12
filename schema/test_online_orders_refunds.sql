@@ -117,7 +117,7 @@ create function pg_temp.credit(p_c int) returns numeric language sql as $$
 $$;
 
 -- A guest order of 2 units at ₹1000 (+₹99 shipping), paid, then 1 unit marked
--- unavailable and processed: refund of ₹1000 gateway money awaiting choice.
+-- stock-race refund of ₹1000 gateway money awaiting choice.
 create function pg_temp.guest_refund() returns uuid language plpgsql as $$
 declare
   v uuid := pg_temp.mk_variant(1000, 5);
@@ -127,11 +127,9 @@ begin
   perform pg_temp.go_live();
   select * into r from pg_temp.mk_order(jsonb_build_array(jsonb_build_object('v', v, 'qty', 2)), '{"phone":"+919877777777"}');
   perform pg_temp.pay(r.order_ref);
-  perform public.online_order_set_availability(r.order_id, (select id from public.order_items where order_id = r.order_id), 1, null);
-  update public.orders set status = 'processed', chosen_courier_id = 7 where id = r.order_id;  -- Confirm stock, shipper chosen
-  perform public.online_order_claim(r.order_id, 'process', null, 'op1');
-  plan := public.online_order_prepare_process(r.order_id, null);
-  return (plan ->> 'refund_id')::uuid;
+  -- stock_race keeps the shopper's choice link (shop-side refunds go to the original payment at once).
+  return public._online_refund_create(r.order_id, 'stock_race', jsonb_build_array(jsonb_build_object(
+    'item_id', (select id from public.order_items where order_id = r.order_id), 'units', 1)), false, null);
 end $$;
 
 -- grants
@@ -192,10 +190,9 @@ begin
   select * into r from pg_temp.mk_order(jsonb_build_array(jsonb_build_object('v', v, 'qty', 2)),
     jsonb_build_object('auth_user', pg_temp.auth_of(c), 'credit', 600));
   perform pg_temp.pay(r.order_ref);
-  perform public.online_order_set_availability(r.order_id, (select id from public.order_items where order_id = r.order_id), 1, null);
-  update public.orders set status = 'processed', chosen_courier_id = 7 where id = r.order_id;  -- Confirm stock, shipper chosen
-  perform public.online_order_claim(r.order_id, 'process', null, 'op1');
-  plan := public.online_order_prepare_process(r.order_id, null);
+  plan := jsonb_build_object('refund_id', public._online_refund_create(r.order_id, 'stock_race',
+    jsonb_build_array(jsonb_build_object('item_id', (select id from public.order_items where order_id = r.order_id), 'units', 1)),
+    false, null));
   select token into tok from public.order_refunds where id = (plan ->> 'refund_id')::uuid;
   p := public.online_refund_preview(tok);
   assert not (p ->> 'isGuest')::boolean, 'registered';
