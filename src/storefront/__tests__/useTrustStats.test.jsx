@@ -7,7 +7,7 @@ jest.mock("lib/supabaseClient", () => ({ supabase: { rpc: jest.fn() } }));
 
 function Probe() {
   const s = useTrustStats();
-  return <p>{`${s.orders}/${s.customers}/${s.designs}/${s.since_year}`}</p>;
+  return <p>{`${s.orders} ${s.orders_mode}/${s.customers} ${s.customers_mode}/${s.designs}/${s.since_year}`}</p>;
 }
 
 beforeEach(() => {
@@ -17,10 +17,13 @@ beforeEach(() => {
 
 describe("useTrustStats", () => {
   it("shows the fallback first, then the RPC counts, with one call per page load", async () => {
-    supabase.rpc.mockResolvedValue({ data: { orders: 550, customers: 460, designs: 900, since_year: 2017 }, error: null });
+    supabase.rpc.mockResolvedValue({
+      data: { orders: 650, orders_mode: "projected", customers: 460, customers_mode: "this_year", designs: 900, since_year: 2017 },
+      error: null,
+    });
     render(<><Probe /><Probe /></>);
-    expect(screen.getAllByText("500/450/850/2017")).toHaveLength(2);
-    await waitFor(() => expect(screen.getAllByText("550/460/900/2017")).toHaveLength(2));
+    expect(screen.getAllByText("500 past_year/450 past_year/850/2017")).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByText("650 projected/460 this_year/900/2017")).toHaveLength(2));
     expect(supabase.rpc).toHaveBeenCalledTimes(1);
     expect(supabase.rpc).toHaveBeenCalledWith("get_trust_stats");
   });
@@ -29,11 +32,28 @@ describe("useTrustStats", () => {
     supabase.rpc.mockResolvedValue({ data: null, error: { message: "function not found" } });
     render(<Probe />);
     await waitFor(() => expect(console.warn).toHaveBeenCalled());
-    expect(screen.getByText("500/450/850/2017")).toBeInTheDocument();
+    expect(screen.getByText("500 past_year/450 past_year/850/2017")).toBeInTheDocument();
   });
 
   it("never shows 0 or a missing count", () => {
     expect(mergeTrustStats({ orders: 0, customers: null, designs: 300 })).toEqual({ ...TRUST_FALLBACK, designs: 300 });
     expect(mergeTrustStats(null)).toEqual(TRUST_FALLBACK);
+  });
+
+  it("a fallback count keeps the fallback mode, not the RPC's", () => {
+    expect(mergeTrustStats({ orders: 0, orders_mode: "projected", customers: 300, customers_mode: "last_year" })).toEqual({
+      ...TRUST_FALLBACK,
+      customers: 300,
+      customers_mode: "last_year",
+    });
+  });
+
+  it("reads an unknown or missing mode as the past year", () => {
+    expect(mergeTrustStats({ orders: 600, orders_mode: "someday", customers: 470 })).toEqual({
+      ...TRUST_FALLBACK,
+      orders: 600,
+      customers: 470,
+    });
+    expect(mergeTrustStats({ orders: 600, orders_mode: "this_year" }).orders_mode).toBe("past_year");
   });
 });
