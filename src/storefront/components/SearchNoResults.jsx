@@ -1,7 +1,10 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { CATEGORY_LINKS } from "../lib/siteConfig";
+import { CATEGORY_LINKS, NAV_LINKS } from "../lib/siteConfig";
 import { whatsappSearchUrl } from "../lib/productText";
+
+// The header categories, then Shop All for someone with no category in mind.
+const BROWSE_LINKS = [...CATEGORY_LINKS, ...NAV_LINKS.filter((l) => l.to === "/shop")];
 
 // Shown when a search finds nothing: a way back into the catalogue, and the shop's WhatsApp.
 export default function SearchNoResults({ query, onNavigate }) {
@@ -10,7 +13,7 @@ export default function SearchNoResults({ query, onNavigate }) {
       <p className="text-sm font-sans text-storefront-charcoal">No products match “{query}”.</p>
       <p className="mt-4 text-xs font-sans text-storefront-muted">Browse instead</p>
       <ul className="mt-2 flex flex-wrap gap-2">
-        {CATEGORY_LINKS.map((l) => (
+        {BROWSE_LINKS.map((l) => (
           <li key={l.to}>
             <Link
               to={l.to}

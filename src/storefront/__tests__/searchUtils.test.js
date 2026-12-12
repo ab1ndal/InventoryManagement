@@ -7,6 +7,7 @@ import {
   matchColourCodes,
   buildWordOr,
   buildSearchFilters,
+  expandConcept,
 } from "../lib/searchUtils";
 
 describe("sanitizeSearchQuery", () => {
@@ -140,6 +141,37 @@ describe("buildWordOr", () => {
   });
 });
 
+describe("expandConcept", () => {
+  it.each([
+    ["winter", "wool"],
+    ["winter", "velvet"],
+    ["wedding", "sherwani"],
+    ["party", "gown"],
+    ["formal", "blazer"],
+  ])("%s includes %s", (concept, term) => {
+    expect(expandConcept(concept)).toContain(term);
+  });
+  it("keeps the concept word itself", () => {
+    expect(expandConcept("wedding")[0]).toBe("wedding");
+  });
+  it("leaves other words alone", () => {
+    expect(expandConcept("palazzo")).toEqual(["palazzo"]);
+  });
+  it.each([
+    ["winters", "winter"],
+    ["warm", "winter"],
+    ["shaadi", "wedding"],
+    ["marriage", "wedding"],
+    ["cocktail", "party"],
+    ["diwali", "festive"],
+    ["office", "formal"],
+    ["haldi", "yellow"],
+    ["mehndi", "green"],
+  ])("normalises %s to the concept %s", (input, concept) => {
+    expect(normaliseWord(input)).toBe(concept);
+  });
+});
+
 describe("buildSearchFilters", () => {
   const categories = [
     { categoryid: "SA", name: "Saree" },
@@ -174,6 +206,27 @@ describe("buildSearchFilters", () => {
     const { orGroups, colourFilters } = buildSearchFilters("red", { categories, colours: [] });
     expect(colourFilters).toEqual([]);
     expect(orGroups).toHaveLength(1);
+  });
+  it("puts a concept word's catalogue words in one group, so any of them matches", () => {
+    const { orGroups } = buildSearchFilters("shaadi", { categories, colours });
+    expect(orGroups).toHaveLength(1);
+    expect(orGroups[0]).toContain("display_title.ilike.%sherwani%");
+    expect(orGroups[0]).toContain("fabric.ilike.%jodhpuri%");
+    expect(orGroups[0]).toContain("categoryid.in.(LE)");
+  });
+  it("still requires the other words alongside a concept word", () => {
+    const { orGroups } = buildSearchFilters("winter saree", { categories, colours });
+    expect(orGroups).toHaveLength(2);
+    expect(orGroups[0]).toContain("fabric.ilike.%wool%");
+    expect(orGroups[1]).toContain("categoryid.in.(SA)");
+  });
+  it("turns a function colour word into a colour filter", () => {
+    const { orGroups, colourFilters } = buildSearchFilters("haldi", {
+      categories,
+      colours: [{ code: "Mustard", families: ["Yellow"] }],
+    });
+    expect(colourFilters).toEqual([{ alias: "colour0", codes: ["Mustard"] }]);
+    expect(orGroups).toEqual([]);
   });
   it("finds a product code", () => {
     const { orGroups } = buildSearchFilters("BC25001", { categories, colours });
