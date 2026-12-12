@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import CheckoutPage from "../pages/CheckoutPage";
 
+jest.mock("../hooks/useTrustStats", () => ({ useTrustStats: () => ({ orders: 500, customers: 450, designs: 850, since_year: 2017 }) }));
 jest.mock("../components/FreeShippingNudge", () => () => null);
 const mockUseCart = jest.fn();
 jest.mock("../context/CartContext", () => ({ useCart: () => mockUseCart() }));

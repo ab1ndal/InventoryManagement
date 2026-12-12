@@ -6,6 +6,7 @@ import CheckoutPage from "../pages/CheckoutPage";
 
 // The nudge queries Supabase for suggestions (FreeShippingNudge.test.jsx
 // covers that); here we only check it receives the item subtotal.
+jest.mock("../hooks/useTrustStats", () => ({ useTrustStats: () => ({ orders: 500, customers: 450, designs: 850, since_year: 2017 }) }));
 jest.mock("../components/FreeShippingNudge", () => ({ amount }) =>
   require("react").createElement("div", { "data-testid": "free-shipping-nudge", "data-amount": amount })
 );

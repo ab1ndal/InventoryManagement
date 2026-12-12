@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 import CheckoutPage from "../pages/CheckoutPage";
 import { OrdersApiError } from "../lib/ordersApi";
 
+jest.mock("../hooks/useTrustStats", () => ({ useTrustStats: () => ({ orders: 500, customers: 450, designs: 850, since_year: 2017 }) }));
 jest.mock("../components/FreeShippingNudge", () => ({ amount }) =>
   require("react").createElement("div", { "data-testid": "free-shipping-nudge", "data-amount": amount })
 );

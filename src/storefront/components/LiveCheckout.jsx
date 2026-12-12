@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import FreeShippingNudge from "./FreeShippingNudge";
 import CheckoutSummary, { isToPayKnown } from "./CheckoutSummary";
 import ShippingSpeedChoice from "./ShippingSpeedChoice";
+import TrustBadges from "./TrustBadges";
 import { useStorefrontAuth } from "../context/StorefrontAuthContext";
 import { formatSize } from "../lib/sizes";
 import {
@@ -456,6 +457,7 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
         >
           {payLabel(q, Boolean(pincode), quoting)}
         </button>
+        <TrustBadges variant="checkout" />
         <Link to="/cart" className="text-xs font-sans text-storefront-muted hover:text-storefront-charcoal underline underline-offset-2 text-center">
           Back to cart
         </Link>

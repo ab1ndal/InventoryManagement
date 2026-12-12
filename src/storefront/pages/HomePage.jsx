@@ -5,6 +5,7 @@ import OfferBand from "../components/home/OfferBand";
 import TailoringBand from "../components/home/TailoringBand";
 import ProductRail from "../components/home/ProductRail";
 import TrustBar from "../components/home/TrustBar";
+import TrustBadges from "../components/TrustBadges";
 import BrandStory from "../components/home/BrandStory";
 import WeddingFunctionLinks from "../components/WeddingFunctionLinks";
 import Seo from "../components/Seo";
@@ -23,6 +24,7 @@ export default function HomePage() {
       <h1 className="sr-only">Bindal's Creation: handpicked Indian ethnic wear and custom tailoring</h1>
       <CategoryBand />
       <HeroSlider />
+      <TrustBadges variant="home" />
       <OfferBand />
       <WeddingFunctionLinks heading="Shop by Wedding Function" />
       <ProductRail

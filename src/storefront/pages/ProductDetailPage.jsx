@@ -23,6 +23,7 @@ import SizeGuideDialog from "../components/product/SizeGuideDialog";
 import { formatSize, compareSizes } from "../lib/sizes";
 import ImageLightbox from "../components/product/ImageLightbox";
 import StickyAddToCart from "../components/product/StickyAddToCart";
+import TrustBadges from "../components/TrustBadges";
 import { flyToCart } from "../lib/flyToCart";
 import MoreLikeThis from "../components/product/MoreLikeThis";
 import { useCart } from "../context/CartContext";
@@ -575,6 +576,7 @@ function ProductDetail({ publicId, param }) {
                 {stockLabel}
               </p>
             )}
+            <TrustBadges variant="product" className="mt-3" />
 
             <a
               href={whatsappHref}
