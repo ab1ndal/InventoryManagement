@@ -12,6 +12,11 @@
  *    Ambiguous failure (the client's own reconcile couldn't tell) → 502 but
  *    the order stays pending; a retry with the same attemptKey resumes it and
  *    the expiry sweep settles it otherwise.
+ * 6. One payable Cashfree order per shopper: a new attemptKey first settles the
+ *    same holder's earlier pending orders (settleEarlierOrders). Paid → that
+ *    order is returned (paid: true); a payment still in progress → 409
+ *    payment_in_progress with that order's ref and token; otherwise it is
+ *    terminated at Cashfree and expired here before the new order is created.
  */
 
 import { CashfreeError, type CfOrder } from "../_shared/cashfree.ts";
@@ -213,8 +218,14 @@ async function lookUpCashfreeOrder(deps: CreateOrderDeps, order: OrderRow): Prom
  * must stay valid. Only its hash is stored, so the token is read back from Cashfree. Null when the
  * session has no usable token, and the caller then issues a fresh one as before.
  */
-async function tokenInActiveSession(deps: CreateOrderDeps, order: OrderRow, cf: CfOrder | null): Promise<string | null> {
-  if (cf?.status !== "ACTIVE" || !cf.paymentSessionId || !cf.returnUrl) return null;
+function tokenInActiveSession(deps: CreateOrderDeps, order: OrderRow, cf: CfOrder | null): Promise<string | null> {
+  if (cf?.status !== "ACTIVE" || !cf.paymentSessionId) return Promise.resolve(null);
+  return returnUrlToken(deps, order, cf);
+}
+
+/** The still-valid order token inside the Cashfree order's return URL, else null. */
+async function returnUrlToken(deps: CreateOrderDeps, order: OrderRow, cf: CfOrder | null): Promise<string | null> {
+  if (!cf?.returnUrl) return null;
   let token: string | null;
   try {
     token = new URL(cf.returnUrl).searchParams.get("t");
@@ -234,6 +245,86 @@ async function issueAccessToken(deps: CreateOrderDeps, order: OrderRow): Promise
   const { token, hash } = await newAccessToken(deps.randomBytes);
   await deps.store.setAccessTokenHash(order.id, hash);
   return token;
+}
+
+/** The shopper may open this order: the token its Cashfree return URL carries, else a fresh one. */
+async function orderToken(deps: CreateOrderDeps, order: OrderRow, cf: CfOrder | null): Promise<string> {
+  return (await returnUrlToken(deps, order, cf)) ?? (await issueAccessToken(deps, order));
+}
+
+async function paymentInProgress(deps: CreateOrderDeps, order: OrderRow, cf: CfOrder | null): Promise<never> {
+  logEvent("info", "earlier_payment_in_progress", { orderRef: order.order_ref, cfStatus: cf?.status ?? null });
+  throw new ApiError(409, "payment_in_progress", "your earlier payment is still being processed", {
+    orderRef: order.order_ref,
+    accessToken: await orderToken(deps, order, cf),
+  });
+}
+
+/**
+ * One payable Cashfree order per shopper (a second tab, a reload or a return to checkout each get
+ * a new attemptKey). Only orders whose stock holds carry this request's holder key are touched:
+ * that key comes from the verified JWT or the browser's own random guest key, and it is exactly
+ * the case holds cannot stop, because a holder's own holds never block their next order. Orders of
+ * other holders keep their holds, so those already block the same units.
+ *
+ * Returns the earlier order when Cashfree says it is paid; throws 409 payment_in_progress when a
+ * payment on it may still complete; otherwise terminates it at Cashfree, expires it here (releasing
+ * its stock, credit, voucher and promo holds) and returns null so the new order goes ahead.
+ */
+async function settleEarlierOrders(deps: CreateOrderDeps, holderKey: string): Promise<CreateOrderResponse | null> {
+  // A zero-gateway order has no Cashfree order to pay.
+  const open = (await deps.store.pendingOrdersOfHolder(holderKey)).filter((o) => o.gateway_amount !== 0);
+  for (const order of open) {
+    const cashfree = deps.cashfree;
+    if (!cashfree) throw new ApiError(502, "gateway_error", "payments are not available right now");
+    const cf = await lookUpCashfreeOrder(deps, order);
+    try {
+      if (cf?.status === "PAID") {
+        const r = await reconcilePayment(deps, order.order_ref);
+        if (r.outcome === "confirmed" || r.outcome === "already") {
+          logEvent("info", "earlier_order_paid", { orderRef: order.order_ref });
+          return {
+            orderRef: order.order_ref,
+            accessToken: await orderToken(deps, order, cf),
+            cashfreeMode: deps.env.cashfreeMode,
+            paymentSessionId: null,
+            paid: true,
+          };
+        }
+        // Refunded by reconcile: nothing on it can be paid any more.
+        continue;
+      }
+      if (cf) {
+        // SUCCESS on an order not yet PAID is Cashfree catching up, so it counts as in progress too.
+        const payments = await cashfree.getPayments(order.order_ref);
+        if (payments.some((p) => p.status === "PENDING" || p.status === "SUCCESS")) await paymentInProgress(deps, order, cf);
+        if (cf.status === "TERMINATION_REQUESTED") await paymentInProgress(deps, order, cf);
+        if (cf.status === "ACTIVE") {
+          let after: CfOrder;
+          try {
+            after = await cashfree.terminateOrder(order.order_ref);
+          } catch (err) {
+            // Cashfree refuses to terminate while a payment is in flight; a timeout may or may not
+            // have terminated it. Either way the order may still be paid, so the shopper waits.
+            logEvent("warn", "cashfree_terminate_failed", { orderRef: order.order_ref, error: errorMessage(err) });
+            return await paymentInProgress(deps, order, cf);
+          }
+          if (after.status !== "TERMINATED") await paymentInProgress(deps, order, after);
+        }
+      }
+      await deps.store.rpc("online_order_fail", {
+        p_order_ref: order.order_ref,
+        p_status: "expired",
+        p_reason: `replaced by a new checkout (Cashfree ${cf ? cf.status : "has no order"})`,
+      });
+      logEvent("info", "earlier_order_replaced", { orderRef: order.order_ref, cfStatus: cf?.status ?? null });
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      logEvent("error", "earlier_order_check_failed", { orderRef: order.order_ref, error: errorMessage(err) });
+      throw new ApiError(502, "gateway_error", "payment service unavailable, please try again");
+    }
+  }
+  return null;
 }
 
 async function respondForExisting(
@@ -280,6 +371,10 @@ export function handler(req: Request, deps: CreateOrderDeps): Promise<Response> 
 
     const existing = await deps.store.orderByAttemptKey(attemptKey);
     if (existing) return await respondForExisting(deps, existing, attemptKey);
+    if (holderKey) {
+      const earlier = await settleEarlierOrders(deps, holderKey);
+      if (earlier) return earlier;
+    }
 
     const ipHash = deps.env.ipHashSalt ? await hashIp(req, deps.env.ipHashSalt) : null;
     const result = await buildQuote(

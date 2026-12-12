@@ -62,7 +62,15 @@ consumed at confirm. Another holder's units → 409 `out_of_stock`.)
 (`fulfilment: "pickup"`: `address` needs only `{ name, phone, email? }`; the order stores `{ name, phone }` and ₹0 shipping.)
 Res 200: `{ orderRef: "WEB-000123", accessToken: string, paymentSessionId: string|null, cashfreeMode: "sandbox"|"production", paid: boolean }`
 (`paid: true` and `paymentSessionId: null` when credit/voucher covered everything.)
-Errors: 403 `checkout_off`; 409 `price_changed` (re-quote); 409 `out_of_stock`; 422 `invalid_address` / `not_up` / `unverifiable_pincode` / `invalid_code`; 429 `rate_limited`; 502 `gateway_error`.
+One payable Cashfree order per holder: a new attemptKey first settles the same holder key's earlier
+`pending_payment` orders (found through their stock holds; other holders' orders are never touched).
+Paid at Cashfree → that earlier order is confirmed and returned instead (`paid: true`, its own
+`orderRef`); a payment on it still in progress (PENDING/SUCCESS payment, TERMINATION_REQUESTED, or
+Cashfree refused/timed out on Terminate Order) → 409 `payment_in_progress` with extra fields
+`{ orderRef, accessToken }` of the earlier order; otherwise it is terminated at Cashfree
+(`PATCH /orders/{id}` `order_status: TERMINATED`) and `online_order_fail(.., 'expired', ..)` here, then
+the new order is created. The same attemptKey retried never runs this step.
+Errors: 403 `checkout_off`; 409 `price_changed` (re-quote); 409 `out_of_stock`; 409 `payment_in_progress`; 422 `invalid_address` / `not_up` / `unverifiable_pincode` / `invalid_code`; 429 `rate_limited`; 502 `gateway_error`.
 
 ### POST `order-status`
 Req: `{ orderRef, accessToken }` (or no token with a signed-in owner's JWT)

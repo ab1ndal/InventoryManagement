@@ -118,6 +118,12 @@ export type CashfreeClient = {
   /** null when Cashfree has no such order. */
   getOrder(orderRef: string): Promise<CfOrder | null>;
   getPayments(orderRef: string): Promise<CfPayment[]>;
+  /**
+   * Terminate Order: no further payment can be made on it. Returns the order as Cashfree now
+   * has it (TERMINATED, or TERMINATION_REQUESTED while it settles). Cashfree refuses (4xx)
+   * when the order is PAID or a payment on it is still in progress.
+   */
+  terminateOrder(orderRef: string): Promise<CfOrder>;
   createRefund(
     orderRef: string,
     refund: { refundId: string; amount: number; note?: string },
@@ -159,7 +165,7 @@ export function createCashfree(config: CashfreeConfig): CashfreeClient {
   const timeoutMs = config.timeoutMs ?? CASHFREE_TIMEOUT_MS;
 
   async function call(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PATCH",
     path: string,
     body?: unknown,
     idempotencyKey?: string,
@@ -318,6 +324,14 @@ export function createCashfree(config: CashfreeConfig): CashfreeClient {
         currency: String(p.payment_currency ?? ""),
         time: typeof p.payment_time === "string" ? p.payment_time : null,
       }));
+    },
+
+    async terminateOrder(orderRef) {
+      assertRef(orderRef, ORDER_REF_RE, "order ref");
+      // PATCH /pg/orders/{order_id} {order_status: "TERMINATED"} (Order Termination API, since 2023-08-01).
+      // UNVERIFIED against a live account: the response is the order entity.
+      const { data } = await call("PATCH", `/orders/${encodeURIComponent(orderRef)}`, { order_status: "TERMINATED" });
+      return parseOrder(data as Record<string, unknown>);
     },
 
     async createRefund(orderRef, refund) {

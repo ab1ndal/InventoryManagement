@@ -110,6 +110,8 @@ export class FakeStore implements Store {
   variantRows: VariantRow[] = [variant()];
   credit = new Map<string, number>();
   orders: OrderRow[] = [];
+  /** Holder key of each order's stock holds, by order id. */
+  holders = new Map<string, string>();
   items = new Map<string, OrderItemRow[]>();
   vouchers = new Map<string, number>();
   photos: ProductPhotoRow[] = [];
@@ -152,6 +154,9 @@ export class FakeStore implements Store {
   orderByAttemptKey(key: string) {
     return Promise.resolve(this.orders.find((o) => o.attempt_key === key) ?? null);
   }
+  pendingOrdersOfHolder(holderKey: string) {
+    return Promise.resolve(this.orders.filter((o) => o.status === "pending_payment" && this.holders.get(o.id) === holderKey));
+  }
   orderById(id: string) {
     return Promise.resolve(this.orders.find((o) => o.id === id) ?? null);
   }
@@ -192,6 +197,11 @@ export class FakeCashfree implements CashfreeClient {
   createdRefunds: { orderRef: string; refundId: string; amount: number }[] = [];
   getOrderCalls = 0;
   createError: Error | null = null;
+  terminated: string[] = [];
+  /** Thrown by terminateOrder (e.g. Cashfree refusing while a payment is in progress). */
+  terminateError: Error | null = null;
+  /** Status terminateOrder leaves the order in. */
+  terminateStatus: CfOrder["status"] = "TERMINATED";
 
   createOrder(input: CreateOrderInput) {
     this.created.push(input);
@@ -213,6 +223,15 @@ export class FakeCashfree implements CashfreeClient {
   }
   getPayments(orderRef: string) {
     return Promise.resolve(this.payments.get(orderRef) ?? []);
+  }
+  terminateOrder(orderRef: string) {
+    this.terminated.push(orderRef);
+    if (this.terminateError) return Promise.reject(this.terminateError);
+    const o = this.orders.get(orderRef);
+    if (!o) return Promise.reject(new CashfreeError(404, "order_not_found", "PATCH: not found"));
+    const next = { ...o, status: this.terminateStatus, paymentSessionId: null };
+    this.orders.set(orderRef, next);
+    return Promise.resolve(next);
   }
   createRefund(orderRef: string, refund: { refundId: string; amount: number; note?: string }) {
     this.createdRefunds.push({ orderRef, refundId: refund.refundId, amount: refund.amount });

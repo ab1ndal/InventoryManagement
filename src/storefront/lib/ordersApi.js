@@ -14,12 +14,16 @@ const CASHFREE_SDK_URL = "https://sdk.cashfree.com/js/v3/cashfree.js";
 
 // Non-2xx responses carry `{ error, code }`. `code` drives UI messages;
 // `status` lets callers tell "not found" (404) from other failures.
+// `orderRef` / `accessToken`: the order a refusal is about (create-order
+// payment_in_progress), so the page can link to it.
 export class OrdersApiError extends Error {
-  constructor(message, { code = null, status = null } = {}) {
+  constructor(message, { code = null, status = null, orderRef = null, accessToken = null } = {}) {
     super(message);
     this.name = "OrdersApiError";
     this.code = code;
     this.status = status;
+    this.orderRef = orderRef;
+    this.accessToken = accessToken;
   }
 }
 
@@ -41,6 +45,8 @@ async function invoke(name, body) {
     throw new OrdersApiError(payload?.error || `${name} failed with HTTP ${response.status}`, {
       code: payload?.code ?? null,
       status: response.status,
+      orderRef: payload?.orderRef ?? null,
+      accessToken: payload?.accessToken ?? null,
     });
   }
   throw new OrdersApiError(error.message || `${name} failed`, { code: "network" });
@@ -222,6 +228,7 @@ const CREATE_ORDER_MESSAGES = {
   invalid_code: "That code isn't valid",
   rate_limited: "Too many attempts, try later",
   gateway_error: "We couldn't start the payment. Please try again.",
+  payment_in_progress: "Your earlier payment is still being processed. Please check that order before paying again.",
   sdk_load_failed: "We couldn't open the payment page. Please check your connection and try again.",
 };
 

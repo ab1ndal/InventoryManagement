@@ -101,6 +101,8 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
   const [quoting, setQuoting] = useState(true);
   const [requoteTick, setRequoteTick] = useState(0);
   const [notice, setNotice] = useState(null);
+  // The earlier order a payment_in_progress refusal is about, linked under the notice.
+  const [noticeOrderUrl, setNoticeOrderUrl] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   // Set at the tap, before validation finishes, so a second tap while the
   // first is still validating or in flight cannot start a second order.
@@ -274,6 +276,9 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
         setAppliedCode("");
         setCodeNotice({ ok: false, text: CODE_MESSAGES.invalid });
       }
+      if (error.code === "payment_in_progress" && error.orderRef && error.accessToken) {
+        setNoticeOrderUrl(`/order/${error.orderRef}?t=${encodeURIComponent(error.accessToken)}`);
+      }
       setNotice(createOrderMessage(error.code));
     }
   }
@@ -300,6 +305,7 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
     if (attemptInFlight.current) return undefined;
     attemptInFlight.current = true;
     setNotice(null);
+    setNoticeOrderUrl(null);
     return handleSubmit(placeOrder, onInvalid)(event);
   }
   const shippingReady = Boolean(q) && (pickup ? response.shippingSource === "pickup" : response.pincode?.ok === true);
@@ -411,7 +417,17 @@ export default function LiveCheckout({ items, form, onCheckoutOff, onPincodePlac
         </p>
       )}
       {notice && (
-        <p role="alert" className="mt-4 text-sm font-sans text-red-600">{notice}</p>
+        <p role="alert" className="mt-4 text-sm font-sans text-red-600">
+          {notice}
+          {noticeOrderUrl && (
+            <>
+              {" "}
+              <Link to={noticeOrderUrl} className="underline underline-offset-2">
+                See your earlier order
+              </Link>
+            </>
+          )}
+        </p>
       )}
 
       <div className="mt-8 flex flex-col gap-4">
