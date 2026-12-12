@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Seo from "../components/Seo";
 import OrderDelivery from "../components/OrderDelivery";
@@ -8,7 +8,7 @@ import OrderTimeline from "../components/OrderTimeline";
 import PackedPhotos from "../components/PackedPhotos";
 import { useCart } from "../context/CartContext";
 import { useStorefrontAuth } from "../context/StorefrontAuthContext";
-import { WHATSAPP_URL, formatRupees, orderStatus } from "../lib/ordersApi";
+import { WHATSAPP_URL, createOrderMessage, formatRupees, loadCashfree, orderStatus } from "../lib/ordersApi";
 import { isConfirmed } from "../lib/orderStatus";
 import { readOrderToken, storeOrderToken, takePendingOrder, wasCheckedOutInThisTab } from "../lib/pendingOrder";
 import { endOrderAnalytics, resumeAnalyticsOnCleanAddress } from "../lib/analytics";
@@ -26,7 +26,66 @@ const HEADLINES = {
   rto_received: "Your parcel came back to us",
 };
 
+// The order is still open (plan R5), so "Try again" reopens Cashfree for this
+// same order and its live session: never a second order that could also be paid.
+function PaymentRetry({ retry }) {
+  const [opening, setOpening] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const inFlight = useRef(false);
+
+  // Back from Cashfree can restore this page from the browser's memory with the attempt still marked as running.
+  useEffect(() => {
+    function onPageShow(event) {
+      if (!event.persisted) return;
+      inFlight.current = false;
+      setOpening(false);
+    }
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  async function tryAgain() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setOpening(true);
+    setNotice(null);
+    try {
+      const cashfree = await loadCashfree(retry.cashfreeMode);
+      // Redirects this tab to Cashfree; it returns to this page afterwards.
+      const result = await cashfree.checkout({ paymentSessionId: retry.paymentSessionId, redirectTarget: "_self" });
+      if (result?.error) throw new Error(result.error.message || "Payment page could not open");
+    } catch (error) {
+      console.warn("payment retry failed to open", { code: error.code, message: error.message });
+      inFlight.current = false;
+      setOpening(false);
+      setNotice(createOrderMessage(error.code === "sdk_load_failed" ? error.code : "gateway_error"));
+    }
+  }
+
+  return (
+    <>
+      <h1 className="font-display text-3xl font-semibold text-storefront-charcoal mb-2">{HEADLINES.payment_failed}</h1>
+      <p className="text-sm font-sans text-storefront-muted mb-4">
+        {retry.lastAttempt === "dropped" ? "The payment wasn't completed." : "The payment was declined."}{" "}
+        Your order is still open, so you can pay for it again. If any amount was debited, it is refunded automatically.
+      </p>
+      <button
+        type="button"
+        onClick={tryAgain}
+        disabled={opening}
+        className="bg-storefront-charcoal text-storefront-cream font-sans text-xs tracking-widest uppercase py-4 px-8 disabled:opacity-40 disabled:cursor-not-allowed"
+      >
+        {opening ? "Opening payment…" : "Try again"}
+      </button>
+      {notice && (
+        <p role="alert" className="mt-4 text-sm font-sans text-red-600">{notice}</p>
+      )}
+    </>
+  );
+}
+
 function Headline({ order, timedOut }) {
+  if (order.status === "pending_payment" && order.paymentRetry) return <PaymentRetry retry={order.paymentRetry} />;
   if (order.status === "pending_payment") {
     return timedOut ? (
       <>
@@ -117,7 +176,8 @@ export default function OrderPage() {
       }
       if (!active) return;
       if (next) setState({ kind: "ready", order: next });
-      const pending = next ? next.status === "pending_payment" : true;
+      // A failed or dropped attempt has nothing left to confirm; the shopper decides what next.
+      const pending = next ? next.status === "pending_payment" && !next.paymentRetry : true;
       if (!pending) return;
       if (polls >= MAX_POLLS) setTimedOut(true);
       else timer = setTimeout(load, POLL_INTERVAL_MS);

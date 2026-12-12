@@ -7,6 +7,13 @@
  *
  * A pending order is reconciled with Cashfree here (same path as the
  * webhook), so a missed webhook still converges while the shopper watches.
+ *
+ * R5 keeps an order payable after a failed or abandoned attempt, so the
+ * status stays pending_payment. When Cashfree's latest attempt failed or was
+ * dropped (and none is SUCCESS or PENDING), `paymentRetry` hands back the
+ * order's own live session: the shopper pays the SAME Cashfree order again,
+ * so a retry can never open a second payable order. Only the attempt's
+ * outcome is returned, never Cashfree's error text or payment method.
  */
 
 import { hashIp, optionalUser } from "../_shared/http.ts";
@@ -19,6 +26,7 @@ import {
   readJsonBody,
   sha256Hex,
 } from "../_shared/context.ts";
+import type { CashfreeEnv, CfPayment } from "../_shared/cashfree.ts";
 import { reconcilePayment } from "../_shared/confirm.ts";
 import { packedPhotoUrlsOrNone } from "../_shared/packedPhotos.ts";
 
@@ -56,7 +64,26 @@ export type OrderStatusResponse = {
   };
   trackingUrl: string | null;
   leftoverVoucher: { code: string; value: number } | null;
+  /** Set only while the order is pending and Cashfree's latest attempt failed or was dropped. */
+  paymentRetry: PaymentRetry | null;
 };
+
+export type LastAttempt = "failed" | "dropped";
+type PaymentRetry = { lastAttempt: LastAttempt; paymentSessionId: string; cashfreeMode: CashfreeEnv };
+
+const ENDED_ATTEMPT: Partial<Record<CfPayment["status"], LastAttempt>> = { FAILED: "failed", USER_DROPPED: "dropped" };
+
+function attemptOrder(a: CfPayment, b: CfPayment): number {
+  return (Date.parse(a.time ?? "") || 0) - (Date.parse(b.time ?? "") || 0) ||
+    a.cfPaymentId.localeCompare(b.cfPaymentId, "en", { numeric: true });
+}
+
+/** The latest attempt's outcome when it ended without money; null while any attempt succeeded or is still running. */
+export function lastEndedAttempt(payments: CfPayment[]): LastAttempt | null {
+  if (payments.some((p) => p.status === "SUCCESS" || p.status === "PENDING")) return null;
+  const latest = [...payments].sort(attemptOrder).at(-1);
+  return latest ? ENDED_ATTEMPT[latest.status] ?? null : null;
+}
 
 /** `_order_tracking_json` in schema/migration_online_orders_customer_tracking.sql. */
 type OrderTracking = {
@@ -91,10 +118,15 @@ export function handler(req: Request, deps: AppDeps): Promise<Response> {
       : order.auth_user_id !== null && order.auth_user_id === user?.id;
     if (!allowed) throw await deny();
 
+    let paymentRetry: PaymentRetry | null = null;
     if (order.status === "pending_payment" || (order.status === "expired" && order.cf_payment_id === null)) {
       try {
         const r = await reconcilePayment(deps, ref);
         if (r.outcome !== "not_paid" && r.outcome !== "not_configured") order = (await deps.store.orderByRef(ref)) ?? order;
+        if (r.outcome === "not_paid" && r.paymentSessionId && order.status === "pending_payment" && deps.cashfree) {
+          const lastAttempt = lastEndedAttempt(await deps.cashfree.getPayments(ref));
+          if (lastAttempt) paymentRetry = { lastAttempt, paymentSessionId: r.paymentSessionId, cashfreeMode: deps.env.cashfreeMode };
+        }
       } catch (err) {
         // The shopper keeps polling; the webhook or the expiry sweep settles it.
         logEvent("warn", "order_status_reconcile_failed", { orderRef: ref, error: errorMessage(err) });
@@ -146,6 +178,7 @@ export function handler(req: Request, deps: AppDeps): Promise<Response> {
       leftoverVoucher: order.leftover_voucher_id && leftoverValue !== null
         ? { code: order.leftover_voucher_id, value: leftoverValue }
         : null,
+      paymentRetry,
     };
   });
 }

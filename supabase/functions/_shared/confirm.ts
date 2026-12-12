@@ -29,7 +29,8 @@ export type ConfirmOutcome =
   | { outcome: "not_found" }
   | { outcome: "not_configured" }
   /** Cashfree has no such order, or it is not PAID (yet). */
-  | { outcome: "not_paid"; cfStatus: string | null }
+  /** paymentSessionId: the live session while the Cashfree order is ACTIVE, so the shopper can pay it again. */
+  | { outcome: "not_paid"; cfStatus: string | null; paymentSessionId: string | null }
   | { outcome: "confirmed" | "already"; status: string }
   | { outcome: "refund_required"; refunds: string[] };
 
@@ -88,12 +89,18 @@ export async function reconcilePayment(deps: ConfirmDeps, orderRef: string): Pro
   const d = { ...deps, cashfree };
 
   const cf = await cashfree.getOrder(orderRef);
-  if (!cf || cf.status !== "PAID") return { outcome: "not_paid", cfStatus: cf?.status ?? null };
+  if (!cf || cf.status !== "PAID") {
+    return {
+      outcome: "not_paid",
+      cfStatus: cf?.status ?? null,
+      paymentSessionId: cf?.status === "ACTIVE" ? cf.paymentSessionId : null,
+    };
+  }
 
   const payments = (await cashfree.getPayments(orderRef))
     .filter((p) => p.status === "SUCCESS")
     .sort((a, b) => (a.time ?? "").localeCompare(b.time ?? "") || a.cfPaymentId.localeCompare(b.cfPaymentId));
-  if (payments.length === 0) return { outcome: "not_paid", cfStatus: cf.status };
+  if (payments.length === 0) return { outcome: "not_paid", cfStatus: cf.status, paymentSessionId: null };
 
   // R4: only a Cashfree order that is exactly ours confirms anything.
   const mismatch = cf.currency !== "INR" ? `currency ${cf.currency}` : toCfAmount(cf.amount) !==

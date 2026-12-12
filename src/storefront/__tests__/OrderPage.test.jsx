@@ -1,5 +1,5 @@
 import React from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import OrderPage, { POLL_INTERVAL_MS } from "../pages/OrderPage";
 import { OrdersApiError } from "../lib/ordersApi";
@@ -9,7 +9,9 @@ const mockOrderStatus = jest.fn();
 jest.mock("../lib/ordersApi", () => ({
   ...jest.requireActual("../lib/ordersApi"),
   orderStatus: (...a) => mockOrderStatus(...a),
+  loadCashfree: (...a) => mockLoadCashfree(...a),
 }));
+const mockLoadCashfree = jest.fn();
 const mockClearCart = jest.fn();
 jest.mock("../context/CartContext", () => ({ useCart: () => ({ clearCart: mockClearCart }) }));
 const mockAuth = jest.fn();
@@ -97,6 +99,47 @@ it("shows the failed state", async () => {
   renderAt("/order/WEB-000001?t=tok");
   expect(await screen.findByText("Payment didn't go through")).toBeInTheDocument();
   expect(mockClearCart).not.toHaveBeenCalled();
+});
+
+const RETRY = { lastAttempt: "dropped", paymentSessionId: "session-live", cashfreeMode: "sandbox" };
+
+it("a dropped payment says it didn't go through, stops polling, and reopens the same order's payment once", async () => {
+  jest.useFakeTimers();
+  rememberPendingOrder("WEB-000001");
+  let resolveCheckout;
+  const checkout = jest.fn(() => new Promise((r) => { resolveCheckout = r; }));
+  mockLoadCashfree.mockResolvedValue({ checkout });
+  mockOrderStatus.mockResolvedValue(order("pending_payment", { paymentRetry: RETRY }));
+  renderAt("/order/WEB-000001?t=tok");
+
+  expect(await screen.findByText("Payment didn't go through")).toBeInTheDocument();
+  expect(screen.queryByText("Confirming your payment…")).not.toBeInTheDocument();
+  await act(async () => {
+    jest.advanceTimersByTime(POLL_INTERVAL_MS * 3);
+  });
+  expect(mockOrderStatus).toHaveBeenCalledTimes(1);
+
+  const button = screen.getByRole("button", { name: "Try again" });
+  await act(async () => {
+    fireEvent.click(button);
+    fireEvent.click(button);
+  });
+  expect(mockLoadCashfree).toHaveBeenCalledWith("sandbox");
+  expect(checkout).toHaveBeenCalledTimes(1);
+  expect(checkout).toHaveBeenCalledWith({ paymentSessionId: "session-live", redirectTarget: "_self" });
+  expect(screen.getByRole("button", { name: "Opening payment…" })).toBeDisabled();
+  expect(mockClearCart).not.toHaveBeenCalled();
+  await act(async () => resolveCheckout({}));
+});
+
+it("if the payment page cannot open, says so and lets the shopper try again", async () => {
+  const checkout = jest.fn().mockResolvedValue({ error: { message: "session expired" } });
+  mockLoadCashfree.mockResolvedValue({ checkout });
+  mockOrderStatus.mockResolvedValue(order("pending_payment", { paymentRetry: { ...RETRY, lastAttempt: "failed" } }));
+  renderAt("/order/WEB-000001?t=tok");
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't start the payment. Please try again.");
+  expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
 });
 
 it("shows the expired state", async () => {

@@ -32,9 +32,9 @@ Deno.test("reconcile: Cashfree not configured → not_configured", async () => {
 
 Deno.test("reconcile: ACTIVE / missing Cashfree order → not_paid, no confirm", async () => {
   const { deps, store, cashfree, o } = setup();
-  assertEquals(await reconcilePayment(deps, o.order_ref), { outcome: "not_paid", cfStatus: null });
+  assertEquals(await reconcilePayment(deps, o.order_ref), { outcome: "not_paid", cfStatus: null, paymentSessionId: null });
   cashfree.orders.set(o.order_ref, { cfOrderId: "cf-1", orderRef: o.order_ref, status: "ACTIVE", amount: 1080, currency: "INR", paymentSessionId: "s" });
-  assertEquals(await reconcilePayment(deps, o.order_ref), { outcome: "not_paid", cfStatus: "ACTIVE" });
+  assertEquals(await reconcilePayment(deps, o.order_ref), { outcome: "not_paid", cfStatus: "ACTIVE", paymentSessionId: "s" });
   assertEquals(store.callsTo("online_order_confirm_payment").length, 0);
 });
 

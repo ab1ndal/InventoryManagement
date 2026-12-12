@@ -141,3 +141,18 @@ it("sends payment_failed once for a failed order this tab checked out", async ()
   ]);
   expect(events("purchase")).toHaveLength(0);
 });
+
+it("sends payment_failed once when the order stays open after a dropped attempt", async () => {
+  rememberPendingOrder("WEB-000001");
+  const retry = { lastAttempt: "dropped", paymentSessionId: "session-live", cashfreeMode: "sandbox" };
+  mockOrderStatus.mockResolvedValue(order("pending_payment", { paymentRetry: retry }));
+  const first = renderAt("/order/WEB-000001?t=tok_secret");
+  await screen.findByText("Payment didn't go through");
+  first.unmount();
+  renderAt("/order/WEB-000001");
+  await screen.findByText("Payment didn't go through");
+
+  expect(events("payment_failed")).toEqual([
+    { name: "payment_failed", params: { transaction_id: "WEB-000001", currency: "INR" } },
+  ]);
+});
