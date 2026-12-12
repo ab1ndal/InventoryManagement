@@ -161,16 +161,18 @@ end $$;
 -- ---------- 4. Signature and grants ----------
 do $$
 begin
-  perform pg_temp.ok('4 only the four-argument function exists',
-    (select array_agg(pg_get_function_identity_arguments(p.oid)) from pg_proc p
-      where p.proname = 'exchange_record' and p.pronamespace = 'public'::regnamespace)
-    = array['p_billid integer, p_customerid integer, p_items jsonb, p_returndate timestamp without time zone']);
+  -- schema/migration_exchange_record_restock.sql adds p_restock after p_returndate.
+  perform pg_temp.ok('4 only one function, p_returndate its fourth argument',
+    (select count(*) = 1 and bool_and(pg_get_function_identity_arguments(p.oid) like
+              'p_billid integer, p_customerid integer, p_items jsonb, p_returndate timestamp without time zone%')
+       from pg_proc p where p.proname = 'exchange_record' and p.pronamespace = 'public'::regnamespace));
   perform pg_temp.ok('4 still security definer',
     (select bool_and(p.prosecdef) from pg_proc p
       where p.proname = 'exchange_record' and p.pronamespace = 'public'::regnamespace));
   perform pg_temp.ok('4 authenticated may execute, anon and public may not',
-    has_function_privilege('authenticated', 'public.exchange_record(int, int, jsonb, timestamp)', 'execute')
-    and not has_function_privilege('anon', 'public.exchange_record(int, int, jsonb, timestamp)', 'execute')
+    (select has_function_privilege('authenticated', p.oid, 'execute')
+            and not has_function_privilege('anon', p.oid, 'execute')
+       from pg_proc p where p.proname = 'exchange_record' and p.pronamespace = 'public'::regnamespace)
     and not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
                      where p.proname = 'exchange_record' and p.pronamespace = 'public'::regnamespace
                        and a.grantee = 0));
