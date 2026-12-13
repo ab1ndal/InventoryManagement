@@ -47,20 +47,22 @@ select 3000 + g, date '2026-12-10', false, 'draft' from generate_series(1, 30) g
 insert into public.bills (customerid, orderdate, finalized, paymentstatus)
 select 4000 + g, date '2026-12-20', true, 'finalized' from generate_series(1, 30) g;        -- after "today"
 
--- 99 products shown and in stock (floors to 50), so any wrongly counted product tips it to 100.
+-- 999 designs in stock in the shop (floors to 500), so any wrongly counted product tips it to 1000.
+-- Online or not does not matter: 1-500 have no photo and 501-600 have no price, and all count.
+-- 1000-1002 are sold out and do not.
 insert into public.products (productid, name, purchaseprice, retailprice)
-select 'T' || g, 'x', 1, case when g > 105 then 0 else 100 end from generate_series(1, 120) g;
+select 'T' || g, 'x', 1, case when g between 501 and 600 then 0 else 100 end from generate_series(1, 1002) g;
 insert into public.productimages (productid, imageurl)
-select 'T' || g, 'https://x.test/a.webp' from generate_series(1, 120) g where g not between 100 and 102;  -- 100-102: no photo
+select 'T' || g, 'https://x.test/a.webp' from generate_series(501, 1002) g;
 insert into public.productsizecolors (productid, size, color, stock, variantid)
-select 'T' || g, 'M', 'Blue', case when g between 103 and 105 then 0 else 1 end, gen_random_uuid()
-from generate_series(1, 120) g;                                                                   -- 103-105: sold out; 106+: price 0
+select 'T' || g, 'M', 'Blue', case when g >= 1000 then 0 else 1 end, gen_random_uuid()
+from generate_series(1, 1002) g;
 
 -- Day 89 of FY 2026-27 with no bills in FY 2025-26: rolling 12 months, bills 2026-04-01..06-29.
 do $$
 begin
   assert public._trust_stats_on('2026-06-29') = '{"orders": 50, "orders_mode": "past_year", "customers": 30,
-    "customers_mode": "past_year", "designs": 50, "since_year": 2017}'::jsonb,
+    "customers_mode": "past_year", "designs": 500, "since_year": 2017}'::jsonb,
     format('rolling: %s', public._trust_stats_on('2026-06-29'));
 end $$;
 
@@ -75,21 +77,21 @@ begin
   -- Day 89: still last year.
   r := public._trust_stats_on('2026-06-29');
   assert r = '{"orders": 50, "orders_mode": "last_year", "customers": 60,
-    "customers_mode": "last_year", "designs": 50, "since_year": 2017}'::jsonb, format('day 89: %s', r);
+    "customers_mode": "last_year", "designs": 500, "since_year": 2017}'::jsonb, format('day 89: %s', r);
   -- Day 90: projected. 91 bills over 91 days -> 365 a year.
   r := public._trust_stats_on('2026-06-30');
   assert r = '{"orders": 350, "orders_mode": "projected", "customers": 30,
-    "customers_mode": "this_year", "designs": 50, "since_year": 2017}'::jsonb, format('day 90: %s', r);
+    "customers_mode": "this_year", "designs": 500, "since_year": 2017}'::jsonb, format('day 90: %s', r);
   -- The rate runs to the latest counted bill (2026-08-18, 140 days), not to today (256 days,
   -- which would give 150). Cancelled and draft bills on 12-10 and the bills after today do
   -- not move it.
   r := public._trust_stats_on('2026-12-12');
   assert r = '{"orders": 350, "orders_mode": "projected", "customers": 30,
-    "customers_mode": "this_year", "designs": 50, "since_year": 2017}'::jsonb, format('latest bill: %s', r);
+    "customers_mode": "this_year", "designs": 500, "since_year": 2017}'::jsonb, format('latest bill: %s', r);
   -- Day 89 of FY 2027-28: FY 2026-27 in full, 140 + 30 bills over 37 + 30 customers.
   r := public._trust_stats_on('2027-06-29');
   assert r = '{"orders": 150, "orders_mode": "last_year", "customers": 60,
-    "customers_mode": "last_year", "designs": 50, "since_year": 2017}'::jsonb, format('next year: %s', r);
+    "customers_mode": "last_year", "designs": 500, "since_year": 2017}'::jsonb, format('next year: %s', r);
   -- get_trust_stats is the same thing on today's India date.
   assert public.get_trust_stats() = public._trust_stats_on((now() at time zone 'Asia/Kolkata')::date),
     'get_trust_stats uses the Asia/Kolkata date';
@@ -105,7 +107,7 @@ declare
   r jsonb := public._trust_stats_on('2028-03-31');
 begin
   assert r = '{"orders": 100, "orders_mode": "projected", "customers": 100,
-    "customers_mode": "this_year", "designs": 50, "since_year": 2017}'::jsonb, format('not below actual: %s', r);
+    "customers_mode": "this_year", "designs": 500, "since_year": 2017}'::jsonb, format('not below actual: %s', r);
 end $$;
 
 -- anon and authenticated can call it, and get the same rounded numbers.

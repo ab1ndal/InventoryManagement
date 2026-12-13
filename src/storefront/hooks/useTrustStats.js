@@ -7,7 +7,7 @@ export const TRUST_FALLBACK = {
   orders_mode: "past_year",
   customers: 450,
   customers_mode: "past_year",
-  designs: 850,
+  designs: 3500,
   since_year: 2017,
 };
 
