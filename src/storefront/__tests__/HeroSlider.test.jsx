@@ -4,7 +4,6 @@ import { MemoryRouter } from "react-router-dom";
 import HeroSlider from "../components/home/HeroSlider";
 import { HERO_PORTRAIT_MEDIA } from "../lib/heroSlides";
 
-jest.mock("../hooks/useTrustStats", () => ({ useTrustStats: () => ({ since_year: 2017 }) }));
 
 const slide = (id) => ({
   id,
@@ -47,12 +46,12 @@ function activeHeadline() {
 describe("HeroSlider", () => {
   afterEach(() => jest.useRealTimers());
 
-  it("opens with one proof line: the store, since when, and the return promise", () => {
+  it("leaves shop facts to the trust band and keeps a text link to the store", () => {
     renderSlider();
-    const proof = screen.getByRole("list", { name: "About Bindal's Creation" });
-    expect(proof).toHaveTextContent("Sihani Gate store since 2017");
-    expect(proof).toHaveTextContent("7-day returns");
-    expect(screen.getByRole("link", { name: /visit our store/i })).toHaveAttribute("href", "/contact");
+    expect(screen.queryByRole("list", { name: "About Bindal's Creation" })).toBeNull();
+    const visit = screen.getByRole("link", { name: /visit our store/i });
+    expect(visit).toHaveAttribute("href", "/contact");
+    expect(visit.querySelector("img")).toBeNull();
   });
 
   it("renders every slide from the config with its CTA link", () => {

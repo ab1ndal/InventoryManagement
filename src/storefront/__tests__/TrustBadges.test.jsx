@@ -24,7 +24,7 @@ describe("TrustBadges", () => {
     ]);
     expect(screen.getByText("fulfilled in the past year")).toBeInTheDocument();
     expect(screen.getByText("served in the past year")).toBeInTheDocument();
-    expect(screen.getByText("Sihani Gate, Ghaziabad")).toBeInTheDocument();
+    expect(screen.getByText("Sihani Gate, since 2017")).toBeInTheDocument();
     expect(screen.getByText("via Cashfree")).toBeInTheDocument();
     expect(itemLabels(screen.getByRole("list", { name: "Our promise" }))).toEqual([
       "Real store",

@@ -26,9 +26,10 @@ jest.mock("lib/supabaseClient", () => ({
   },
 }));
 
-function renderHeader() {
+// Not the home page by default: there the trust band carries the shop facts and the bar drops them.
+function renderHeader(path = "/shop") {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <CartProvider>
         <WishlistProvider>
           <StorefrontHeader />
@@ -203,6 +204,21 @@ describe("StorefrontHeader promo line", () => {
     renderHeader();
     act(() => jest.advanceTimersByTime(12000));
     expect(promo()).toHaveTextContent(TRUST_LINE);
+    expect(liveSlot()).toHaveTextContent(PROMO_MESSAGES[0].text);
+  });
+
+  it("home, phones: promos only, since the trust band below has the shop facts", () => {
+    renderHeader("/");
+    expect(liveSlot()).toHaveTextContent(PROMO_MESSAGES[0].text);
+    expect(within(promo()).queryByRole("list", { name: "Shop facts" })).toBeNull();
+    act(() => jest.advanceTimersByTime(4000));
+    expect(liveSlot()).toHaveTextContent(PROMO_MESSAGES[1].text);
+  });
+
+  it("home, md+: promos only, no shop facts on the left", () => {
+    mockMedia({ wide: true });
+    renderHeader("/");
+    expect(within(promo()).queryByRole("list", { name: "Shop facts" })).toBeNull();
     expect(liveSlot()).toHaveTextContent(PROMO_MESSAGES[0].text);
   });
 
