@@ -14,6 +14,32 @@ export const TRUST_FALLBACK = {
 let cached = null;
 let pending = null;
 
+// The last live counts, kept in the browser so a returning visitor sees them at once instead of
+// the fallback changing to the live numbers a moment after the page paints.
+const STORE_KEY = "bc_trust_stats_v1";
+const STORE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function readStored() {
+  try {
+    const raw = window.localStorage.getItem(STORE_KEY);
+    if (!raw) return null;
+    const { at, stats } = JSON.parse(raw);
+    if (!(Date.now() - at < STORE_MAX_AGE_MS)) return null;
+    return { ...mergeTrustStats(stats), ready: true };
+  } catch (error) {
+    // Storage blocked (private mode) or a malformed entry: the page waits for the RPC instead.
+    return null;
+  }
+}
+
+function writeStored(stats) {
+  try {
+    window.localStorage.setItem(STORE_KEY, JSON.stringify({ at: Date.now(), stats }));
+  } catch (error) {
+    // Storage full or blocked: only the next visit's first paint is affected.
+  }
+}
+
 // Modes get_trust_stats returns for each count (schema/migration_trust_stats.sql).
 const MODES = {
   orders: ["projected", "last_year", "past_year"],
@@ -50,11 +76,13 @@ function loadTrustStats() {
       .rpc("get_trust_stats")
       .then(({ data, error }) => {
         if (error) throw error;
-        return mergeTrustStats(data);
+        const stats = mergeTrustStats(data);
+        writeStored(stats);
+        return { ...stats, ready: true };
       })
       .catch((error) => {
         console.warn("get_trust_stats failed; showing fallback counts", { error });
-        return TRUST_FALLBACK;
+        return { ...TRUST_FALLBACK, ready: true };
       })
       .then((stats) => {
         cached = stats;
@@ -69,8 +97,10 @@ export function resetTrustStatsCache() {
   pending = null;
 }
 
+// `ready` is false only on a first visit before the RPC answers: badges keep their space but hide
+// the numbers, so a fallback figure never flashes and then changes.
 export function useTrustStats() {
-  const [stats, setStats] = useState(cached ?? TRUST_FALLBACK);
+  const [stats, setStats] = useState(() => cached ?? readStored() ?? { ...TRUST_FALLBACK, ready: false });
   useEffect(() => {
     let active = true;
     loadTrustStats().then((s) => active && setStats(s));
