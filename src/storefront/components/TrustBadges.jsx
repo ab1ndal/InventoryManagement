@@ -83,11 +83,15 @@ const HIGHLIGHT_STYLES = {
 };
 
 // Three short facts that fit one line: the announcement bar and above the product name.
+// Counts stay invisible (space kept) until useTrustStats has the live figures, then fade in.
+const countsShown = (ready) => `transition-opacity duration-300 ${ready ? "opacity-100" : "opacity-0"}`;
+
 export function TrustHighlights({ variant, className = "" }) {
-  const items = trustHighlights(useTrustStats());
+  const stats = useTrustStats();
+  const items = trustHighlights(stats);
   const style = HIGHLIGHT_STYLES[variant];
   return (
-    <ul aria-label="Shop facts" className={`${style.list} ${className}`}>
+    <ul aria-label="Shop facts" className={`${style.list} ${countsShown(stats.ready)} ${className}`}>
       {items.map(({ id, icon: Icon, label }) => (
         <li key={id} className={style.item}>
           <Icon size={13} strokeWidth={2} className="flex-shrink-0 text-storefront-gold" aria-hidden="true" />
@@ -114,14 +118,14 @@ export const COMPACT_SETS = {
 // 2xl, where the centred 80rem column ends well left of it.
 const BAND_GUTTER = "px-4 sm:px-6 lg:pl-8 lg:pr-24 2xl:pr-8";
 
-function HomeBand({ badges }) {
+function HomeBand({ badges, ready }) {
   return (
     <section aria-labelledby="trust-band-heading" className="border-t-2 border-storefront-gold bg-storefront-charcoal text-storefront-cream">
       <h2 id="trust-band-heading" className="sr-only">
         About Bindal's Creation
       </h2>
       <div className={`border-b border-white/15 ${BAND_GUTTER}`}>
-        <ul data-trust-stats aria-label="Our shop in numbers" className="mx-auto grid max-w-7xl grid-cols-3 divide-x divide-white/15 py-3 sm:py-4">
+        <ul data-trust-stats aria-label="Our shop in numbers" className={`mx-auto grid max-w-7xl grid-cols-3 divide-x divide-white/15 py-3 sm:py-4 ${countsShown(ready)}`}>
           {HOME_COUNTS.map((id) => {
             const { value, noun, sub } = badges[id];
             // Phones: the number alone on top, so "450+ customers" never breaks mid-label.
@@ -185,7 +189,8 @@ function CompactBadges({ ids, badges, className }) {
 
 // variant "home": full section under the hero. "product" / "checkout": compact set by the buy button.
 export default function TrustBadges({ variant, className = "" }) {
-  const badges = trustBadges(useTrustStats());
-  if (variant === "home") return <HomeBand badges={badges} />;
-  return <CompactBadges ids={COMPACT_SETS[variant]} badges={badges} className={className} />;
+  const stats = useTrustStats();
+  const badges = trustBadges(stats);
+  if (variant === "home") return <HomeBand badges={badges} ready={stats.ready} />;
+  return <CompactBadges ids={COMPACT_SETS[variant]} badges={badges} className={`${countsShown(stats.ready)} ${className}`} />;
 }

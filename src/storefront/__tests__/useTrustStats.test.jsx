@@ -7,11 +7,12 @@ jest.mock("lib/supabaseClient", () => ({ supabase: { rpc: jest.fn() } }));
 
 function Probe() {
   const s = useTrustStats();
-  return <p>{`${s.orders} ${s.orders_mode}/${s.customers} ${s.customers_mode}/${s.designs}/${s.since_year}`}</p>;
+  return <p data-ready={String(s.ready)}>{`${s.orders} ${s.orders_mode}/${s.customers} ${s.customers_mode}/${s.designs}/${s.since_year}`}</p>;
 }
 
 beforeEach(() => {
   resetTrustStatsCache();
+  window.localStorage.clear();
   jest.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -33,6 +34,37 @@ describe("useTrustStats", () => {
     render(<Probe />);
     await waitFor(() => expect(console.warn).toHaveBeenCalled());
     expect(screen.getByText("500 past_year/450 past_year/3500/2017")).toBeInTheDocument();
+  });
+
+  it("first visit: not ready until the RPC answers, then remembers the live counts", async () => {
+    supabase.rpc.mockResolvedValue({
+      data: { orders: 800, orders_mode: "projected", customers: 460, customers_mode: "this_year", designs: 3500, since_year: 2017 },
+      error: null,
+    });
+    render(<Probe />);
+    expect(screen.getByText(/\//)).toHaveAttribute("data-ready", "false");
+    await waitFor(() => expect(screen.getByText("800 projected/460 this_year/3500/2017")).toHaveAttribute("data-ready", "true"));
+    expect(JSON.parse(window.localStorage.getItem("bc_trust_stats_v1")).stats.orders).toBe(800);
+  });
+
+  it("returning visit: shows the remembered counts at once, ready, with no fallback flash", () => {
+    window.localStorage.setItem(
+      "bc_trust_stats_v1",
+      JSON.stringify({ at: Date.now(), stats: { orders: 800, orders_mode: "projected", customers: 460, customers_mode: "this_year", designs: 3500, since_year: 2017 } })
+    );
+    supabase.rpc.mockReturnValue(new Promise(() => {}));
+    render(<Probe />);
+    expect(screen.getByText("800 projected/460 this_year/3500/2017")).toHaveAttribute("data-ready", "true");
+  });
+
+  it("ignores remembered counts older than a week", () => {
+    window.localStorage.setItem(
+      "bc_trust_stats_v1",
+      JSON.stringify({ at: Date.now() - 8 * 24 * 60 * 60 * 1000, stats: { orders: 800, orders_mode: "projected" } })
+    );
+    supabase.rpc.mockReturnValue(new Promise(() => {}));
+    render(<Probe />);
+    expect(screen.getByText(/\//)).toHaveAttribute("data-ready", "false");
   });
 
   it("never shows 0 or a missing count", () => {
