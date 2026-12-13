@@ -26,12 +26,12 @@ export default function TailoringBand() {
             A film star&apos;s lehenga, a look from Instagram, a photo from a wedding. Send us the picture and our
             in-house tailors will make it in your size.
           </p>
-          <p className="font-display italic text-lg text-storefront-gold mb-8">
+          <p className="font-display italic text-lg text-storefront-gold-dark mb-8">
             Not something like it. The one in your photo.
           </p>
           <Link
             to="/customize"
-            className="group inline-flex items-center gap-2 bg-storefront-charcoal hover:bg-storefront-warm text-storefront-cream whitespace-nowrap font-sans text-[13px] sm:text-sm font-medium tracking-wider sm:tracking-widest uppercase px-5 sm:px-8 py-4 active:scale-[0.98] transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-storefront-gold focus-visible:ring-offset-2"
+            className="group inline-flex items-center gap-2 bg-storefront-charcoal hover:bg-storefront-warm text-storefront-cream whitespace-nowrap font-sans text-[15px] font-medium px-6 sm:px-8 py-4 active:scale-[0.98] transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-storefront-gold focus-visible:ring-offset-2"
           >
             How custom tailoring works
             <ArrowRight size={16} className="group-hover:translate-x-0.5 transition-transform" />

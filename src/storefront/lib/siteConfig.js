@@ -15,7 +15,7 @@ export const HOME_OFFER = {
 // the owner confirms real terms.
 export const PROMO_MESSAGES = [
   { text: "Delivery across India · free above ₹5,000" },
-  { text: "Shaadi Shimmer is live — shop festive picks", to: "/collections/diwali" },
+  { text: "Shop Shaadi Shimmer, our wedding season picks", to: "/collections/diwali" },
   { text: "Seen a look you love? We'll make it for you", to: "/customize" },
   { text: "Plus sizes up to 6XL — hard to find, stocked here" },
 ];

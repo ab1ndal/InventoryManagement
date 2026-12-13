@@ -14,7 +14,7 @@ const itemLabels = (list) =>
   within(list).getAllByRole("listitem").map((li) => li.querySelector("span.font-semibold").textContent);
 
 describe("TrustBadges", () => {
-  it("home: leads with the live counts, then one row of shop facts and promises", () => {
+  it("home: leads with the live counts, then the four promises of an online order", () => {
     render(<TrustBadges variant="home" />);
     const counts = screen.getByRole("list", { name: "Our shop in numbers" });
     expect(within(counts).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
@@ -24,16 +24,12 @@ describe("TrustBadges", () => {
     ]);
     expect(screen.getByText("fulfilled in the past year")).toBeInTheDocument();
     expect(screen.getByText("served in the past year")).toBeInTheDocument();
-    expect(screen.getByText("Sihani Gate, since 2017")).toBeInTheDocument();
-    expect(screen.getByText("via Cashfree")).toBeInTheDocument();
-    expect(itemLabels(screen.getByRole("list", { name: "Our promise" }))).toEqual([
-      "Real store",
-      "Secure payments",
-      "7-day returns",
-      "Wrong or damaged?",
-      "Ships in 2 days",
-      "Easy exchange",
-    ]);
+    const promises = screen.getByRole("list", { name: "Our promise" });
+    expect(itemLabels(promises)).toEqual(["7-day returns", "Wrong or damaged?", "Ships in 2 days", "Free shipping"]);
+    expect(screen.getByText("on ₹5,000 and above")).toBeInTheDocument();
+    // Words only: the shop, its year and payments are told elsewhere on the page.
+    expect(promises.querySelector("svg")).toBeNull();
+    expect(screen.queryByText("Real store")).toBeNull();
   });
 
   it("product: favours returns, payments, years and orders", () => {

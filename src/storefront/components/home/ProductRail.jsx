@@ -64,7 +64,7 @@ export default function ProductRail({
             {viewAllHref && (
               <Link
                 to={viewAllHref}
-                className="group mr-1 inline-flex items-center gap-1.5 font-sans text-xs font-medium uppercase tracking-widest text-storefront-charcoal hover:text-storefront-gold"
+                className="group mr-1 inline-flex items-center gap-1.5 font-sans text-sm font-medium text-storefront-charcoal hover:text-storefront-gold"
               >
                 {viewAllLabel}
                 <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />

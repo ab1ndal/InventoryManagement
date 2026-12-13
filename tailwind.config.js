@@ -60,6 +60,8 @@ module.exports = {
           "Segoe UI",
           "sans-serif",
         ],
+        // Devanagari accents only. Loaded on demand for the glyphs in use (see loadHindiFont).
+        hindi: ['"Tiro Devanagari Hindi"', '"Noto Serif Devanagari"', "serif"],
         // Back-compat aliases (old class names still resolve to new fonts)
         cormorant: ['"Fraunces"', "Georgia", "serif"],
         montserrat: ['"Inter"', "sans-serif"],

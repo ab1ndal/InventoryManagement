@@ -12,6 +12,7 @@ import {
   HeartHandshake,
 } from "lucide-react";
 import { useTrustStats } from "../hooks/useTrustStats";
+import { FREE_SHIPPING_THRESHOLD } from "../lib/freeShipping";
 
 const count = (n) => `${n.toLocaleString("en-IN")}+`;
 
@@ -31,7 +32,8 @@ const CUSTOMERS_COPY = {
 // All trust copy lives here. Promises must match the live policy in
 // pages/policies/policyContent.js: change-of-mind returns are for unused pieces within
 // 7 days, damaged or wrong items reported within 48 hours get a pickup at our cost and
-// a refund, dispatch is within 2 working days, exchanges are in store within 7 days.
+// a refund, dispatch is within 2 working days, exchanges are in store within 7 days, shipping is
+// free on orders of ₹5,000 and above.
 export function trustBadges(stats) {
   const [ordersLabel, ordersSub] = (ORDERS_COPY[stats.orders_mode] ?? ORDERS_COPY.past_year)(stats.orders);
   const [customersLabel, customersSub] = (CUSTOMERS_COPY[stats.customers_mode] ?? CUSTOMERS_COPY.past_year)(stats.customers);
@@ -46,6 +48,7 @@ export function trustBadges(stats) {
     damaged: { icon: HeartHandshake, label: "Wrong or damaged?", sub: "Free pickup, full refund" },
     ships: { icon: Truck, label: "Ships in 2 days", sub: "working days, all India" },
     exchange: { icon: RefreshCw, label: "Easy exchange", sub: "in store within 7 days" },
+    freeShipping: { icon: Truck, label: "Free shipping", sub: `on ₹${FREE_SHIPPING_THRESHOLD.toLocaleString("en-IN")} and above` },
   };
 }
 
@@ -98,8 +101,10 @@ export function TrustHighlights({ variant, className = "" }) {
 // The counts lead the band as one compact row, so on phones they show at the first screen's
 // bottom edge, right under the hero (HeroSlider sizes itself to leave room for this row).
 const HOME_COUNTS = ["orders", "customers", "designs"];
-// One quiet row under the counts. "Since 2017" is left out: the top bar and the hero already say it.
-const HOME_FACTS = ["store", "secure", "returns", "damaged", "ships", "exchange"];
+// Under the counts, the four promises a first online order depends on, in words, no icons. The
+// shop, its year and in-store exchange are told once, by the shop story lower down; secure
+// payment is shown where the paying happens (product page and checkout).
+const HOME_FACTS = ["returns", "damaged", "ships", "freeShipping"];
 export const COMPACT_SETS = {
   product: ["returns", "secure", "since", "orders"],
   checkout: ["secure", "returns", "store"],
@@ -137,20 +142,17 @@ function HomeBand({ badges }) {
         </ul>
       </div>
 
-      <div className={`py-5 sm:py-6 ${BAND_GUTTER}`}>
+      <div className={`py-4 sm:py-5 ${BAND_GUTTER}`}>
         <ul
           aria-label="Our promise"
-          className="mx-auto grid max-w-7xl grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 sm:gap-x-6 xl:grid-cols-6"
+          className="mx-auto grid max-w-7xl grid-cols-2 gap-y-4 lg:grid-cols-4 lg:divide-x lg:divide-white/15"
         >
           {HOME_FACTS.map((id) => {
-            const { icon: Icon, label, sub } = badges[id];
+            const { label, sub } = badges[id];
             return (
-              <li key={id} className="flex items-start gap-2.5 xl:justify-center">
-                <Icon size={18} strokeWidth={1.75} className="mt-0.5 flex-shrink-0 text-storefront-gold" aria-hidden="true" />
-                <span>
-                  <span className="block font-sans text-sm font-semibold leading-tight">{label}</span>
-                  <span className="mt-0.5 block font-sans text-xs leading-snug text-storefront-cream/75 sm:text-[13px]">{sub}</span>
-                </span>
+              <li key={id} className="px-2 text-center">
+                <span className="block font-sans text-sm font-semibold leading-tight">{label}</span>
+                <span className="mt-0.5 block font-sans text-xs leading-snug text-storefront-cream/80 sm:text-[13px]">{sub}</span>
               </li>
             );
           })}

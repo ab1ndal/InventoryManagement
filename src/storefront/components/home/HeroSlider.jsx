@@ -90,7 +90,7 @@ function Slide({ slide, index, count, active, loadImage, onImageDone }) {
         <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
           <Link
             to={slide.href}
-            className="group inline-flex min-h-11 items-center gap-2 bg-storefront-gold px-6 font-sans text-[13px] font-semibold uppercase tracking-wider text-white transition-colors hover:bg-storefront-gold-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="group inline-flex min-h-11 items-center gap-2 bg-storefront-gold px-6 font-sans text-[15px] font-semibold text-white transition-colors hover:bg-storefront-gold-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             {slide.cta}
             <ArrowRight
