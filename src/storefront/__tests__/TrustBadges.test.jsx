@@ -20,7 +20,7 @@ describe("TrustBadges", () => {
     expect(within(counts).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "1,050+ ordersorders fulfilled in the past year",
       "450+ customerscustomers served in the past year",
-      "850+ designsdesigns in stock now",
+      "850+ designsdesigns in our shop",
     ]);
     expect(screen.getByText("fulfilled in the past year")).toBeInTheDocument();
     expect(screen.getByText("served in the past year")).toBeInTheDocument();
