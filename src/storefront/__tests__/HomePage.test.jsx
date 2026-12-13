@@ -69,7 +69,7 @@ describe("HomePage", () => {
     ]);
   });
 
-  it("lists every wedding function in order, in Hindi with the plain English name", () => {
+  it("lists every wedding function in order, in Hindi with the English name and the plain function", () => {
     renderHome();
     const band = screen.getByRole("region", { name: /shop by wedding function/i });
     const links = within(band).getAllByRole("link");
@@ -83,7 +83,7 @@ describe("HomePage", () => {
       "/collections/cocktail-reception",
       "/collections/nayi-dulhan",
     ]);
-    expect(links[0]).toHaveTextContent("रिश्ता पक्काEngagement");
+    expect(links[0]).toHaveTextContent("रिश्ता पक्काRishta PakkaEngagement");
     expect(within(links[0]).getByText("रिश्ता पक्का")).toHaveAttribute("lang", "hi");
     expect(band.textContent).not.toMatch(/\b0\d\b/);
   });

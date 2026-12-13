@@ -6,7 +6,8 @@ import { loadHindiFont } from "../lib/hindiFont";
 const FUNCTIONS = WEDDING_FUNCTION_SLUGS.map(getCollection);
 
 // Home band only. Each function is written in Hindi the way a shaadi card lists its programme,
-// with the plain English name under it for anyone who does not read Devanagari.
+// with the page name in English letters and the plain function under it, for anyone who does not
+// read Devanagari.
 const PROGRAMME = {
   engagement: { hindi: "रिश्ता पक्का", plain: "Engagement" },
   haldi: { hindi: "गेंदा फूल हल्दी", plain: "Haldi" },
@@ -27,7 +28,7 @@ function Programme() {
   useEffect(() => loadHindiFont(HINDI_TEXT), []);
   return (
     <ol className="grid grid-cols-2 gap-x-4 sm:grid-cols-4 sm:gap-x-6">
-      {FUNCTIONS.map(({ slug }) => {
+      {FUNCTIONS.map(({ slug, title }) => {
         const { hindi, plain } = PROGRAMME[slug];
         return (
           <li key={slug} className="border-t border-storefront-border">
@@ -41,7 +42,8 @@ function Programme() {
               >
                 {hindi}
               </span>
-              <span className="mt-0.5 font-sans text-sm text-storefront-warm">{plain}</span>
+              <span className="mt-1 font-sans text-sm font-medium text-storefront-charcoal">{title}</span>
+              <span className="font-sans text-xs text-storefront-warm">{plain}</span>
             </Link>
           </li>
         );
