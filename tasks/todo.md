@@ -7,8 +7,11 @@ reference facts still needed.
 
 2026-12-12: LIVE #288-#297 (refund rules, behaviour events, trust badges + projection, gap B, exchange, cancel
   credit, dry-run commit fix) and #299 hero fits first screen + "Call the shop" (regress before/after no diff).
-  OPEN: #298 shop reviews, prod dry-run passed; owner runs
-  `supabase db query --remote --yes -f /tmp/reviews-ship/apply_shop_reviews.sql`, then merge #298.
+  LIVE later 12-12: #298 reviews (migration applied), #300 calm band, #301 wedding cards/no hero proof,
+  #302 designs badge "in our shop" (owner applies schema/migration_trust_stats_shop_designs.sql -> 3,500+).
+  OPEN: #303 home unslop (Hindi wedding programme) waits owner OK of Hindi strings; regress before/after merge.
+  Unslop skills installed 12-12: plugin unslop@heydamir, ~/.claude/skills/no-ai-slop (marcosnovo skipped: hook on every edit).
+  Google reviews auto-import: proposed Business Profile API route, owner undecided.
   Waiting: Black L BC25379 count (shop), Cashfree support reply, AI "match the family" (plan in private
   audits/2026-12-12-trust-research/), behaviour data review ~2026-12-26.
   Known nits: WhatsApp FAB covers 3rd trust count + "7-day returns" chip on 360px phones; footer/top-bar contrast
