@@ -12,8 +12,10 @@ reference facts still needed.
   OPEN: #303 home unslop (Hindi wedding programme) waits owner OK of Hindi strings; regress before/after merge.
   Unslop skills installed 12-12: plugin unslop@heydamir, ~/.claude/skills/no-ai-slop (marcosnovo skipped: hook on every edit).
   Google reviews auto-import: proposed Business Profile API route, owner undecided.
-  Waiting: Black L BC25379 count (shop), Cashfree support reply, AI "match the family" (plan in private
+  Waiting: Black L BC25379 count (shop), AI "match the family" (plan in private
   audits/2026-12-12-trust-research/), behaviour data review ~2026-12-26.
+  Cashfree support replied 2026-12-12: confirms auto refund of duplicate/late payments, refund total capped,
+  no off switch. Gap B (#291) already handles all of it; no code change. Notes in api-notes-cashfree-gmail.md.
   Known nits: WhatsApp FAB covers 3rd trust count + "7-day returns" chip on 360px phones; footer/top-bar contrast
   and 10-11px text (impeccable detect). impeccable sends usage telemetry; owner to decide `telemetry off`.
 
