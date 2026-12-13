@@ -22,7 +22,7 @@ describe("useTrustStats", () => {
       error: null,
     });
     render(<><Probe /><Probe /></>);
-    expect(screen.getAllByText("500 past_year/450 past_year/850/2017")).toHaveLength(2);
+    expect(screen.getAllByText("500 past_year/450 past_year/3500/2017")).toHaveLength(2);
     await waitFor(() => expect(screen.getAllByText("650 projected/460 this_year/900/2017")).toHaveLength(2));
     expect(supabase.rpc).toHaveBeenCalledTimes(1);
     expect(supabase.rpc).toHaveBeenCalledWith("get_trust_stats");
@@ -32,7 +32,7 @@ describe("useTrustStats", () => {
     supabase.rpc.mockResolvedValue({ data: null, error: { message: "function not found" } });
     render(<Probe />);
     await waitFor(() => expect(console.warn).toHaveBeenCalled());
-    expect(screen.getByText("500 past_year/450 past_year/850/2017")).toBeInTheDocument();
+    expect(screen.getByText("500 past_year/450 past_year/3500/2017")).toBeInTheDocument();
   });
 
   it("never shows 0 or a missing count", () => {
