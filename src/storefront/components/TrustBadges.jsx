@@ -44,7 +44,7 @@ export function trustBadges(stats) {
     secure: { icon: ShieldCheck, label: "Secure payments", sub: "via Cashfree" },
     returns: { icon: RotateCcw, label: "7-day returns", sub: "on unused pieces" },
     damaged: { icon: HeartHandshake, label: "Wrong or damaged?", sub: "Free pickup, full refund" },
-    ships: { icon: Truck, label: "Ships in 2 working days", sub: "across India" },
+    ships: { icon: Truck, label: "Ships in 2 days", sub: "working days, all India" },
     exchange: { icon: RefreshCw, label: "Easy exchange", sub: "in store within 7 days" },
   };
 }
@@ -98,8 +98,8 @@ export function TrustHighlights({ variant, className = "" }) {
 // The counts lead the band as one compact row, so on phones they show at the first screen's
 // bottom edge, right under the hero (HeroSlider sizes itself to leave room for this row).
 const HOME_COUNTS = ["orders", "customers", "designs"];
-const HOME_PROOF = ["since", "store", "secure"];
-const HOME_PROMISE = ["returns", "damaged", "ships", "exchange"];
+// One quiet row under the counts. "Since 2017" is left out: the top bar and the hero already say it.
+const HOME_FACTS = ["store", "secure", "returns", "damaged", "ships", "exchange"];
 export const COMPACT_SETS = {
   product: ["returns", "secure", "since", "orders"],
   checkout: ["secure", "returns", "store"],
@@ -137,43 +137,24 @@ function HomeBand({ badges }) {
         </ul>
       </div>
 
-      <div className={`py-9 sm:py-12 ${BAND_GUTTER}`}>
-        <div className="mx-auto max-w-7xl">
-          <ul aria-label="About our shop" className="grid grid-cols-3 gap-x-3 sm:gap-x-4 lg:gap-x-6">
-            {HOME_PROOF.map((id) => {
-              const { icon: Icon, label, sub } = badges[id];
-              return (
-                <li key={id} className="flex flex-col gap-2.5">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-storefront-gold">
-                    <Icon size={22} strokeWidth={1.75} className="text-white" aria-hidden="true" />
-                  </span>
-                  <span>
-                    <span className="block font-display text-base font-semibold leading-tight sm:text-xl lg:text-2xl">{label}</span>
-                    <span className="mt-1 block font-sans text-sm leading-snug text-storefront-cream/75">{sub}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-
-          <div className="mt-9 border-t border-white/15 pt-8">
-            <h3 className="font-display text-xl font-semibold text-storefront-cream sm:text-2xl">Our promise</h3>
-            <ul aria-label="Our promise" className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-              {HOME_PROMISE.map((id) => {
-                const { icon: Icon, label, sub } = badges[id];
-                return (
-                  <li key={id} className="flex flex-col gap-2 border border-white/15 bg-white/5 p-3.5 sm:flex-row sm:items-center sm:gap-3 sm:p-4">
-                    <Icon size={22} strokeWidth={1.75} className="flex-shrink-0 text-storefront-cream" aria-hidden="true" />
-                    <span>
-                      <span className="block font-sans text-sm font-semibold leading-tight sm:text-base">{label}</span>
-                      <span className="mt-0.5 block font-sans text-xs leading-snug text-storefront-cream/75 sm:text-sm">{sub}</span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </div>
+      <div className={`py-5 sm:py-6 ${BAND_GUTTER}`}>
+        <ul
+          aria-label="Our promise"
+          className="mx-auto grid max-w-7xl grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 sm:gap-x-6 xl:grid-cols-6"
+        >
+          {HOME_FACTS.map((id) => {
+            const { icon: Icon, label, sub } = badges[id];
+            return (
+              <li key={id} className="flex items-start gap-2.5 xl:justify-center">
+                <Icon size={18} strokeWidth={1.75} className="mt-0.5 flex-shrink-0 text-storefront-gold" aria-hidden="true" />
+                <span>
+                  <span className="block font-sans text-sm font-semibold leading-tight">{label}</span>
+                  <span className="mt-0.5 block font-sans text-xs leading-snug text-storefront-cream/75 sm:text-[13px]">{sub}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </section>
   );
