@@ -31,7 +31,7 @@ export default function TailoringBand() {
           </p>
           <Link
             to="/customize"
-            className="group inline-flex items-center gap-2 bg-storefront-charcoal hover:bg-storefront-warm text-storefront-cream font-sans text-sm font-medium tracking-widest uppercase px-8 py-4 active:scale-[0.98] transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-storefront-gold focus-visible:ring-offset-2"
+            className="group inline-flex items-center gap-2 bg-storefront-charcoal hover:bg-storefront-warm text-storefront-cream whitespace-nowrap font-sans text-[13px] sm:text-sm font-medium tracking-wider sm:tracking-widest uppercase px-5 sm:px-8 py-4 active:scale-[0.98] transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-storefront-gold focus-visible:ring-offset-2"
           >
             How custom tailoring works
             <ArrowRight size={16} className="group-hover:translate-x-0.5 transition-transform" />

@@ -14,7 +14,7 @@ const itemLabels = (list) =>
   within(list).getAllByRole("listitem").map((li) => li.querySelector("span.font-semibold").textContent);
 
 describe("TrustBadges", () => {
-  it("home: leads with the live counts, then the shop proof and the four promises", () => {
+  it("home: leads with the live counts, then one row of shop facts and promises", () => {
     render(<TrustBadges variant="home" />);
     const counts = screen.getByRole("list", { name: "Our shop in numbers" });
     expect(within(counts).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
@@ -22,19 +22,16 @@ describe("TrustBadges", () => {
       "450+ customerscustomers served in the past year",
       "850+ designsdesigns in stock now",
     ]);
-    expect(itemLabels(screen.getByRole("list", { name: "About our shop" }))).toEqual([
-      "Since 2017",
-      "Real store",
-      "Secure payments",
-    ]);
     expect(screen.getByText("fulfilled in the past year")).toBeInTheDocument();
     expect(screen.getByText("served in the past year")).toBeInTheDocument();
     expect(screen.getByText("Sihani Gate, Ghaziabad")).toBeInTheDocument();
     expect(screen.getByText("via Cashfree")).toBeInTheDocument();
     expect(itemLabels(screen.getByRole("list", { name: "Our promise" }))).toEqual([
+      "Real store",
+      "Secure payments",
       "7-day returns",
       "Wrong or damaged?",
-      "Ships in 2 working days",
+      "Ships in 2 days",
       "Easy exchange",
     ]);
   });

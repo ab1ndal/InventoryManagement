@@ -1,16 +1,15 @@
 import React from "react";
-import { Heart, MessageCircle, RefreshCw, Ruler, Truck } from "lucide-react";
+import { Heart, MessageCircle, Ruler, Truck } from "lucide-react";
 
 const WHATSAPP_URL =
   "https://wa.me/919810873280?text=Hi,%20I%20have%20a%20question%20about%20a%20product";
 
-// Keep every claim factual: 7-day returns for online orders, no secure-checkout
+// Keep every claim factual. Returns are left to the trust band higher up the page; no secure-checkout
 // claim before online checkout ships.
 const SIGNALS = [
   { icon: Heart, title: "Handpicked with love", desc: "Every piece chosen by our family" },
   // 2XL–6XL: ~140 of the visible products in stock (2026-10-14).
   { icon: Ruler, title: "Plus sizes up to 6XL", desc: "Hard to find in stores; we keep 2XL to 6XL" },
-  { icon: RefreshCw, title: "7-day returns", desc: "Online orders: return in 7 days. Exchange in store with your bill" },
   { icon: MessageCircle, title: "WhatsApp help", desc: "Ask us about size, fabric or fit", href: WHATSAPP_URL },
   { icon: Truck, title: "Free shipping over ₹5,000", desc: "Delivered to your door" },
 ];
@@ -34,7 +33,7 @@ function Signal({ icon: Icon, title, desc }) {
 export default function TrustBar() {
   return (
     <section aria-label="Why shop with us" className="border-y border-storefront-border/70 bg-white px-4 py-8 sm:px-6 lg:px-8">
-      <ul className="mx-auto grid max-w-7xl grid-cols-1 gap-x-6 gap-y-5 min-[420px]:grid-cols-2 lg:grid-cols-5">
+      <ul className="mx-auto grid max-w-7xl grid-cols-1 gap-x-6 gap-y-5 min-[420px]:grid-cols-2 lg:grid-cols-4">
         {SIGNALS.map((s) => (
           <li key={s.title}>
             {s.href ? (

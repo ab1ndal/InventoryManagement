@@ -37,7 +37,7 @@ export function pickBandEntries(links, collections, products) {
 
 function BandIcon({ to, label, src }) {
   return (
-    <Link to={to} className="group flex w-[76px] flex-shrink-0 flex-col items-center gap-1.5">
+    <Link to={to} className="group flex min-w-[76px] flex-shrink-0 flex-col items-center gap-1.5">
       <span className="block h-[72px] w-[72px] overflow-hidden rounded-xl bg-storefront-border/40 ring-1 ring-storefront-border/70 transition group-hover:ring-2 group-hover:ring-storefront-gold">
         {src && (
           <img
@@ -48,7 +48,7 @@ function BandIcon({ to, label, src }) {
           />
         )}
       </span>
-      <span className="w-full truncate text-center font-sans text-[11px] leading-tight text-storefront-warm group-hover:text-storefront-gold">
+      <span className="whitespace-nowrap text-center font-sans text-[11px] leading-tight text-storefront-warm group-hover:text-storefront-gold">
         {label}
       </span>
     </Link>
