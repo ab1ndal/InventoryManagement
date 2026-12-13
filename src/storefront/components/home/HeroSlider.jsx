@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ChevronLeft, ChevronRight, MapPin, RotateCcw } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { HERO_SLIDES, HERO_PORTRAIT_MEDIA } from "../../lib/heroSlides";
-import { useTrustStats } from "../../hooks/useTrustStats";
 
 const SWIPE_THRESHOLD_PX = 40;
 // The next slide's image waits for the first one, so the first (the LCP) has
@@ -23,47 +22,14 @@ const SECTION_SIZE =
   "banner:h-auto banner:aspect-[2.6/1] banner:min-h-[340px] banner:max-h-[min(740px,calc(100svh-235px))] " +
   "short:min-h-0 short:max-h-[calc(100svh-150px)]";
 
-// One line that says who we are before the campaign does: a real shop, where
-// and since when, and the return promise (policyContent.js). Kept to two items
-// so it stays one line on a 360px phone.
-function HeroProof() {
-  const { since_year: since } = useTrustStats();
-  const items = [
-    { icon: MapPin, label: `Sihani Gate store since ${since}` },
-    { icon: RotateCcw, label: "7-day returns" },
-  ];
-  return (
-    <ul
-      data-hero-proof
-      aria-label="About Bindal's Creation"
-      className="flex flex-wrap items-center gap-x-3.5 gap-y-1 font-sans text-[13px] font-medium leading-tight text-white"
-    >
-      {items.map(({ icon: Icon, label }) => (
-        <li key={label} className="flex items-center gap-1.5 whitespace-nowrap">
-          <Icon size={14} strokeWidth={2} className="flex-shrink-0 text-storefront-cream/90" aria-hidden="true" />
-          {label}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-// Wide screens have room for the strongest proof we have: the shop itself.
+// Wide screens have room for a second, quieter link: to the shop's address and hours.
 // Landscape phones (`short:`) do not.
 function VisitStore() {
   return (
     <Link
       to="/contact"
-      className="group hidden banner:inline-flex short:hidden items-center gap-3 font-sans text-sm font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+      className="group hidden banner:inline-flex short:hidden items-center font-sans text-sm font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
     >
-      <img
-        src="/store/store-front-thumb.webp"
-        alt=""
-        width={192}
-        height={128}
-        decoding="async"
-        className="h-11 w-[66px] rounded-sm object-cover ring-1 ring-white/40"
-      />
       <span className="underline decoration-white/50 underline-offset-4 group-hover:decoration-white">
         Visit our store
       </span>
@@ -114,8 +80,7 @@ function Slide({ slide, index, count, active, loadImage, onImageDone }) {
       />
 
       <div className="absolute inset-x-0 bottom-0 px-5 pb-11 text-white banner:inset-y-0 banner:right-auto banner:flex banner:w-[max(42%,400px)] banner:flex-col banner:justify-center banner:px-[clamp(1.5rem,4.5vw,4rem)] banner:pb-0">
-        <HeroProof />
-        <h2 className="mt-3 font-display font-semibold leading-[1.05] text-[clamp(2rem,4.2vw,3.5rem)] text-balance text-inherit">
+        <h2 className="font-display font-semibold leading-[1.05] text-[clamp(2rem,4.2vw,3.5rem)] text-balance text-inherit">
           {slide.headline}
         </h2>
         {/* The subline gives way first when the screen is short. */}

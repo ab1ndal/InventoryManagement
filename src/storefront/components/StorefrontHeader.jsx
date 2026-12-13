@@ -57,14 +57,16 @@ const WIDE_SLOTS = PROMO_MESSAGES.map((_, i) => i);
 // on the right. Phones: one rotating slot that alternates facts and promos.
 // Pauses on hover/focus so a link can be clicked or read; reduced-motion
 // visitors see the facts (and on md+ the first promo) with no rotation.
-function PromoLine() {
+// The home page's trust band says the same facts just below, so there the
+// line carries only the promos, centred.
+function PromoLine({ facts = true }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [reduceMotion] = useState(() => matchesMedia("(prefers-reduced-motion: reduce)"));
   const wide = useMediaMatch(WIDE_QUERY);
-  const slots = wide ? WIDE_SLOTS : PHONE_SLOTS;
+  const slots = wide || !facts ? WIDE_SLOTS : PHONE_SLOTS;
 
-  useEffect(() => setIndex(0), [wide]);
+  useEffect(() => setIndex(0), [wide, facts]);
 
   useEffect(() => {
     if (paused || reduceMotion || slots.length < 2) return undefined;
@@ -82,9 +84,9 @@ function PromoLine() {
       onBlur={() => setPaused(false)}
       className="h-8 flex items-center bg-storefront-charcoal text-storefront-cream text-[11px] sm:text-xs px-4 sm:px-6 lg:px-8 tracking-wider"
     >
-      <div className="max-w-7xl mx-auto w-full flex items-center justify-center md:justify-between gap-6">
-        {wide && <TrustHighlights variant="bar" className="flex-shrink-0" />}
-        <div aria-live="polite" aria-atomic="true" className="min-w-0 truncate text-center md:text-right">
+      <div className={`max-w-7xl mx-auto w-full flex items-center justify-center gap-6 ${facts ? "md:justify-between" : ""}`}>
+        {wide && facts && <TrustHighlights variant="bar" className="flex-shrink-0" />}
+        <div aria-live="polite" aria-atomic="true" className={`min-w-0 truncate text-center ${facts ? "md:text-right" : ""}`}>
           {slot === TRUST_SLOT ? (
             <TrustHighlights variant="bar" className="justify-center" />
           ) : (
@@ -165,7 +167,7 @@ export default function StorefrontHeader() {
           scrolled ? (collapsed ? "shadow-sm" : "md:shadow-sm") : ""
         }`}
       >
-        <PromoLine />
+        <PromoLine facts={location.pathname !== "/"} />
 
         {/* Main row: logo · search · icons. On phones its border only shows
             once the search row below has tucked away. */}

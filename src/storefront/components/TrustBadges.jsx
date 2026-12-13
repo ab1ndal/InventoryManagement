@@ -40,7 +40,7 @@ export function trustBadges(stats) {
     orders: { icon: PackageCheck, label: ordersLabel, sub: ordersSub, value: count(stats.orders), noun: "orders" },
     customers: { icon: Users, label: customersLabel, sub: customersSub, value: count(stats.customers), noun: "customers" },
     designs: { icon: Shirt, label: `${count(stats.designs)} designs`, sub: "in stock now", value: count(stats.designs), noun: "designs" },
-    store: { icon: MapPin, label: "Real store", sub: "Sihani Gate, Ghaziabad" },
+    store: { icon: MapPin, label: "Real store", sub: `Sihani Gate, since ${stats.since_year}` },
     secure: { icon: ShieldCheck, label: "Secure payments", sub: "via Cashfree" },
     returns: { icon: RotateCcw, label: "7-day returns", sub: "on unused pieces" },
     damaged: { icon: HeartHandshake, label: "Wrong or damaged?", sub: "Free pickup, full refund" },
