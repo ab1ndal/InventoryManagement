@@ -1,43 +1,47 @@
 import React, { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { WEDDING_FUNCTION_SLUGS, getCollection } from "../lib/collections";
+import { loadHindiFont } from "../lib/hindiFont";
 
 const FUNCTIONS = WEDDING_FUNCTION_SLUGS.map(getCollection);
 
-// Home cards only. The page names are playful, so each card also says plainly which function it is,
-// with a stripe in the colour that function is known for.
+// Home band only. Each function is written in Hindi the way a shaadi card lists its programme,
+// with the plain English name under it for anyone who does not read Devanagari.
 const PROGRAMME = {
-  engagement: { plain: "Engagement", stripe: "#C2185B" },
-  haldi: { plain: "Haldi", stripe: "#F2A900" },
-  mehendi: { plain: "Mehendi", stripe: "#4F7A28" },
-  sangeet: { plain: "Sangeet", stripe: "#8E24AA" },
-  bhaat: { plain: "Bhaat", stripe: "#E8711A" },
-  shaadi: { plain: "Wedding day", stripe: "#9B1B1B" },
-  "cocktail-reception": { plain: "Reception", stripe: "#283593" },
-  "nayi-dulhan": { plain: "Bridal trousseau", stripe: "#D98C9A" },
+  engagement: { hindi: "रिश्ता पक्का", plain: "Engagement" },
+  haldi: { hindi: "गेंदा फूल हल्दी", plain: "Haldi" },
+  mehendi: { hindi: "मेहंदी मस्ती", plain: "Mehendi" },
+  sangeet: { hindi: "संगीत सितारे", plain: "Sangeet" },
+  bhaat: { hindi: "मामा का भात", plain: "Bhaat" },
+  shaadi: { hindi: "धूमधाम शादी", plain: "Wedding day" },
+  "cocktail-reception": { hindi: "रंगीन रात", plain: "Reception" },
+  "nayi-dulhan": { hindi: "नई नवेली", plain: "Bridal trousseau" },
 };
+const HINDI_TEXT = Object.values(PROGRAMME)
+  .map(({ hindi }) => hindi)
+  .join("");
 
-// Phones: a sideways row of fixed-width cards, each with two lines of room for the title so one-line
-// and two-line names leave the cards the same height. lg: two rows of four, wide enough for one line.
-function ProgrammeCards() {
+// Two columns on phones so all eight show without a sideways scroll, four from sm up.
+// Ruled like a card's programme, not boxed.
+function Programme() {
+  useEffect(() => loadHindiFont(HINDI_TEXT), []);
   return (
-    <ol className="scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
-      {FUNCTIONS.map(({ slug, title }, i) => {
-        const { plain, stripe } = PROGRAMME[slug];
+    <ol className="grid grid-cols-2 gap-x-4 sm:grid-cols-4 sm:gap-x-6">
+      {FUNCTIONS.map(({ slug }) => {
+        const { hindi, plain } = PROGRAMME[slug];
         return (
-          <li key={slug} className="w-[148px] flex-shrink-0 lg:w-auto">
+          <li key={slug} className="border-t border-storefront-border">
             <Link
               to={`/collections/${slug}`}
-              className="group flex h-full flex-col border border-storefront-border bg-white px-3.5 pb-3.5 pt-3 transition duration-200 hover:-translate-y-0.5 hover:border-storefront-gold hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-storefront-gold focus-visible:ring-offset-2"
-              style={{ borderTop: `3px solid ${stripe}` }}
+              className="group flex flex-col pb-5 pt-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-storefront-gold focus-visible:ring-offset-2"
             >
-              <span className="font-sans text-[11px] font-semibold tabular-nums tracking-wider text-storefront-gold">
-                {String(i + 1).padStart(2, "0")}
+              <span
+                lang="hi"
+                className="font-hindi text-xl leading-snug text-storefront-charcoal transition-colors duration-150 group-hover:text-storefront-gold sm:text-2xl"
+              >
+                {hindi}
               </span>
-              <span className="mt-1.5 min-h-[2.5em] font-display lg:min-h-0 text-base font-semibold leading-tight text-storefront-charcoal group-hover:text-storefront-gold">
-                {title}
-              </span>
-              <span className="mt-1 font-sans text-xs text-storefront-warm">{plain}</span>
+              <span className="mt-0.5 font-sans text-sm text-storefront-warm">{plain}</span>
             </Link>
           </li>
         );
@@ -100,8 +104,9 @@ export default function WeddingFunctionLinks({ heading = null, currentSlug = nul
           >
             {heading}
           </h2>
-          <p className="mb-5 mt-1 font-sans text-sm text-storefront-warm">From the rishta to the trousseau, in order.</p>
-          <ProgrammeCards />
+          <div className="mt-5">
+            <Programme />
+          </div>
         </div>
       </section>
     );

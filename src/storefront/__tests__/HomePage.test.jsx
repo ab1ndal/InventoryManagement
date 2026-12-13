@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import HomePage from "../pages/HomePage";
 
@@ -28,13 +28,12 @@ function precedes(a, b) {
 }
 
 describe("HomePage", () => {
-  it("puts products first: category band, hero, rails, then trust row and story", () => {
+  it("puts products first: category band, hero, rails, then the shop story", () => {
     renderHome();
     const band = screen.getByTestId("category-band");
     const hero = screen.getByTestId("hero");
     const offer = screen.getByTestId("offer-band");
     const [diwali, arrivals, ...categoryRails] = screen.getAllByTestId("rail");
-    const trust = screen.getByRole("region", { name: /why shop with us/i });
     const story = screen.getByRole("link", { name: /our story/i });
 
     expect(precedes(band, hero)).toBe(true);
@@ -42,8 +41,7 @@ describe("HomePage", () => {
     expect(precedes(offer, diwali)).toBe(true);
     expect(precedes(diwali, arrivals)).toBe(true);
     expect(precedes(arrivals, categoryRails[0])).toBe(true);
-    expect(precedes(categoryRails[categoryRails.length - 1], trust)).toBe(true);
-    expect(precedes(trust, story)).toBe(true);
+    expect(precedes(categoryRails[categoryRails.length - 1], story)).toBe(true);
   });
 
   it("leads with the best sellers' price range, then the other rails", () => {
@@ -69,6 +67,25 @@ describe("HomePage", () => {
       "/collections/everyday",
       "/collections/sherwani",
     ]);
+  });
+
+  it("lists every wedding function in order, in Hindi with the plain English name", () => {
+    renderHome();
+    const band = screen.getByRole("region", { name: /shop by wedding function/i });
+    const links = within(band).getAllByRole("link");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/collections/engagement",
+      "/collections/haldi",
+      "/collections/mehendi",
+      "/collections/sangeet",
+      "/collections/bhaat",
+      "/collections/shaadi",
+      "/collections/cocktail-reception",
+      "/collections/nayi-dulhan",
+    ]);
+    expect(links[0]).toHaveTextContent("रिश्ता पक्काEngagement");
+    expect(within(links[0]).getByText("रिश्ता पक्का")).toHaveAttribute("lang", "hi");
+    expect(band.textContent).not.toMatch(/\b0\d\b/);
   });
 
   it("has a page heading for the home page", () => {

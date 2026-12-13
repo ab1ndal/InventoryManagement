@@ -4,7 +4,6 @@ import HeroSlider from "../components/home/HeroSlider";
 import OfferBand from "../components/home/OfferBand";
 import TailoringBand from "../components/home/TailoringBand";
 import ProductRail from "../components/home/ProductRail";
-import TrustBar from "../components/home/TrustBar";
 import TrustBadges from "../components/TrustBadges";
 import BrandStory from "../components/home/BrandStory";
 import { HomeShopReviews } from "../components/ShopReviews";
@@ -49,7 +48,6 @@ export default function HomePage() {
           tone={i % 2 === 0 ? "white" : "cream"}
         />
       ))}
-      <TrustBar />
       <BrandStory />
     </>
   );
