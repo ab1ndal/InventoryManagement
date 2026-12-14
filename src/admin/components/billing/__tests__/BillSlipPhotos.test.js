@@ -33,7 +33,7 @@ test("on a new bill, holds dropped photos and uploads them once the save gives a
   rerender(<BillSlipPhotos billId={7} />);
   await waitFor(() => expect(addSlipPhoto).toHaveBeenCalledTimes(1));
   expect(addSlipPhoto).toHaveBeenCalledWith({ tag: "client" }, 7, { body: slip, contentType: "image/jpeg", size: 1 });
-  expect(await screen.findByText("Slip photo 1")).toBeInTheDocument();
+  expect(await screen.findByText("Bill Photo 1")).toBeInTheDocument();
   expect(screen.queryByText("saves with the bill")).not.toBeInTheDocument();
 });
 
@@ -44,13 +44,13 @@ test("a held photo can be taken back before saving", async () => {
   fireEvent.drop(screen.getByText("or drop photos here").closest("section"), { dataTransfer: { files: [slip] } });
   fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
   rerender(<BillSlipPhotos billId={7} />);
-  await screen.findByText("Slip photo 1");
+  await screen.findByText("Bill Photo 1");
   expect(addSlipPhoto).not.toHaveBeenCalled();
 });
 
 test("lists the bill's slip photos", async () => {
   render(<BillSlipPhotos billId={7} />);
-  expect(await screen.findByText("Slip photo 1")).toBeInTheDocument();
+  expect(await screen.findByText("Bill Photo 1")).toBeInTheDocument();
   expect(listSlipPhotos).toHaveBeenCalledWith({ tag: "client" }, 7);
 });
 
@@ -60,7 +60,7 @@ test("shrinks a picked photo to 2000 px and uploads it to the bill", async () =>
   addSlipPhoto.mockResolvedValue(photo);
   render(<BillSlipPhotos billId={7} />);
   const picked = new File(["camera"], "IMG_1.jpg", { type: "image/jpeg" });
-  fireEvent.change(screen.getByLabelText("Add slip photos"), { target: { files: [picked] } });
+  fireEvent.change(screen.getByLabelText("Add bill photos"), { target: { files: [picked] } });
   await waitFor(() => expect(addSlipPhoto).toHaveBeenCalled());
   expect(resizePhoto).toHaveBeenCalledWith(picked, { maxSidePx: 2000 });
   expect(addSlipPhoto).toHaveBeenCalledWith({ tag: "client" }, 7, { body: shrunk, contentType: "image/jpeg", size: 5 });

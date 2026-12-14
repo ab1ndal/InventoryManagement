@@ -28,7 +28,7 @@ export default function BillSlipPhotos({ billId }) {
     try {
       setPhotos(await listSlipPhotos(supabase, billId));
     } catch (err) {
-      toast.error("Could not load slip photos", { description: err.message });
+      toast.error("Could not load bill photos", { description: err.message });
     }
   }, [billId]);
 
@@ -43,9 +43,9 @@ export default function BillSlipPhotos({ billId }) {
         for (const file of files) {
           await addSlipPhoto(supabase, id, { body: file, contentType: file.type, size: file.size });
         }
-        toast.success(files.length === 1 ? "Slip photo added" : "Slip photos added");
+        toast.success(files.length === 1 ? "Bill photo added" : "Bill photos added");
       } catch (err) {
-        toast.error("Slip photo upload failed", { description: err.message });
+        toast.error("Bill photo upload failed", { description: err.message });
       } finally {
         setPending(false);
         await load();
@@ -98,7 +98,7 @@ export default function BillSlipPhotos({ billId }) {
       }
     } catch (err) {
       win?.close();
-      toast.error("Could not open slip photo", { description: err.message });
+      toast.error("Could not open bill photo", { description: err.message });
     }
   };
 
@@ -106,9 +106,9 @@ export default function BillSlipPhotos({ billId }) {
     setPending(true);
     try {
       await removeSlipPhoto(supabase, photo);
-      toast.success("Slip photo removed");
+      toast.success("Bill photo removed");
     } catch (err) {
-      toast.error("Could not remove slip photo", { description: err.message });
+      toast.error("Could not remove bill photo", { description: err.message });
     } finally {
       setPending(false);
       await load();
@@ -121,14 +121,14 @@ export default function BillSlipPhotos({ billId }) {
       {...dropProps}
     >
       <Label>
-        Paper slip photo <span className="text-muted-foreground text-xs font-normal">(optional)</span>
+        Bill Photo <span className="text-muted-foreground text-xs font-normal">(optional)</span>
       </Label>
       {(photos.length > 0 || waiting.length > 0) && (
         <ul className="space-y-1 text-sm">
           {photos.map((photo, index) => (
             <li key={photo.id} className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="link" className="h-auto p-0" onClick={() => viewPhoto(photo)}>
-                Slip photo {index + 1}
+                Bill Photo {index + 1}
               </Button>
               <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => removePhoto(photo)}>
                 Remove
@@ -156,13 +156,13 @@ export default function BillSlipPhotos({ billId }) {
         type="file"
         accept="image/*"
         multiple
-        aria-label="Add slip photos"
+        aria-label="Add bill photos"
         className="hidden"
         onChange={(e) => addPhotos(Array.from(e.target.files || []))}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => fileRef.current?.click()}>
-          {pending ? "Saving…" : "Add slip photo"}
+          {pending ? "Saving…" : "Add Bill Photo"}
         </Button>
         <span className="text-xs text-muted-foreground">or drop photos here</span>
       </div>
