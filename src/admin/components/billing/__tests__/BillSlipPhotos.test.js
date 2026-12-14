@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import BillSlipPhotos from "../BillSlipPhotos";
+import BillSlipPhotos, { billPhotoName } from "../BillSlipPhotos";
 import { addSlipPhoto, listSlipPhotos, removeSlipPhoto } from "../../../lib/billSlipPhotos";
 import { resizePhoto } from "../../onlineOrders/resizePhoto";
 
@@ -52,6 +52,19 @@ test("lists the bill's slip photos", async () => {
   render(<BillSlipPhotos billId={7} />);
   expect(await screen.findByText("Bill Photo 1")).toBeInTheDocument();
   expect(listSlipPhotos).toHaveBeenCalledWith({ tag: "client" }, 7);
+});
+
+test("names photos after the bill number once the bill has one", async () => {
+  listSlipPhotos.mockResolvedValue([photo, { id: "a2", billid: 7, path: "7/a2.jpg" }]);
+  render(<BillSlipPhotos billId={7} billNumber="FY26-000554" />);
+  expect(await screen.findByText("FY26-000554")).toBeInTheDocument();
+  expect(screen.getByText("FY26-000554 (2)")).toBeInTheDocument();
+});
+
+test("billPhotoName falls back to Bill Photo N without a bill number", () => {
+  expect(billPhotoName(null, 0)).toBe("Bill Photo 1");
+  expect(billPhotoName("FY26-000554", 0)).toBe("FY26-000554");
+  expect(billPhotoName("FY26-000554", 2)).toBe("FY26-000554 (3)");
 });
 
 test("shrinks a picked photo to 2000 px and uploads it to the bill", async () => {

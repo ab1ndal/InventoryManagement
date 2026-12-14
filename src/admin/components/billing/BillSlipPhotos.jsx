@@ -10,13 +10,19 @@ import { resizePhoto } from "../onlineOrders/resizePhoto";
 // The CLI shrinks to the same size (scripts/admin-cli/slipPhoto.mjs).
 const SLIP_MAX_SIDE_PX = 2000;
 
+/** "FY26-000554", then "FY26-000554 (2)" ...; drafts have no number yet, so "Bill Photo 1" ... */
+export function billPhotoName(billNumber, index) {
+  if (!billNumber) return `Bill Photo ${index + 1}`;
+  return index === 0 ? billNumber : `${billNumber} (${index + 1})`;
+}
+
 /**
  * Optional photos of the paper slip a bill was written on, picked or dropped. On a saved bill
  * they upload straight away. On a new bill they wait, already shrunk, and upload as soon as the
  * save gives the bill an id: saving closes the form, so asking staff to save first would mean
  * reopening every bill.
  */
-export default function BillSlipPhotos({ billId }) {
+export default function BillSlipPhotos({ billId, billNumber = null }) {
   const [photos, setPhotos] = useState([]);
   const [waiting, setWaiting] = useState([]);
   const [pending, setPending] = useState(false);
@@ -128,7 +134,7 @@ export default function BillSlipPhotos({ billId }) {
           {photos.map((photo, index) => (
             <li key={photo.id} className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="link" className="h-auto p-0" onClick={() => viewPhoto(photo)}>
-                Bill Photo {index + 1}
+                {billPhotoName(billNumber, index)}
               </Button>
               <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => removePhoto(photo)}>
                 Remove

@@ -2130,7 +2130,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
               {/* Notes */}
               <Notes notes={notes} setNotes={setNotes} />
 
-              <BillSlipPhotos billId={effectiveBillId ?? billId} />
+              <BillSlipPhotos billId={effectiveBillId ?? billId} billNumber={effectiveBillNumber} />
 
               {/* Sale Context */}
               <section className="space-y-2">
