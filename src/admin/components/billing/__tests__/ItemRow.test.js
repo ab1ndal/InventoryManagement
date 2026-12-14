@@ -1,5 +1,7 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import ItemRow from "../ItemRow";
+import { priceItem, round2 } from "../billUtils";
+import { backCalcDiscountPct } from "../stockHelpers";
 
 const item = { _id: "a", productid: "BC25001", mrp: 1000, quantity: 3, stock: 5, alteration_charge: 0 };
 
@@ -93,5 +95,31 @@ describe("an exchanged line", () => {
     expect(screen.getByRole("status")).toHaveTextContent("cannot go above 3");
     fireEvent.change(screen.getByDisplayValue("4"), { target: { value: "3" } });
     expect(updates).toEqual([{ quantity: 3 }]);
+  });
+});
+
+describe("line discount precision", () => {
+  // MRP 2695, customer pays 2000: a 2-decimal % (25.79) would price the line at 1999.96.
+  const kurta = { mrp: 2695, quantity: 1, quickDiscountPct: 0 };
+  const discountInput = () => screen.getAllByRole("spinbutton")[1];
+
+  test("a rupee discount keeps the exact % so the line lands on the typed amount", () => {
+    const updates = renderRow({}, kurta);
+    const input = discountInput();
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "695" } });
+    fireEvent.blur(input);
+    const pct = updates.at(-1).quickDiscountPct;
+    expect(round2(2695 - priceItem({ ...kurta, quickDiscountPct: pct }).itemDisc)).toBe(2000);
+    expect(round2(2695 - round2((2695 * backCalcDiscountPct(695, 2695, 1)) / 100))).toBe(2000);
+  });
+
+  test("tabbing through the discount box does not round the stored %", () => {
+    const updates = renderRow({}, { ...kurta, quickDiscountPct: (695 / 2695) * 100 });
+    const input = discountInput();
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    expect(updates).toEqual([]);
+    expect(screen.getByText("(25.79%)")).toBeInTheDocument();
   });
 });

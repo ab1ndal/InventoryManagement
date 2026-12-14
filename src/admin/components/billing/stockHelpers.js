@@ -221,10 +221,11 @@ export function exchangedLineProblems(items, exchangedById) {
  * @param {number} discount_total - The stored discount amount
  * @param {number} mrp - The item MRP
  * @param {number} quantity - The item quantity
- * @returns {number} The discount percentage (0-100), rounded to 2 decimal places
+ * @returns {number} The discount percentage (0-100), unrounded: the database keeps the
+ *   discount in rupees, so a 2-decimal % would re-price the line a few paise off on reload.
  */
 export function backCalcDiscountPct(discount_total, mrp, quantity) {
   const base = mrp * quantity;
   if (base === 0) return 0;
-  return Math.round(((discount_total / base) * 100 + Number.EPSILON) * 100) / 100;
+  return (discount_total / base) * 100;
 }
