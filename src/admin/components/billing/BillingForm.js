@@ -34,6 +34,7 @@ import DiscountSelector from "./DiscountSelector";
 import Summary from "./Summary";
 import Notes from "./Notes";
 import BillSlipPhotos from "./BillSlipPhotos";
+import AmountInput from "./AmountInput";
 import SalespersonSelector from "./SalespersonSelector";
 import InvoiceView from "./InvoiceView";
 import PaymentHistory from "./PaymentHistory";
@@ -2188,12 +2189,11 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
                       ₹
                     </span>
-                    <Input
-                      type="number"
+                    <AmountInput
                       placeholder="Leave blank for full bill total"
                       className="pl-7"
                       value={finalAmount}
-                      onChange={(e) => setFinalAmount(e.target.value)}
+                      onChange={setFinalAmount}
                     />
                   </div>
                   {finalAmountDiscountOverLimit && (
@@ -2237,12 +2237,11 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
                             ₹
                           </span>
-                          <Input
-                            type="number"
+                          <AmountInput
                             placeholder="Amount"
                             className="pl-7"
                             value={addPaymentAmount}
-                            onChange={(e) => setAddPaymentAmount(e.target.value)}
+                            onChange={setAddPaymentAmount}
                           />
                         </div>
                         <Select
@@ -2277,12 +2276,11 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
                       ₹
                     </span>
-                    <Input
-                      type="number"
+                    <AmountInput
                       placeholder="Amount received"
                       className="pl-7"
                       value={paymentAmount}
-                      onChange={(e) => setPaymentAmount(e.target.value)}
+                      onChange={setPaymentAmount}
                     />
                   </div>
                 </section>
