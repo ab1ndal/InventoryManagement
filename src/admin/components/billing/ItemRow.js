@@ -12,6 +12,10 @@ import { Pencil, Trash2 } from "lucide-react";
 import { priceItem, money, round2 } from "./billUtils";
 import { EXCHANGED_QTY_UP } from "./stockHelpers";
 
+// The % is kept exact (a ₹ discount turns into e.g. 25.7884…%) so the line lands on the
+// rupee amount typed; only its display is rounded.
+const pctLabel = (pct) => round2(pct);
+
 // exchangedQty: units of this saved line already exchanged for credit. The line then stays on the
 // bill with at least that quantity and no more than exchangedSavedQty (what it was saved with),
 // unswapped and at its price (the database refuses otherwise,
@@ -23,6 +27,7 @@ export default function ItemRow({ item, onUpdate, onRemove, onEdit, salespersonM
   const overStock = !isBackdated && item.stock != null && Number(item.quantity) > item.stock;
   const [qtyRaw, setQtyRaw] = useState(null); // text while typing, so the field can sit empty
   const [discountRaw, setDiscountRaw] = useState(null);
+  const [discountEdited, setDiscountEdited] = useState(false);
   const [lockNote, setLockNote] = useState(null);
   const [discountUnit, setDiscountUnit] = useState("amt"); // "pct" | "amt" — defaults to ₹ at entry time, per-item toggle stays available
   const base = Number(item.mrp || 0) * Number(item.quantity || 1);
@@ -109,7 +114,7 @@ export default function ItemRow({ item, onUpdate, onRemove, onEdit, salespersonM
               discountRaw !== null
                 ? discountRaw
                 : discountUnit === "pct"
-                  ? (item.quickDiscountPct ?? "")
+                  ? (item.quickDiscountPct == null ? "" : pctLabel(item.quickDiscountPct))
                   : (round2((base * Number(item.quickDiscountPct || 0)) / 100) || "")
             }
             onFocus={() => {
@@ -117,22 +122,28 @@ export default function ItemRow({ item, onUpdate, onRemove, onEdit, salespersonM
                 setDiscountRaw(
                   item.quickDiscountPct === 0
                     ? ""
-                    : String(item.quickDiscountPct ?? ""),
+                    : String(pctLabel(item.quickDiscountPct ?? "")),
                 );
               } else {
                 const amt = round2((base * Number(item.quickDiscountPct || 0)) / 100);
                 setDiscountRaw(amt === 0 ? "" : String(amt));
               }
             }}
-            onChange={(e) => setDiscountRaw(e.target.value)}
+            onChange={(e) => {
+              setDiscountRaw(e.target.value);
+              setDiscountEdited(true);
+            }}
             onBlur={(e) => {
+              // Tabbing through leaves the exact % alone: the box shows it rounded.
+              if (!discountEdited) return setDiscountRaw(null);
+              setDiscountEdited(false);
               const raw = Number(e.target.value) || 0;
               let pct;
               if (discountUnit === "pct") {
                 pct = Math.min(50, Math.max(0, raw));
               } else {
                 const amt = Math.min(Math.max(0, raw), base * 0.5);
-                pct = base > 0 ? round2((amt / base) * 100) : 0;
+                pct = base > 0 ? (amt / base) * 100 : 0;
               }
               onUpdate(item._id, { quickDiscountPct: pct });
               setDiscountRaw(null);
@@ -143,7 +154,7 @@ export default function ItemRow({ item, onUpdate, onRemove, onEdit, salespersonM
               one is being typed, so ₹-first entry still shows the % at a glance. */}
           <span className="text-xs text-muted-foreground whitespace-nowrap">
             {discountUnit === "amt"
-              ? `(${item.quickDiscountPct ?? 0}%)`
+              ? `(${pctLabel(item.quickDiscountPct ?? 0)}%)`
               : `(₹${round2((base * Number(item.quickDiscountPct || 0)) / 100)})`}
           </span>
           <button

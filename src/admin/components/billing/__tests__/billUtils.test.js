@@ -130,10 +130,11 @@ describe("backCalcDiscountPct", () => {
     expect(backCalcDiscountPct(0, 0, 0)).toBe(0);
   });
 
-  it("rounds to 2 decimal places", () => {
-    // 10 / (30 * 1) * 100 = 33.333...
-    const result = backCalcDiscountPct(10, 30, 1);
-    expect(result).toBeCloseTo(33.33, 2);
+  it("keeps the exact % so the stored rupee discount comes back to the paisa", () => {
+    // 10 / (30 * 1) * 100 = 33.333...; rounding to 33.33 would give back 9.999 → 10.00 here,
+    // but 695 on 2695 rounded to 25.79% gives back 695.04.
+    expect(backCalcDiscountPct(10, 30, 1)).toBeCloseTo(33.33333333, 6);
+    expect(Math.round((2695 * backCalcDiscountPct(695, 2695, 1))) / 100).toBe(695);
   });
 });
 
