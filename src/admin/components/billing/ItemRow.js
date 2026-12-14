@@ -11,10 +11,27 @@ import { Button } from "../../../components/ui/button";
 import { Pencil, Trash2 } from "lucide-react";
 import { priceItem, money, round2 } from "./billUtils";
 import { EXCHANGED_QTY_UP } from "./stockHelpers";
+import AmountInput from "./AmountInput";
 
 // The % is kept exact (a ₹ discount turns into e.g. 25.7884…%) so the line lands on the
 // rupee amount typed; only its display is rounded.
 const pctLabel = (pct) => round2(pct);
+
+/** Same 50% ceiling as the discount box. */
+const MAX_LINE_DISCOUNT_PCT = 50;
+
+/**
+ * The discount % that makes a Bill of Supply line total `target` rupees: the alteration
+ * charge stays on top, the rest comes off MRP × qty. { error } when no allowed discount does it.
+ */
+export function pctForLineTotal({ base, alteration, target }) {
+  const discount = base - (target - alteration);
+  if (discount < -0.005) return { error: `More than MRP ${money(base)}${alteration > 0 ? " + alteration" : ""}` };
+  if (discount > (base * MAX_LINE_DISCOUNT_PCT) / 100 + 0.005) {
+    return { error: `Below half of MRP: the most a line can take off is ${MAX_LINE_DISCOUNT_PCT}%` };
+  }
+  return { pct: base > 0 ? (Math.max(0, discount) / base) * 100 : 0 };
+}
 
 // exchangedQty: units of this saved line already exchanged for credit. The line then stays on the
 // bill with at least that quantity and no more than exchangedSavedQty (what it was saved with),
@@ -28,6 +45,8 @@ export default function ItemRow({ item, onUpdate, onRemove, onEdit, salespersonM
   const [qtyRaw, setQtyRaw] = useState(null); // text while typing, so the field can sit empty
   const [discountRaw, setDiscountRaw] = useState(null);
   const [discountEdited, setDiscountEdited] = useState(false);
+  const [totalRaw, setTotalRaw] = useState(null); // text while typing an agreed line total
+  const [totalNote, setTotalNote] = useState(null);
   const [lockNote, setLockNote] = useState(null);
   const [discountUnit, setDiscountUnit] = useState("amt"); // "pct" | "amt" — defaults to ₹ at entry time, per-item toggle stays available
   const base = Number(item.mrp || 0) * Number(item.quantity || 1);
@@ -201,7 +220,45 @@ export default function ItemRow({ item, onUpdate, onRemove, onEdit, salespersonM
         </td>
       )}
       <td className="px-2 py-1 text-center font-medium tabular-nums">
-        {money(total)}
+        {isBos ? (
+          <>
+            <div className="relative mx-auto w-24">
+              <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                ₹
+              </span>
+              <AmountInput
+                aria-label={`Final price for ${item.product_name || item.manual_name || "item"}`}
+                title="Type the agreed price; the discount fills in"
+                value={totalRaw ?? String(round2(total))}
+                onFocus={() => setTotalRaw(String(round2(total)))}
+                onChange={(v) => {
+                  setTotalRaw(v);
+                  setTotalNote(null);
+                }}
+                onBlur={() => {
+                  const typed = totalRaw;
+                  setTotalRaw(null);
+                  if (typed === null || typed === "" || Number(typed) === round2(total)) return;
+                  const res = pctForLineTotal({
+                    base,
+                    alteration: pricing.alteration + pricing.alterGst,
+                    target: Number(typed),
+                  });
+                  if (res.error) return setTotalNote(res.error);
+                  onUpdate(item._id, { quickDiscountPct: res.pct });
+                }}
+                className="h-7 pl-5 text-center font-medium"
+              />
+            </div>
+            {totalNote && (
+              <div role="status" className="mt-0.5 whitespace-normal text-xs font-normal text-destructive">
+                {totalNote}
+              </div>
+            )}
+          </>
+        ) : (
+          money(total)
+        )}
       </td>
       <td className="px-2 py-1 text-center">
         <div className="flex justify-center gap-1">

@@ -24,14 +24,15 @@ test("invoice: keeps GST% and GST Amt columns", () => {
 
 test("bos: subtotal equals total when no alteration", () => {
   render(<ItemTable items={items} setItems={noop} docType="bos" />);
-  expect(screen.getAllByText("₹1,000")).toHaveLength(3); // MRP, Subtotal, Total
+  expect(screen.getAllByText("₹1,000")).toHaveLength(2); // MRP, Subtotal
+  expect(screen.getByLabelText(/^Final price for/)).toHaveValue("1000"); // Total is editable on BoS
   expect(screen.queryByText("₹1,050")).not.toBeInTheDocument();
 });
 
 test("bos: total adds full alteration charge to subtotal", () => {
   const withAlt = [{ ...items[0], alteration_charge: 105 }];
   render(<ItemTable items={withAlt} setItems={noop} docType="bos" />);
-  expect(screen.getByText("₹1,105")).toBeInTheDocument();
+  expect(screen.getByLabelText(/^Final price for/)).toHaveValue("1105");
 });
 
 test("invoice: total includes GST", () => {

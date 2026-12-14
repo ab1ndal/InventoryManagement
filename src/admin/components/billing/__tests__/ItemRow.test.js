@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/react";
-import ItemRow from "../ItemRow";
+import ItemRow, { pctForLineTotal } from "../ItemRow";
 import { priceItem, round2 } from "../billUtils";
 import { backCalcDiscountPct } from "../stockHelpers";
 
@@ -121,5 +121,71 @@ describe("line discount precision", () => {
     fireEvent.blur(input);
     expect(updates).toEqual([]);
     expect(screen.getByText("(25.79%)")).toBeInTheDocument();
+  });
+});
+
+describe("typing the final price in Total (Bill of Supply)", () => {
+  const saree = { product_name: "Silk Saree", mrp: 2995, quantity: 1, quickDiscountPct: 0 };
+  const totalBox = () => screen.getByLabelText("Final price for Silk Saree");
+  const typeTotal = (value) => {
+    const input = totalBox();
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input);
+  };
+  const lineTotal = (it) => {
+    const p = priceItem(it);
+    return round2(p.afterDisc + p.alteration + p.alterGst);
+  };
+
+  test("2995 saree at 2500 sets the discount that prices the line at exactly 2500", () => {
+    const updates = renderRow({}, saree);
+    typeTotal("2500");
+    expect(updates).toHaveLength(1);
+    expect(lineTotal({ ...saree, ...updates[0] })).toBe(2500);
+  });
+
+  test("the alteration charge stays on top of the garment price", () => {
+    const altered = { ...saree, alteration_charge: 200 };
+    const updates = renderRow({}, altered);
+    typeTotal("2700");
+    expect(lineTotal({ ...altered, ...updates[0] })).toBe(2700);
+    expect(priceItem({ ...altered, ...updates[0] }).itemDisc).toBe(495);
+  });
+
+  test("odd amounts land to the paisa across quantities", () => {
+    for (const [mrp, qty, target] of [[2695, 1, 2000], [1499, 3, 3999], [849, 2, 1250.5], [12995, 1, 9999]]) {
+      const it = { mrp, quantity: qty };
+      const { pct } = pctForLineTotal({ base: mrp * qty, alteration: 0, target });
+      expect(lineTotal({ ...it, quickDiscountPct: pct })).toBe(target);
+    }
+  });
+
+  test("refuses more than MRP and less than half of MRP, and says why", () => {
+    const updates = renderRow({}, saree);
+    typeTotal("3100");
+    expect(screen.getByRole("status")).toHaveTextContent("More than MRP");
+    typeTotal("1400");
+    expect(screen.getByRole("status")).toHaveTextContent("Below half of MRP");
+    expect(updates).toEqual([]);
+  });
+
+  test("exactly half of MRP and full MRP are allowed", () => {
+    expect(pctForLineTotal({ base: 3000, alteration: 0, target: 1500 }).pct).toBe(50);
+    expect(pctForLineTotal({ base: 3000, alteration: 0, target: 3000 }).pct).toBe(0);
+  });
+
+  test("tabbing through Total or leaving it empty changes nothing", () => {
+    const updates = renderRow({}, { ...saree, quickDiscountPct: 10 });
+    fireEvent.focus(totalBox());
+    fireEvent.blur(totalBox());
+    typeTotal("");
+    expect(updates).toEqual([]);
+    expect(totalBox()).toHaveValue("2695.5");
+  });
+
+  test("a GST invoice keeps Total read-only", () => {
+    renderRow({ docType: "invoice" }, saree);
+    expect(screen.queryByLabelText("Final price for Silk Saree")).not.toBeInTheDocument();
   });
 });
