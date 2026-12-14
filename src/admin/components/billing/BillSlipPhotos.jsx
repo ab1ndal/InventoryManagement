@@ -10,13 +10,19 @@ import { resizePhoto } from "../onlineOrders/resizePhoto";
 // The CLI shrinks to the same size (scripts/admin-cli/slipPhoto.mjs).
 const SLIP_MAX_SIDE_PX = 2000;
 
+/** "FY26-000554", then "FY26-000554 (2)" ...; drafts have no number yet, so "Bill Photo 1" ... */
+export function billPhotoName(billNumber, index) {
+  if (!billNumber) return `Bill Photo ${index + 1}`;
+  return index === 0 ? billNumber : `${billNumber} (${index + 1})`;
+}
+
 /**
  * Optional photos of the paper slip a bill was written on, picked or dropped. On a saved bill
  * they upload straight away. On a new bill they wait, already shrunk, and upload as soon as the
  * save gives the bill an id: saving closes the form, so asking staff to save first would mean
  * reopening every bill.
  */
-export default function BillSlipPhotos({ billId }) {
+export default function BillSlipPhotos({ billId, billNumber = null }) {
   const [photos, setPhotos] = useState([]);
   const [waiting, setWaiting] = useState([]);
   const [pending, setPending] = useState(false);
@@ -28,7 +34,7 @@ export default function BillSlipPhotos({ billId }) {
     try {
       setPhotos(await listSlipPhotos(supabase, billId));
     } catch (err) {
-      toast.error("Could not load slip photos", { description: err.message });
+      toast.error("Could not load bill photos", { description: err.message });
     }
   }, [billId]);
 
@@ -43,9 +49,9 @@ export default function BillSlipPhotos({ billId }) {
         for (const file of files) {
           await addSlipPhoto(supabase, id, { body: file, contentType: file.type, size: file.size });
         }
-        toast.success(files.length === 1 ? "Slip photo added" : "Slip photos added");
+        toast.success(files.length === 1 ? "Bill photo added" : "Bill photos added");
       } catch (err) {
-        toast.error("Slip photo upload failed", { description: err.message });
+        toast.error("Bill photo upload failed", { description: err.message });
       } finally {
         setPending(false);
         await load();
@@ -98,7 +104,7 @@ export default function BillSlipPhotos({ billId }) {
       }
     } catch (err) {
       win?.close();
-      toast.error("Could not open slip photo", { description: err.message });
+      toast.error("Could not open bill photo", { description: err.message });
     }
   };
 
@@ -106,9 +112,9 @@ export default function BillSlipPhotos({ billId }) {
     setPending(true);
     try {
       await removeSlipPhoto(supabase, photo);
-      toast.success("Slip photo removed");
+      toast.success("Bill photo removed");
     } catch (err) {
-      toast.error("Could not remove slip photo", { description: err.message });
+      toast.error("Could not remove bill photo", { description: err.message });
     } finally {
       setPending(false);
       await load();
@@ -121,14 +127,14 @@ export default function BillSlipPhotos({ billId }) {
       {...dropProps}
     >
       <Label>
-        Paper slip photo <span className="text-muted-foreground text-xs font-normal">(optional)</span>
+        Bill Photo <span className="text-muted-foreground text-xs font-normal">(optional)</span>
       </Label>
       {(photos.length > 0 || waiting.length > 0) && (
         <ul className="space-y-1 text-sm">
           {photos.map((photo, index) => (
             <li key={photo.id} className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="link" className="h-auto p-0" onClick={() => viewPhoto(photo)}>
-                Slip photo {index + 1}
+                {billPhotoName(billNumber, index)}
               </Button>
               <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => removePhoto(photo)}>
                 Remove
@@ -156,13 +162,13 @@ export default function BillSlipPhotos({ billId }) {
         type="file"
         accept="image/*"
         multiple
-        aria-label="Add slip photos"
+        aria-label="Add bill photos"
         className="hidden"
         onChange={(e) => addPhotos(Array.from(e.target.files || []))}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => fileRef.current?.click()}>
-          {pending ? "Saving…" : "Add slip photo"}
+          {pending ? "Saving…" : "Add Bill Photo"}
         </Button>
         <span className="text-xs text-muted-foreground">or drop photos here</span>
       </div>

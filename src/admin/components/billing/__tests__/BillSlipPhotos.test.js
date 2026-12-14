@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import BillSlipPhotos from "../BillSlipPhotos";
+import BillSlipPhotos, { billPhotoName } from "../BillSlipPhotos";
 import { addSlipPhoto, listSlipPhotos, removeSlipPhoto } from "../../../lib/billSlipPhotos";
 import { resizePhoto } from "../../onlineOrders/resizePhoto";
 
@@ -33,7 +33,7 @@ test("on a new bill, holds dropped photos and uploads them once the save gives a
   rerender(<BillSlipPhotos billId={7} />);
   await waitFor(() => expect(addSlipPhoto).toHaveBeenCalledTimes(1));
   expect(addSlipPhoto).toHaveBeenCalledWith({ tag: "client" }, 7, { body: slip, contentType: "image/jpeg", size: 1 });
-  expect(await screen.findByText("Slip photo 1")).toBeInTheDocument();
+  expect(await screen.findByText("Bill Photo 1")).toBeInTheDocument();
   expect(screen.queryByText("saves with the bill")).not.toBeInTheDocument();
 });
 
@@ -44,14 +44,27 @@ test("a held photo can be taken back before saving", async () => {
   fireEvent.drop(screen.getByText("or drop photos here").closest("section"), { dataTransfer: { files: [slip] } });
   fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
   rerender(<BillSlipPhotos billId={7} />);
-  await screen.findByText("Slip photo 1");
+  await screen.findByText("Bill Photo 1");
   expect(addSlipPhoto).not.toHaveBeenCalled();
 });
 
 test("lists the bill's slip photos", async () => {
   render(<BillSlipPhotos billId={7} />);
-  expect(await screen.findByText("Slip photo 1")).toBeInTheDocument();
+  expect(await screen.findByText("Bill Photo 1")).toBeInTheDocument();
   expect(listSlipPhotos).toHaveBeenCalledWith({ tag: "client" }, 7);
+});
+
+test("names photos after the bill number once the bill has one", async () => {
+  listSlipPhotos.mockResolvedValue([photo, { id: "a2", billid: 7, path: "7/a2.jpg" }]);
+  render(<BillSlipPhotos billId={7} billNumber="FY26-000554" />);
+  expect(await screen.findByText("FY26-000554")).toBeInTheDocument();
+  expect(screen.getByText("FY26-000554 (2)")).toBeInTheDocument();
+});
+
+test("billPhotoName falls back to Bill Photo N without a bill number", () => {
+  expect(billPhotoName(null, 0)).toBe("Bill Photo 1");
+  expect(billPhotoName("FY26-000554", 0)).toBe("FY26-000554");
+  expect(billPhotoName("FY26-000554", 2)).toBe("FY26-000554 (3)");
 });
 
 test("shrinks a picked photo to 2000 px and uploads it to the bill", async () => {
@@ -60,7 +73,7 @@ test("shrinks a picked photo to 2000 px and uploads it to the bill", async () =>
   addSlipPhoto.mockResolvedValue(photo);
   render(<BillSlipPhotos billId={7} />);
   const picked = new File(["camera"], "IMG_1.jpg", { type: "image/jpeg" });
-  fireEvent.change(screen.getByLabelText("Add slip photos"), { target: { files: [picked] } });
+  fireEvent.change(screen.getByLabelText("Add bill photos"), { target: { files: [picked] } });
   await waitFor(() => expect(addSlipPhoto).toHaveBeenCalled());
   expect(resizePhoto).toHaveBeenCalledWith(picked, { maxSidePx: 2000 });
   expect(addSlipPhoto).toHaveBeenCalledWith({ tag: "client" }, 7, { body: shrunk, contentType: "image/jpeg", size: 5 });
