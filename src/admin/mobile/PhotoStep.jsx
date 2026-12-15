@@ -77,8 +77,9 @@ const cameraPicker = `${pickerBase} bg-storefront-charcoal text-storefront-cream
 const galleryPicker = `${pickerBase} border border-storefront-border bg-white text-storefront-charcoal active:bg-stone-100`;
 
 /**
- * Photos grouped by colour. Each group has an optional colour, "Take photo" (camera, one
- * at a time) and "From gallery" (several), and a thumbnail grid with remove. A group with
+ * Photos grouped by colour. Each group shows its photos down the left with remove, its
+ * optional colour beside them, then "Take photo" (camera, one at a time) and "From
+ * gallery" (several). A group with
  * a colour can also take sizes with how many pieces of each to add (optional).
  * `groups` is owned by the parent; `onChange` receives the next array. `sizes` are the
  * size codes to offer; `defaultSize` starts each new size line (FREE-SIZE for a saree).
@@ -143,37 +144,142 @@ export default function PhotoStep({ groups, onChange, colors = [], sizes = [], d
             data-testid="photo-group"
             className={`space-y-3 p-3 ${card}`}
           >
-            <div className="flex items-end gap-2">
-              <div className="flex-1 text-sm font-medium text-storefront-warm">
-                <span aria-hidden="true">Colour {groups.length > 1 ? n : ""}</span>
-                {group.existing.length > 0 ? (
-                  // A card from Drive is that colour's folder: its colour is fixed.
-                  <p data-testid="drive-colour" className="mt-1 flex h-12 items-center text-base font-normal text-storefront-charcoal">
-                    {group.color ?? "No colour"}
-                  </p>
+            {/* Photos down the left, their colour and sizes beside them, so a phone shows at a
+                glance which photos go with which colour. */}
+            <div className="flex items-start gap-3">
+              <div className="w-20 shrink-0 space-y-2">
+                {group.existing.length > 0 && (
+                  <>
+                    <p className={`text-xs ${mutedText}`}>In Drive</p>
+                    <ul className="space-y-2">
+                      {group.existing.map((photo, i) => (
+                        <li
+                          key={photo.fileId}
+                          data-testid="drive-photo"
+                          className="aspect-square overflow-hidden rounded-xl bg-stone-100"
+                        >
+                          {photo.thumbnail ? (
+                            <img
+                              src={photo.thumbnail}
+                              alt={`${group.color ?? "Item"} in Drive ${i + 1}`}
+                              className="size-full object-cover"
+                            />
+                          ) : (
+                            <span className={`flex size-full items-center justify-center p-1 text-center text-xs ${mutedText}`}>
+                              No preview yet
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {group.photos.length > 0 ? (
+                  <>
+                    {group.existing.length > 0 && <p className={`text-xs ${mutedText}`}>New</p>}
+                    <ul className="space-y-2">
+                      {group.photos.map((photo, i) => (
+                        <li key={photo.id} className="relative aspect-square overflow-hidden rounded-xl bg-stone-100">
+                          <img src={previewOf(photo)} alt={`${group.color ?? "Item"} ${i + 1}`} className="size-full object-cover" />
+                          <button
+                            type="button"
+                            aria-label={`Remove photo ${i + 1}`}
+                            className="absolute right-0 top-0 flex size-11 items-start justify-end p-1"
+                            onClick={() => removePhoto(group.id, photo.id)}
+                          >
+                            <span className="flex size-6 items-center justify-center rounded-full bg-black/60 text-white">
+                              <X className="size-4" aria-hidden="true" />
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 ) : (
-                  /* Searchable: type a few letters instead of scrolling every colour. */
-                  <CustomDropdown
-                    className="mt-1"
-                    buttonClassName={`${field} font-normal shadow-none`}
-                    ariaLabel={`Colour for group ${n}`}
-                    value={group.color ?? ""}
-                    onChange={(value) => updateGroup(group.id, () => ({ color: value || null }))}
-                    options={[{ value: "", label: "No colour" }, ...colors.map((c) => ({ value: c, label: c }))]}
-                    placeholder="No colour"
-                  />
+                  group.existing.length === 0 && (
+                    <p
+                      className={`flex aspect-square items-center justify-center rounded-xl border border-dashed border-storefront-border p-1 text-center text-xs ${mutedText}`}
+                    >
+                      No photos yet
+                    </p>
+                  )
                 )}
               </div>
-              {groups.length > 1 && group.existing.length === 0 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-12 rounded-xl px-3 text-base text-red-700 hover:bg-red-50"
-                  onClick={() => removeGroup(group.id)}
-                >
-                  Remove colour
-                </Button>
-              )}
+
+              <div className="min-w-0 flex-1 space-y-3">
+                <div className="text-sm font-medium text-storefront-warm">
+                  <span aria-hidden="true">Colour {groups.length > 1 ? n : ""}</span>
+                  {group.existing.length > 0 ? (
+                    // A card from Drive is that colour's folder: its colour is fixed.
+                    <p data-testid="drive-colour" className="mt-1 flex min-h-12 items-center break-words text-base font-semibold text-storefront-charcoal">
+                      {group.color ?? "No colour"}
+                    </p>
+                  ) : (
+                    /* Searchable: type a few letters instead of scrolling every colour. */
+                    <CustomDropdown
+                      className="mt-1"
+                      buttonClassName={`${field} font-normal shadow-none`}
+                      ariaLabel={`Colour for group ${n}`}
+                      value={group.color ?? ""}
+                      onChange={(value) => updateGroup(group.id, () => ({ color: value || null }))}
+                      options={[{ value: "", label: "No colour" }, ...colors.map((c) => ({ value: c, label: c }))]}
+                      placeholder="No colour"
+                    />
+                  )}
+                </div>
+
+                {group.color ? (
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium text-storefront-warm">Sizes and stock (optional)</p>
+                    {group.sizes.map((line, i) => (
+                      <div key={line.id} data-testid="size-line" className="flex items-center gap-1.5">
+                        <CustomDropdown
+                          className="min-w-0 flex-1"
+                          buttonClassName={`${field} px-2 font-normal shadow-none`}
+                          ariaLabel={`Size ${i + 1} for group ${n}`}
+                          value={line.size}
+                          onChange={(value) => updateSizeLine(group.id, line.id, { size: value })}
+                          options={sizes.map((code) => ({ value: code, label: code }))}
+                          placeholder="Size"
+                        />
+                        {/* Width on a wrapper: field's w-full would win over a width added to it. */}
+                        <div className="w-12 shrink-0">
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min="1"
+                            step="1"
+                            aria-label={`Pieces of size ${i + 1} for group ${n}`}
+                            className={`${field} px-1 text-center tabular-nums`}
+                            value={line.quantity}
+                            onChange={(e) => updateSizeLine(group.id, line.id, { quantity: e.target.value })}
+                            onWheel={(e) => e.currentTarget.blur()}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Remove size ${i + 1} for group ${n}`}
+                          className="flex h-12 w-10 shrink-0 items-center justify-center rounded-xl text-storefront-muted active:bg-stone-100"
+                          onClick={() => removeSizeLine(group.id, line.id)}
+                        >
+                          <X className="size-5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className={`h-12 w-full text-base ${secondaryButton}`}
+                      onClick={() => addSizeLine(group.id)}
+                    >
+                      <Plus className="size-5" aria-hidden="true" />
+                      Add size
+                    </Button>
+                  </div>
+                ) : (
+                  <p className={`text-sm ${mutedText}`}>Choose a colour to add sizes and stock.</p>
+                )}
+              </div>
             </div>
 
             <div className="flex gap-2">
@@ -209,105 +315,15 @@ export default function PhotoStep({ groups, onChange, colors = [], sizes = [], d
               </label>
             </div>
 
-            {group.existing.length > 0 && (
-              <div className="space-y-2">
-                <p className={`text-sm ${mutedText}`}>Already in Drive</p>
-                <ul className="grid grid-cols-3 gap-2">
-                  {group.existing.map((photo, i) => (
-                    <li
-                      key={photo.fileId}
-                      data-testid="drive-photo"
-                      className="aspect-square overflow-hidden rounded-xl bg-stone-100"
-                    >
-                      {photo.thumbnail ? (
-                        <img
-                          src={photo.thumbnail}
-                          alt={`${group.color ?? "Item"} in Drive ${i + 1}`}
-                          className="size-full object-cover"
-                        />
-                      ) : (
-                        <span className={`flex size-full items-center justify-center p-2 text-center text-xs ${mutedText}`}>
-                          No preview yet
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {group.photos.length === 0 ? (
-              <p className={`text-sm ${mutedText}`}>{group.existing.length > 0 ? "No new photos" : "No photos yet"}</p>
-            ) : (
-              <ul className="grid grid-cols-3 gap-2">
-                {group.photos.map((photo, i) => (
-                  <li key={photo.id} className="relative aspect-square overflow-hidden rounded-xl bg-stone-100">
-                    <img src={previewOf(photo)} alt={`${group.color ?? "Item"} ${i + 1}`} className="size-full object-cover" />
-                    <button
-                      type="button"
-                      aria-label={`Remove photo ${i + 1}`}
-                      className="absolute right-0 top-0 flex size-12 items-start justify-end p-1"
-                      onClick={() => removePhoto(group.id, photo.id)}
-                    >
-                      <span className="flex size-7 items-center justify-center rounded-full bg-black/60 text-white">
-                        <X className="size-4" aria-hidden="true" />
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {group.color ? (
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-storefront-warm">Sizes and stock (optional)</p>
-                {group.sizes.map((line, i) => (
-                  <div key={line.id} data-testid="size-line" className="flex items-center gap-2">
-                    <CustomDropdown
-                      className="min-w-0 flex-1"
-                      buttonClassName={`${field} font-normal shadow-none`}
-                      ariaLabel={`Size ${i + 1} for group ${n}`}
-                      value={line.size}
-                      onChange={(value) => updateSizeLine(group.id, line.id, { size: value })}
-                      options={sizes.map((code) => ({ value: code, label: code }))}
-                      placeholder="Size"
-                    />
-                    {/* Width on a wrapper: field's w-full would win over a width added to it. */}
-                    <div className="w-20 shrink-0">
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min="1"
-                        step="1"
-                        aria-label={`Pieces of size ${i + 1} for group ${n}`}
-                        className={`${field} text-center tabular-nums`}
-                        value={line.quantity}
-                        onChange={(e) => updateSizeLine(group.id, line.id, { quantity: e.target.value })}
-                        onWheel={(e) => e.currentTarget.blur()}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`Remove size ${i + 1} for group ${n}`}
-                      className="flex size-12 shrink-0 items-center justify-center rounded-xl text-storefront-muted active:bg-stone-100"
-                      onClick={() => removeSizeLine(group.id, line.id)}
-                    >
-                      <X className="size-5" aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-                <Button
-                  type="button"
-                  variant="outline"
-                  className={`h-12 w-full text-base ${secondaryButton}`}
-                  onClick={() => addSizeLine(group.id)}
-                >
-                  <Plus className="size-5" aria-hidden="true" />
-                  Add size
-                </Button>
-              </div>
-            ) : (
-              <p className={`text-sm ${mutedText}`}>Choose a colour to add sizes and stock.</p>
+            {groups.length > 1 && group.existing.length === 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-12 w-full rounded-xl text-base text-red-700 hover:bg-red-50"
+                onClick={() => removeGroup(group.id)}
+              >
+                Remove colour
+              </Button>
             )}
           </fieldset>
         );
