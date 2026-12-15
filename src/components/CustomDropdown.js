@@ -1,5 +1,20 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { Check, ChevronsUpDown, Search, Plus } from "lucide-react";
+
+// The part of the screen the list can be seen in: the window, cut down by every
+// ancestor that scrolls or clips (such as a dialog with overflow-y-auto).
+function visibleArea(el) {
+  let top = 0;
+  let bottom = window.innerHeight;
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(p).overflowY)) {
+      const r = p.getBoundingClientRect();
+      top = Math.max(top, r.top);
+      bottom = Math.min(bottom, r.bottom);
+    }
+  }
+  return { top, bottom };
+}
 
 export default function CustomDropdown({
   label,
@@ -14,7 +29,11 @@ export default function CustomDropdown({
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [highlight, setHighlight] = useState(0);
+  const [dropUp, setDropUp] = useState(false);
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
+  const popupRef = useRef(null);
+  const listRef = useRef(null);
 
   const close = () => {
     setOpen(false);
@@ -25,6 +44,37 @@ export default function CustomDropdown({
     onChange(selectedValue);
     close();
   };
+
+  // Open upward when the list would run past the bottom of what can be seen
+  // (e.g. the last variant row of a dialog) and there is more room above.
+  // Decided before paint, so the list never flashes in the wrong place.
+  useLayoutEffect(() => {
+    if (!open) {
+      setDropUp(false);
+      return;
+    }
+    const btn = triggerRef.current.getBoundingClientRect();
+    const area = visibleArea(triggerRef.current);
+    const below = area.bottom - btn.bottom;
+    const above = btn.top - area.top;
+    setDropUp(below < popupRef.current.offsetHeight + 4 && above > below);
+  }, [open]);
+
+  // Esc closes only the list. Listening on window in the capture phase runs
+  // before an enclosing Radix Dialog's document-level Escape listener, which
+  // would otherwise close (or ask to discard) the whole dialog.
+  useEffect(() => {
+    if (!open) return undefined;
+    const handleEscape = (event) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      event.preventDefault();
+      setOpen(false);
+      setSearchTerm("");
+    };
+    window.addEventListener("keydown", handleEscape, true);
+    return () => window.removeEventListener("keydown", handleEscape, true);
+  }, [open]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -65,6 +115,19 @@ export default function CustomDropdown({
     setHighlight(0);
   }, [searchTerm, open]);
 
+  // Keep the highlighted row inside the list's visible part while arrowing.
+  // Scrolls only the list, never the page or dialog behind it.
+  useEffect(() => {
+    const list = listRef.current;
+    const row = list?.children[highlight];
+    if (!row) return;
+    if (row.offsetTop < list.scrollTop) {
+      list.scrollTop = row.offsetTop;
+    } else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight;
+    }
+  }, [highlight]);
+
   const commitHighlight = () => {
     if (highlight < filteredOptions.length) {
       handleSelect(filteredOptions[highlight].value);
@@ -84,9 +147,6 @@ export default function CustomDropdown({
     } else if (e.key === "Enter") {
       e.preventDefault();
       commitHighlight();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      close();
     }
   };
 
@@ -100,6 +160,7 @@ export default function CustomDropdown({
 
       <div className="relative">
         <button
+          ref={triggerRef}
           type="button"
           aria-haspopup="listbox"
           aria-expanded={open}
@@ -113,7 +174,10 @@ export default function CustomDropdown({
         </button>
 
         {open && (
-          <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-input bg-white shadow-lg ring-1 ring-black/5">
+          <div
+            ref={popupRef}
+            className={`absolute z-20 w-full ${dropUp ? "bottom-full mb-1" : "mt-1"} overflow-hidden rounded-md border border-input bg-white shadow-lg ring-1 ring-black/5`}
+          >
             <div className="relative border-b">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <input
@@ -126,7 +190,7 @@ export default function CustomDropdown({
                 placeholder="Search…"
               />
             </div>
-            <ul role="listbox" className="max-h-56 overflow-y-auto p-1 text-sm">
+            <ul ref={listRef} role="listbox" className="max-h-56 overflow-y-auto overscroll-contain p-1 text-sm">
               {filteredOptions.length > 0 ? (
                 filteredOptions.map((opt, i) => {
                   const isSelected = opt.value === value;
