@@ -61,3 +61,22 @@ test("an unknown code says so and uploads nothing", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("BC11111 is not in the system");
   expect(uploadPhoto).not.toHaveBeenCalled();
 });
+
+test("an item with photos says so and links its Drive folder", async () => {
+  getProductForPhotos.mockResolvedValue({
+    productid: "BC25998",
+    categoryid: "SA",
+    category_name: "Saree",
+    producturl: "https://drive.google.com/drive/folders/abc",
+  });
+  renderAt("/admin/m/item/BC25998");
+  expect(await screen.findByText("Photos already in Drive")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Open folder" })).toHaveAttribute("href", "https://drive.google.com/drive/folders/abc");
+  expect(screen.getByRole("heading", { name: "Add more photos (optional)" })).toBeInTheDocument();
+});
+
+test("an item without photos says none yet", async () => {
+  renderAt("/admin/m/item/BC25999");
+  expect(await screen.findByText("No photos in Drive yet")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Add photos" })).toBeInTheDocument();
+});

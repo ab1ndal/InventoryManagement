@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { supabase } from "lib/supabaseClient";
-import { searchProducts, searchWords } from "./mobileData";
+import { loadSearchLookups, searchProducts, searchWords } from "./mobileData";
 import ProductList from "./ProductList";
 import { errorText, field, mutedText } from "./ui";
 
@@ -11,6 +11,12 @@ const TYPING_PAUSE_MS = 300;
 export default function MobileSearchPage() {
   const [query, setQuery] = useState("");
   const [state, setState] = useState({ status: "idle", rows: [] });
+
+  // Warm the category/colour lists while the person starts typing; a failure here is
+  // retried by the search itself, which reports it.
+  useEffect(() => {
+    loadSearchLookups(supabase).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (searchWords(query).length === 0) {
