@@ -52,16 +52,13 @@ describe("searchProducts", () => {
     expect(searchWords("")).toEqual([]);
   });
 
+  beforeEach(() => require("../mobileData").resetSearchLookups());
+
   test("each word must match code, name, fabric, detail, category or colour; newest first", async () => {
     const client = fakeSupabase({
-      "categories.select": (call) => ({
-        data: call.filters[0][2] === "%saree%" ? [{ categoryid: "SA", name: "Saree" }] : [],
-        error: null,
-      }),
-      "productsizecolors.select": (call) => ({
-        data: call.filters[0][2] === "%pink%" ? [{ productid: "BC26001" }, { productid: "BC26001" }, { productid: "BC25999" }] : [],
-        error: null,
-      }),
+      "categories.select": { data: [{ categoryid: "SA", name: "Saree" }, { categoryid: "KU", name: "Kurti" }], error: null },
+      "colors.select": { data: [{ code: "Baby Pink" }, { code: "Red" }], error: null },
+      "productsizecolors.select": { data: [{ productid: "BC26001" }, { productid: "BC26001" }, { productid: "BC25999" }], error: null },
       "products_admin.select": {
         data: [
           { productid: "BC25999", categoryid: "SA", producturl: null, name: "Silk - Saree" },
@@ -72,17 +69,21 @@ describe("searchProducts", () => {
     });
     const rows = await searchProducts(client, "pink saree");
     expect(rows.map((r) => [r.productid, r.category_name])).toEqual([
-      ["BC26001", null],
-      ["BC25999", null],
+      ["BC26001", "Saree"],
+      ["BC25999", "Saree"],
     ]);
     const ors = client.calls.find((c) => c.table === "products_admin").filters.filter((f) => f[0] === "or");
-    expect(ors).toHaveLength(2);
     expect(ors[0][1]).toBe(
       "productid.ilike.*pink*,name.ilike.*pink*,fabric.ilike.*pink*,title_detail.ilike.*pink*,productid.in.(BC26001,BC25999)"
     );
     expect(ors[1][1]).toBe(
       "productid.ilike.*saree*,name.ilike.*saree*,fabric.ilike.*saree*,title_detail.ilike.*saree*,categoryid.in.(SA)"
     );
+    // Only "pink" names a colour, so variants are asked once; lists load once across searches.
+    expect(client.calls.filter((c) => c.table === "productsizecolors")).toHaveLength(1);
+    await searchProducts(client, "368");
+    expect(client.calls.filter((c) => c.table === "categories")).toHaveLength(1);
+    expect(client.calls.filter((c) => c.table === "productsizecolors")).toHaveLength(1);
   });
 
   test("blank search asks nothing", async () => {

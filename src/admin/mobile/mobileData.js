@@ -130,6 +130,36 @@ export function searchWords(query) {
     .slice(0, 4);
 }
 
+// Categories and colour codes are short lists that rarely change: load them once per
+// page load so a search is one round trip (two when a word names a colour), not four.
+let lookupsPromise = null;
+
+export function loadSearchLookups(client) {
+  if (!lookupsPromise) {
+    lookupsPromise = Promise.all([
+      client.from("categories").select("categoryid, name"),
+      client.from("colors").select("code"),
+    ]).then(([cats, colors]) => {
+      if (cats.error) throw cats.error;
+      if (colors.error) throw colors.error;
+      return {
+        categories: cats.data ?? [],
+        colors: (colors.data ?? []).map((c) => String(c.code).toLowerCase()),
+      };
+    });
+    // A failed load is retried by the next search instead of being cached.
+    lookupsPromise.catch(() => {
+      lookupsPromise = null;
+    });
+  }
+  return lookupsPromise;
+}
+
+/** Test hook: forget the cached lookups. */
+export function resetSearchLookups() {
+  lookupsPromise = null;
+}
+
 /**
  * Products matching every typed word, newest code first (at most 30), each
  * { productid, categoryid, category_name, producturl, name }. A word matches part of
@@ -138,21 +168,19 @@ export function searchWords(query) {
 export async function searchProducts(client, query) {
   const words = searchWords(query);
   if (words.length === 0) return [];
+  const { categories, colors } = await loadSearchLookups(client);
 
-  // Category names and variant colours live in other tables: find their ids per word.
+  // Variant colours live on productsizecolors: only ask when the word names a colour.
   const perWord = await Promise.all(
     words.map(async (w) => {
-      const [cats, colors] = await Promise.all([
-        client.from("categories").select("categoryid").ilike("name", `%${w}%`),
-        client.from("productsizecolors").select("productid").ilike("color", `%${w}%`),
-      ]);
-      if (cats.error) throw cats.error;
-      if (colors.error) throw colors.error;
-      return {
-        w,
-        categoryIds: [...new Set((cats.data ?? []).map((c) => c.categoryid))],
-        colorProductIds: [...new Set((colors.data ?? []).map((r) => r.productid))],
-      };
+      const categoryIds = categories.filter((c) => c.name.toLowerCase().includes(w)).map((c) => c.categoryid);
+      let colorProductIds = [];
+      if (colors.some((c) => c.includes(w))) {
+        const { data, error } = await client.from("productsizecolors").select("productid").ilike("color", `%${w}%`);
+        if (error) throw error;
+        colorProductIds = [...new Set((data ?? []).map((r) => r.productid))];
+      }
+      return { w, categoryIds, colorProductIds };
     })
   );
 
@@ -171,13 +199,13 @@ export async function searchProducts(client, query) {
   const { data, error } = await q;
   if (error) throw error;
 
-  const rows = (data ?? [])
+  const names = Object.fromEntries(categories.map((c) => [c.categoryid, c.name]));
+  return (data ?? [])
     .sort((a, b) => {
       const [ya, na] = codeOrder(a.productid);
       const [yb, nb] = codeOrder(b.productid);
       return yb - ya || nb - na;
     })
-    .slice(0, SEARCH_SHOWN);
-  const names = await categoryNames(client, [...new Set(rows.map((r) => r.categoryid).filter(Boolean))]);
-  return rows.map((r) => ({ ...r, category_name: names[r.categoryid] ?? null }));
+    .slice(0, SEARCH_SHOWN)
+    .map((r) => ({ ...r, category_name: names[r.categoryid] ?? null }));
 }

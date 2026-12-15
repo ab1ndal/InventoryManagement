@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { CheckCircle2 } from "lucide-react";
 import { supabase } from "lib/supabaseClient";
 import { Button } from "../../components/ui/button";
 import { normalizeProductCode } from "../lib/products";
@@ -59,6 +60,23 @@ export default function MobileItemPage() {
           {product.productid}
         </p>
         <p className={`text-base ${mutedText}`}>{product.category_name ?? "No category"}</p>
+        {/* The upload sets producturl to the item's Drive folder, so it marks photos taken. */}
+        {product.producturl ? (
+          <p className="mt-3 flex flex-wrap items-center gap-x-2 text-base text-emerald-700">
+            <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
+            Photos already in Drive
+            <a
+              href={product.producturl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-storefront-gold-dark underline underline-offset-2"
+            >
+              Open folder
+            </a>
+          </p>
+        ) : (
+          <p className={`mt-3 text-base ${mutedText}`}>No photos in Drive yet</p>
+        )}
       </div>
 
       {/* Not while photos upload: the upload sets the Drive link this form would save over.
@@ -85,6 +103,7 @@ export default function MobileItemPage() {
         </>
       ) : (
         <>
+          <h2 className="text-lg font-semibold">{product.producturl ? "Add more photos (optional)" : "Add photos"}</h2>
           <PhotoStep groups={groups} onChange={setGroups} colors={colors} />
           <Button
             type="button"

@@ -7,6 +7,8 @@ jest.mock("lib/supabaseClient", () => ({ supabase: {} }));
 jest.mock("../mobileData", () => ({
   ...jest.requireActual("../mobileData"),
   searchProducts: jest.fn(),
+  // Plain function: CRA resetMocks would wipe a jest.fn implementation between tests.
+  loadSearchLookups: () => Promise.resolve({ categories: [], colors: [] }),
 }));
 
 function renderPage() {
