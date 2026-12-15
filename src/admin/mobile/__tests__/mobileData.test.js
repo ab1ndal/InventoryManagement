@@ -42,3 +42,52 @@ test("getProductForPhotos returns null for an unknown code", async () => {
   const client = fakeSupabase({ "products_admin.select": { data: null, error: null } });
   await expect(getProductForPhotos(client, "BC1")).resolves.toBeNull();
 });
+
+describe("searchProducts", () => {
+  const { searchProducts, searchWords } = require("../mobileData");
+
+  test("keeps only letters, digits and hyphens so input cannot break the filter", () => {
+    expect(searchWords("  Pink, (Silk) Saree.. ")).toEqual(["pink", "silk", "saree"]);
+    expect(searchWords("),productid.eq.x")).toEqual(["productid", "eq", "x"]);
+    expect(searchWords("")).toEqual([]);
+  });
+
+  test("each word must match code, name, fabric, detail, category or colour; newest first", async () => {
+    const client = fakeSupabase({
+      "categories.select": (call) => ({
+        data: call.filters[0][2] === "%saree%" ? [{ categoryid: "SA", name: "Saree" }] : [],
+        error: null,
+      }),
+      "productsizecolors.select": (call) => ({
+        data: call.filters[0][2] === "%pink%" ? [{ productid: "BC26001" }, { productid: "BC26001" }, { productid: "BC25999" }] : [],
+        error: null,
+      }),
+      "products_admin.select": {
+        data: [
+          { productid: "BC25999", categoryid: "SA", producturl: null, name: "Silk - Saree" },
+          { productid: "BC26001", categoryid: "SA", producturl: "u", name: "Silk - Saree" },
+        ],
+        error: null,
+      },
+    });
+    const rows = await searchProducts(client, "pink saree");
+    expect(rows.map((r) => [r.productid, r.category_name])).toEqual([
+      ["BC26001", null],
+      ["BC25999", null],
+    ]);
+    const ors = client.calls.find((c) => c.table === "products_admin").filters.filter((f) => f[0] === "or");
+    expect(ors).toHaveLength(2);
+    expect(ors[0][1]).toBe(
+      "productid.ilike.*pink*,name.ilike.*pink*,fabric.ilike.*pink*,title_detail.ilike.*pink*,productid.in.(BC26001,BC25999)"
+    );
+    expect(ors[1][1]).toBe(
+      "productid.ilike.*saree*,name.ilike.*saree*,fabric.ilike.*saree*,title_detail.ilike.*saree*,categoryid.in.(SA)"
+    );
+  });
+
+  test("blank search asks nothing", async () => {
+    const client = fakeSupabase({});
+    await expect(searchProducts(client, " ,. ")).resolves.toEqual([]);
+    expect(client.calls).toHaveLength(0);
+  });
+});

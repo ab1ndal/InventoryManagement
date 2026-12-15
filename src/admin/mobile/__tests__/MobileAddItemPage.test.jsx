@@ -67,7 +67,7 @@ test("creates the product, shows its code, and uploads each photo in order with 
   expect(screen.getByText("Write this on the tag")).toBeInTheDocument();
   expect(createDraftProduct).toHaveBeenCalledWith(expect.anything(), { categoryid: "SA" });
 
-  await screen.findByRole("button", { name: "Add another item" });
+  await screen.findByRole("button", { name: "Add another product" });
   expect(uploadPhoto.mock.calls.map(([body]) => body)).toEqual([
     { productId: "BC26042", color: null, fileName: "a.jpg", contentType: "image/jpeg", dataBase64: "b64-a.jpg" },
     { productId: "BC26042", color: "Red", fileName: "b.jpg", contentType: "image/jpeg", dataBase64: "b64-b.jpg" },
@@ -75,7 +75,7 @@ test("creates the product, shows its code, and uploads each photo in order with 
   ]);
   expect(screen.getAllByTestId("upload-row").map((r) => r.dataset.status)).toEqual(["done", "done", "done"]);
 
-  fireEvent.click(screen.getByRole("button", { name: "Add another item" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add another product" }));
   expect(await screen.findByRole("button", { name: "Saree" })).toBeInTheDocument();
 });
 
@@ -124,7 +124,7 @@ test("Save stays off until a photo is added, and a removed photo is not uploaded
   });
   fireEvent.click(screen.getByRole("button", { name: "Remove photo 1" }));
   fireEvent.click(screen.getByRole("button", { name: /Save \(1 photo\)/ }));
-  await screen.findByRole("button", { name: "Add another item" });
+  await screen.findByRole("button", { name: "Add another product" });
   expect(uploadPhoto.mock.calls.map(([b]) => b.fileName)).toEqual(["b.jpg"]);
 });
 

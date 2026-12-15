@@ -6,8 +6,9 @@ const MOBILE_MANIFEST = "/manifest-mobile.json";
 const APP_TITLE = "BC Add Item";
 
 export function screenTitle(pathname) {
-  if (/^\/admin\/m\/add\/?$/.test(pathname)) return "Add new item";
-  if (/^\/admin\/m\/item\//.test(pathname)) return "Add photos";
+  if (/^\/admin\/m\/add\/?$/.test(pathname)) return "Add product";
+  if (/^\/admin\/m\/item\//.test(pathname)) return "Edit product";
+  if (/^\/admin\/m\/search\/?$/.test(pathname)) return "Search product";
   return "Home";
 }
 
@@ -58,28 +59,35 @@ export default function MobileLayout() {
   const isHome = title === "Home";
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-gray-50 text-gray-900">
-      <header className="sticky top-0 z-10 flex items-center gap-1 border-b bg-white px-2 py-2 shadow-sm">
+    <div className="flex min-h-[100dvh] flex-col bg-storefront-cream text-storefront-charcoal selection:bg-storefront-gold/20 caret-storefront-gold">
+      <header className="sticky top-0 z-10 flex min-h-16 items-center gap-1 border-b border-storefront-border bg-white/95 px-2 py-2 backdrop-blur supports-[backdrop-filter]:bg-white/85">
         {isHome ? (
           <span className="w-12" aria-hidden="true" />
         ) : (
           <button
             type="button"
             aria-label="Back"
-            className="flex size-12 items-center justify-center rounded-lg active:bg-gray-100"
+            className="flex size-12 items-center justify-center rounded-xl text-storefront-charcoal active:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-storefront-gold"
             onClick={() => navigate("/admin/m")}
           >
             <ChevronLeft className="size-7" aria-hidden="true" />
           </button>
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium uppercase tracking-wide text-primary">Bindal's Creation</p>
-          <h1 className="truncate text-lg font-semibold">{title}</h1>
+          {/* Home carries the shop's name in its serif; task screens name the task. */}
+          {isHome ? (
+            <h1 className="font-display text-2xl font-semibold tracking-tight">
+              Bindal's Creation
+              <span className="sr-only"> — Home</span>
+            </h1>
+          ) : (
+            <h1 className="truncate text-lg font-semibold">{title}</h1>
+          )}
         </div>
       </header>
-      <main className="mx-auto w-full max-w-md flex-1 px-4 py-4">
+      <main className="mx-auto w-full max-w-md flex-1 px-4 pb-10 pt-5">
         {/* Keeps the top bar on screen while a screen's code loads. */}
-        <Suspense fallback={<p className="text-gray-500">Loading…</p>}>
+        <Suspense fallback={<p className="text-storefront-muted">Loading…</p>}>
           <Outlet />
         </Suspense>
       </main>
