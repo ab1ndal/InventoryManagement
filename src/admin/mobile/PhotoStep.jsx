@@ -141,7 +141,7 @@ export default function PhotoStep({ groups, onChange, colors = [], disabled = fa
               <ul className="grid grid-cols-3 gap-2">
                 {group.photos.map((photo, i) => (
                   <li key={photo.id} className="relative aspect-square overflow-hidden rounded-lg bg-gray-100">
-                    <img src={previewOf(photo)} alt={`Photo ${i + 1}`} className="size-full object-cover" />
+                    <img src={previewOf(photo)} alt={`${group.color ?? "Item"} ${i + 1}`} className="size-full object-cover" />
                     <button
                       type="button"
                       aria-label={`Remove photo ${i + 1}`}
