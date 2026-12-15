@@ -9,6 +9,16 @@
  * The category comes from the product row, never from the client. products.producturl is set to
  * the BC folder when it is null; a different existing link is left alone (producturlKept: true).
  *
+ *   {action: "list", productId}
+ *   → 200 {photos: [{fileId, color, thumbnail}], truncated}
+ *
+ * Lists the photos already in Drive for a BC code, so the phone can show them and start a colour
+ * card per colour folder. The BC folder is found by name, not through the category: drive.file
+ * only sees folders this app made, so the name is exact, and a product whose category changed
+ * still finds its older folder. Photos directly in the BC folder have color null. `thumbnail` is a
+ * data: URL of a small preview (Drive's thumbnailLink needs the shop account's token), or null
+ * when Drive has none yet or it could not be fetched.
+ *
  * Errors {error, code}: 400 bad_request, 401 unauthorized, 403 forbidden, 404 not_found,
  * 503 drive_not_configured, 502 drive_error (Google's message), 500 internal.
  */
@@ -16,7 +26,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { corsHeaders, handlePreflight, HttpError, json, requireAdmin, type VerifyJwt } from "../_shared/http.ts";
 import { errorMessage, logEvent } from "../_shared/context.ts";
-import { type DriveClient, DriveError } from "../_shared/googleDrive.ts";
+import { type DriveClient, DriveError, type DriveItem, FOLDER_MIME } from "../_shared/googleDrive.ts";
 
 export const PRODUCT_ID_RE = /^BC\d{5,}$/;
 export const CONTENT_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
@@ -24,6 +34,10 @@ export const MAX_BYTES = 10 * 1024 * 1024;
 export const FILE_NAME_MAX = 100;
 export const DEFAULT_FILE_NAME = "photo.jpg";
 export const UNCATEGORISED = "Uncategorised";
+/** Most photos one list returns, and the preview size (px, long side). */
+export const LIST_MAX_PHOTOS = 60;
+export const THUMB_SIZE = 300;
+const THUMB_CONCURRENCY = 6;
 
 export type ProductRow = { productid: string; categoryid: string | null; producturl: string | null };
 
@@ -61,6 +75,82 @@ export function sanitizeFileName(raw: unknown): string {
   if (typeof raw !== "string") return DEFAULT_FILE_NAME;
   const cleaned = raw.trim().replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(0, FILE_NAME_MAX);
   return cleaned === "" ? DEFAULT_FILE_NAME : cleaned;
+}
+
+export type ListedPhoto = { fileId: string; color: string | null; thumbnail: string | null };
+
+function toBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+const isImage = (item: DriveItem) => item.mimeType.startsWith("image/");
+
+/** The folder id in a Drive folder link, or null. */
+export function folderIdFromUrl(url: string | null): string | null {
+  return url ? (/^https:\/\/drive\.google\.com\/drive\/folders\/([A-Za-z0-9_-]+)$/.exec(url)?.[1] ?? null) : null;
+}
+
+async function listPhotos(
+  drive: DriveClient,
+  product: ProductRow,
+): Promise<{ photos: ListedPhoto[]; truncated: boolean }> {
+  const productId = product.productid;
+  // producturl is usually this app's BC folder (the first upload sets it), so its listing starts
+  // alongside the name search instead of after it. The search still decides which folders count:
+  // an old link to someone else's folder is never listed into the answer, and a second BC folder
+  // (made after a category change) is still found.
+  const hinted = folderIdFromUrl(product.producturl);
+  // Older products carry links this app cannot list; that early listing is then dropped.
+  const early = hinted
+    ? drive.listChildren([hinted]).catch((err) => {
+      logEvent("warn", "inventory_photos_link_unlisted", { productId, error: errorMessage(err) });
+      return null;
+    })
+    : Promise.resolve(null);
+  const [named, hintedChildren] = await Promise.all([drive.findFoldersNamed(productId), early]);
+  const folderIds = named.map((f) => f.id);
+  const reuse = hintedChildren !== null && folderIds.includes(hinted as string);
+  const rest = reuse ? folderIds.filter((id) => id !== hinted) : folderIds;
+  const level1 = [...(reuse ? hintedChildren : []), ...await drive.listChildren(rest)];
+
+  // All colour folders in one listing.
+  const colourOf = new Map(level1.filter((c) => c.mimeType === FOLDER_MIME).map((c) => [c.id, c.name]));
+  const level2 = await drive.listChildren([...colourOf.keys()]);
+  const colourOrder = [...colourOf.keys()];
+  const parentIn = (item: DriveItem) => item.parents.find((p) => colourOf.has(p)) ?? "";
+
+  const found: { item: DriveItem; color: string | null }[] = [
+    ...level1.filter(isImage).map((item) => ({ item, color: null })),
+    ...level2
+      .filter(isImage)
+      .map((item, i) => ({ item, i, parent: parentIn(item) }))
+      .sort((a, b) => colourOrder.indexOf(a.parent) - colourOrder.indexOf(b.parent) || a.i - b.i)
+      .map(({ item, parent }) => ({ item, color: colourOf.get(parent) ?? null })),
+  ];
+  const shown = found.slice(0, LIST_MAX_PHOTOS);
+  const photos: ListedPhoto[] = new Array(shown.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < shown.length) {
+      const i = next++;
+      const { item, color } = shown[i];
+      let thumbnail: string | null = null;
+      if (item.thumbnailLink) {
+        try {
+          const t = await drive.thumbnail(item.thumbnailLink, THUMB_SIZE);
+          thumbnail = `data:${t.contentType};base64,${toBase64(t.bytes)}`;
+        } catch (err) {
+          // One missing preview must not hide the rest: the phone shows a placeholder.
+          logEvent("warn", "inventory_photo_thumbnail_failed", { productId, fileId: item.id, error: errorMessage(err) });
+        }
+      }
+      photos[i] = { fileId: item.id, color, thumbnail };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(THUMB_CONCURRENCY, shown.length) }, worker));
+  return { photos, truncated: found.length > shown.length };
 }
 
 function timestamp(d: Date): string {
@@ -108,6 +198,16 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
 
     productId = typeof body.productId === "string" ? body.productId.trim().toUpperCase() : "";
     if (!PRODUCT_ID_RE.test(productId)) throw new BadRequest("productId must look like BC25001");
+
+    if (body.action !== undefined && body.action !== "list") throw new BadRequest("action must be list or left out");
+    if (body.action === "list") {
+      const product = await deps.db.product(productId);
+      if (!product) throw new NotFound(`product ${productId} not found`);
+      const listed = await listPhotos(drive, product);
+      logEvent("info", "inventory_photos_listed", { productId, count: listed.photos.length, truncated: listed.truncated });
+      return json(200, listed, cors);
+    }
+
     const contentType = body.contentType;
     if (typeof contentType !== "string" || !CONTENT_TYPES.includes(contentType)) {
       throw new BadRequest(`contentType must be one of ${CONTENT_TYPES.join(", ")}`);

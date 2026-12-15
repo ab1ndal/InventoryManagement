@@ -33,12 +33,24 @@ export type DriveConfig = {
   now?: () => number;
 };
 
+/** A file or folder as listed: thumbnailLink is null for folders and not-yet-processed photos. */
+export type DriveItem = { id: string; name: string; mimeType: string; thumbnailLink: string | null; parents: string[] };
+
+/** Most items one listing returns; a product folder holds a few dozen at most. */
+export const LIST_MAX_ITEMS = 200;
+
 export type DriveClient = {
   /** Folder every category folder lives under (created by the setup script). */
   rootId: string;
   accessToken(): Promise<string>;
   findOrCreateFolder(name: string, parentId: string): Promise<string>;
   uploadFile(parentId: string, name: string, contentType: string, bytes: Uint8Array): Promise<string>;
+  /** Every folder with this exact name that this app can see (drive.file: only ones it made). */
+  findFoldersNamed(name: string): Promise<DriveItem[]>;
+  /** The files and folders in any of these folders, oldest first, in one listing. */
+  listChildren(parentIds: string[]): Promise<DriveItem[]>;
+  /** The bytes behind a thumbnailLink, resized to `size` px on the long side. */
+  thumbnail(link: string, size: number): Promise<{ contentType: string; bytes: Uint8Array }>;
 };
 
 /** Drive query string literal: backslash and single quote are the only escapes. */
@@ -146,7 +158,57 @@ export function createDrive(config: DriveConfig): DriveClient {
     return uploaded.id;
   }
 
-  return { rootId: config.rootId, accessToken, findOrCreateFolder, uploadFile };
+  async function list(q: string, what: string): Promise<DriveItem[]> {
+    const items: DriveItem[] = [];
+    let pageToken = "";
+    do {
+      const params = new URLSearchParams({
+        q,
+        fields: "nextPageToken,files(id,name,mimeType,thumbnailLink,parents)",
+        orderBy: "createdTime",
+        pageSize: "100",
+        supportsAllDrives: "true",
+        includeItemsFromAllDrives: "true",
+      });
+      if (pageToken) params.set("pageToken", pageToken);
+      const page = await authed(`${DRIVE_FILES_URL}?${params}`, { method: "GET" }, what);
+      for (const f of Array.isArray(page.files) ? page.files as Record<string, unknown>[] : []) {
+        if (typeof f.id !== "string") continue;
+        items.push({
+          id: f.id,
+          name: typeof f.name === "string" ? f.name : "",
+          mimeType: typeof f.mimeType === "string" ? f.mimeType : "",
+          thumbnailLink: typeof f.thumbnailLink === "string" ? f.thumbnailLink : null,
+          parents: Array.isArray(f.parents) ? f.parents.filter((p): p is string => typeof p === "string") : [],
+        });
+      }
+      pageToken = typeof page.nextPageToken === "string" ? page.nextPageToken : "";
+    } while (pageToken && items.length < LIST_MAX_ITEMS);
+    return items.slice(0, LIST_MAX_ITEMS);
+  }
+
+  function findFoldersNamed(name: string): Promise<DriveItem[]> {
+    return list(`name = '${escapeQueryValue(name)}' and mimeType = '${FOLDER_MIME}' and trashed = false`, "Drive folder search");
+  }
+
+  async function listChildren(parentIds: string[]): Promise<DriveItem[]> {
+    if (parentIds.length === 0) return [];
+    const inAny = parentIds.map((id) => `'${escapeQueryValue(id)}' in parents`).join(" or ");
+    return await list(`(${inAny}) and trashed = false`, "Drive folder listing");
+  }
+
+  async function thumbnail(link: string, size: number): Promise<{ contentType: string; bytes: Uint8Array }> {
+    // thumbnailLink ends in "=s220"; the number picks the size.
+    const url = /=s\d+$/.test(link) ? link.replace(/=s\d+$/, `=s${size}`) : link;
+    const res = await fetchFn(url, { method: "GET", headers: { authorization: `Bearer ${await accessToken()}` } });
+    if (!res.ok) throw await googleError(res, "Drive thumbnail");
+    return {
+      contentType: res.headers.get("content-type")?.split(";")[0] || "image/jpeg",
+      bytes: new Uint8Array(await res.arrayBuffer()),
+    };
+  }
+
+  return { rootId: config.rootId, accessToken, findOrCreateFolder, uploadFile, findFoldersNamed, listChildren, thumbnail };
 }
 
 /** null when any of the four secrets is missing (the function then answers 503). */
