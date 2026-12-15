@@ -667,6 +667,9 @@ export default function ProductEditDialog({
                     step={isMeter ? "0.001" : "1"}
                     min="0"
                     className={dim}
+                    // A focused number box steps its value on mouse-wheel scroll; let go of
+                    // focus so the wheel scrolls the dialog instead of changing stock.
+                    onWheel={(e) => e.currentTarget.blur()}
                     {...form.register(`variants.${index}.stock`, {
                       valueAsNumber: true,
                     })}
