@@ -9,9 +9,7 @@ import React, {
 } from "react";
 import ProductRow from "./ProductRow";
 import { supabase } from "../../lib/supabaseClient";
-import { logActivity } from "../../lib/activityLog";
-import { variantLabel, productEditSummary } from "../../utility/activitySummary";
-import { variantChanges } from "../../utility/variantDiff";
+import { saveProductEdit } from "../lib/productEdit";
 import { useToast } from "../../components/hooks/use-toast";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
@@ -285,156 +283,22 @@ const ProductTable = forwardRef(
 
     const handleProductSave = async (updatedProduct, deletedVariants = []) => {
       try {
-        const { variants: updatedVariants = [], ...productData } =
-          updatedProduct;
-
-        const oldProduct = products.find(
-          (p) => p.productid === productData.productid
-        );
-
-        const { error: productError } = await supabase
-          .from("products")
-          .update({
-            name: productData.name,
-            categoryid: productData.categoryid,
-            fabric: productData.fabric,
-            title_detail: productData.title_detail,
-            purchaseprice: productData.purchaseprice,
-            retailprice: productData.retailprice,
-            description: productData.description,
-            producturl: productData.producturl,
-            unit_type: productData.unit_type,
-            // A hand edit marks the copy as the shop's own, so the AI
-            // description batch skips this product from now on.
-            ...((oldProduct?.description ?? "") !== (productData.description ?? "") && {
-              description_source: "manual",
-            }),
-          })
-          .eq("productid", productData.productid);
-
-        if (productError) throw new Error(productError.message);
-
-        const changed = productEditSummary(oldProduct, productData, categories);
-        if (changed) {
-          logActivity({
-            action: "update",
-            entityType: "product",
-            entityId: productData.productid,
-            summary: `Edited product ${productData.productid} — ${changed}`,
-          });
-        }
-
-        const upserts = updatedVariants
-          .filter((v) => v.size && v.color)
-          .map((v) => ({
-            variantid: v.variantid || undefined,
-            productid: productData.productid,
-            size: v.size,
-            color: v.color,
-            stock: v.stock ?? 0,
-          }));
-
-        // Stock moves concurrently (online orders, billing), so an existing
-        // variant's stock is never re-written as the absolute value loaded into
-        // the form: only a user-changed stock is applied, as a delta via
-        // stock_adjust. Existing and new variants go in separate upserts because
-        // PostgREST nulls columns missing from some rows of a mixed batch.
-        const loadedVariant = (u) =>
-          u.variantid
-            ? variants.find((v) => v.variantid === u.variantid)
-            : undefined;
-        const existingUpserts = upserts
-          .filter((u) => loadedVariant(u))
-          .map(({ stock, ...rest }) => rest);
-        const newUpserts = upserts.filter((u) => !loadedVariant(u));
-        const stockAdjustments = upserts
-          .filter((u) => loadedVariant(u))
-          .map((u) => ({
-            variantid: u.variantid,
-            delta: Number(u.stock) - Number(loadedVariant(u).stock ?? 0),
-          }))
-          .filter((a) => a.delta !== 0);
-
-        for (const batch of [existingUpserts, newUpserts]) {
-          if (batch.length === 0) continue;
-          const { error: upsertError } = await supabase
-            .from("productsizecolors")
-            .upsert(batch, { onConflict: ["variantid"] });
-          if (upsertError) throw new Error(upsertError.message);
-        }
-
-        for (const { variantid, delta } of stockAdjustments) {
-          const { error: stockError } = await supabase.rpc("stock_adjust", {
-            p_variant: variantid,
-            p_delta: delta,
-            p_reason: "manual_edit",
-            p_ref: productData.productid,
-          });
-          if (stockError) throw new Error(stockError.message);
+        const { productData, upserts } = await saveProductEdit(supabase, {
+          updatedProduct,
+          deletedVariants,
+          oldProduct: products.find((p) => p.productid === updatedProduct.productid),
+          loadedVariants: variants,
+          categories,
           // Recorded straight away: a retry after a later failure must not apply this delta twice.
-          setVariants((prev) =>
-            prev.map((v) =>
-              v.variantid === variantid
-                ? { ...v, stock: Number(v.stock ?? 0) + delta }
-                : v
-            )
-          );
-        }
-
-        upserts.forEach((u) => {
-          const old = variants.find((v) => v.variantid === u.variantid);
-          if (!u.variantid || !old) {
-            logActivity({
-              action: "create",
-              entityType: "variant",
-              entityId: productData.productid,
-              summary: `Added variant ${variantLabel(u.size, u.color)} to product ${productData.productid} — ${productData.name} (stock ${Number(u.stock) || 0})`,
-            });
-          } else {
-            const { sizeOrColorChanged, stockChanged, stockDelta } =
-              variantChanges(old, u);
-            if (sizeOrColorChanged) {
-              logActivity({
-                action: "update",
-                entityType: "variant",
-                entityId: productData.productid,
-                summary: `Edited variant of product ${productData.productid} — ${productData.name}: ${variantLabel(old.size, old.color)} → ${variantLabel(u.size, u.color)}`,
-              });
-            }
-            if (stockChanged) {
-              const dir = stockDelta >= 0 ? "Increased" : "Decreased";
-              logActivity({
-                action: "update",
-                entityType: "stock",
-                entityId: productData.productid,
-                summary: `${dir} stock of ${variantLabel(u.size, u.color)}, product ${productData.productid} — ${productData.name}: ${Number(old.stock)} → ${Number(u.stock)} (${stockDelta >= 0 ? "+" : ""}${stockDelta})`,
-              });
-            }
-          }
+          onStockApplied: (variantid, delta) =>
+            setVariants((prev) =>
+              prev.map((v) =>
+                v.variantid === variantid
+                  ? { ...v, stock: Number(v.stock ?? 0) + delta }
+                  : v
+              )
+            ),
         });
-
-        await Promise.all(
-          deletedVariants.map(async ({ variantid }) => {
-            if (!variantid) return;
-            const { error: deleteError } = await supabase
-              .from("productsizecolors")
-              .delete()
-              .eq("variantid", variantid);
-            if (deleteError) throw new Error(deleteError.message);
-          })
-        );
-
-        deletedVariants
-          .filter((d) => d.variantid)
-          .forEach((d) => {
-            const old = variants.find((v) => v.variantid === d.variantid);
-            logActivity({
-              action: "delete",
-              entityType: "variant",
-              entityId: productData.productid,
-              summary: `Deleted variant ${variantLabel(old?.size, old?.color)} from product ${productData.productid} — ${productData.name}`,
-            });
-          });
 
         updateProductInTable(productData, upserts, deletedVariants);
 
