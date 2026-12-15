@@ -18,7 +18,7 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "all" }]
     },
     {
-      "source": "/(admin(?:/.*)?|unauthorized|cart|checkout|wishlist|login|account(?:/.*)?|search|track|order/.*|refund-choice/.*|shell\\.html)",
+      "source": "/(admin(?:/.*)?|unauthorized|cart|checkout|wishlist|login|account(?:/.*)?|search|track|order/.*|refund-choice/.*|shell\\.html|shell-mobile\\.html)",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     }
   ],
@@ -50,6 +50,14 @@
     {
       "source": "/feeds/google-products.xml",
       "destination": "/api/merchant-feed"
+    },
+    {
+      "source": "/admin/m",
+      "destination": "/shell-mobile.html"
+    },
+    {
+      "source": "/admin/m/:path*",
+      "destination": "/shell-mobile.html"
     },
     {
       "source": "/(admin(?:/.*)?|unauthorized|cart|checkout|wishlist|login|account(?:/.*)?|search|track|order/.*|refund-choice/.*)",
