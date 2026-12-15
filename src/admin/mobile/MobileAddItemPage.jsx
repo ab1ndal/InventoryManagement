@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { supabase } from "lib/supabaseClient";
 import { Button } from "../../components/ui/button";
 import { createDraftProduct, listCategories } from "../lib/products";
-import PhotoStep, { flattenPhotoGroups, newPhotoGroup } from "./PhotoStep";
+import PhotoStep, { flattenPhotoGroups, newPhotoGroup, photoGroupColors } from "./PhotoStep";
 import UploadList from "./UploadList";
 import { usePhotoUploads } from "./usePhotoUploads";
 import { useColorCodes } from "./useColorCodes";
@@ -11,6 +11,7 @@ import FillDetails from "./FillDetails";
 function CategoryStep({ onPick }) {
   const [state, setState] = useState({ status: "loading", categories: [] });
   const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -26,6 +27,9 @@ function CategoryStep({ onPick }) {
     };
   }, [attempt]);
 
+  const needle = query.trim().toLowerCase();
+  const shown = state.categories.filter((c) => c.name.toLowerCase().includes(needle));
+
   return (
     <div className="space-y-3">
       <h2 className="text-lg font-semibold">1. What is it?</h2>
@@ -38,8 +42,18 @@ function CategoryStep({ onPick }) {
           </Button>
         </div>
       )}
+      {state.status === "ready" && (
+        <input
+          type="search"
+          aria-label="Find a category"
+          placeholder="Type to find, e.g. saree"
+          className="h-12 w-full rounded-lg border bg-white px-3 text-base"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      )}
       <div className="grid grid-cols-2 gap-3">
-        {state.categories.map((c) => (
+        {shown.map((c) => (
           <button
             key={c.categoryid}
             type="button"
@@ -50,6 +64,9 @@ function CategoryStep({ onPick }) {
           </button>
         ))}
       </div>
+      {state.status === "ready" && shown.length === 0 && (
+        <p className="text-base text-gray-600">No category matches “{query.trim()}”.</p>
+      )}
     </div>
   );
 }
@@ -107,7 +124,7 @@ export default function MobileAddItemPage() {
         <UploadList uploads={uploads} onRetry={(ids) => uploads.retry(productId, ids)} />
         {uploads.finished && (
           <>
-            <FillDetails productId={productId} />
+            <FillDetails productId={productId} prefillColors={photoGroupColors(groups)} />
             <Button type="button" className="h-14 w-full text-lg" onClick={startOver}>
               Add another item
             </Button>

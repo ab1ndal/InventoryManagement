@@ -1,12 +1,18 @@
 import React, { useEffect, useRef } from "react";
 import { Camera, Images, Plus, X } from "lucide-react";
 import { Button } from "../../components/ui/button";
+import CustomDropdown from "../../components/CustomDropdown";
 
 let nextId = 0;
 const newId = (kind) => `${kind}-${++nextId}`;
 
 export function newPhotoGroup() {
   return { id: newId("group"), color: null, photos: [] };
+}
+
+/** Colours chosen for groups that have photos, each once, in screen order. */
+export function photoGroupColors(groups) {
+  return [...new Set(groups.filter((g) => g.color && g.photos.length).map((g) => g.color))];
 }
 
 /** Photos in screen order, each with its group's colour: what gets uploaded. */
@@ -74,22 +80,19 @@ export default function PhotoStep({ groups, onChange, colors = [], disabled = fa
             className="space-y-3 rounded-xl border bg-white p-3"
           >
             <div className="flex items-end gap-2">
-              <label className="flex-1 text-sm font-medium text-gray-700">
-                Colour {groups.length > 1 ? n : ""}
-                <select
-                  aria-label={`Colour for group ${n}`}
-                  className="mt-1 block h-12 w-full rounded-lg border bg-white px-3 text-base"
+              <div className="flex-1 text-sm font-medium text-gray-700">
+                <span aria-hidden="true">Colour {groups.length > 1 ? n : ""}</span>
+                {/* Searchable: type a few letters instead of scrolling every colour. */}
+                <CustomDropdown
+                  className="mt-1"
+                  buttonClassName="h-12 text-base font-normal"
+                  ariaLabel={`Colour for group ${n}`}
                   value={group.color ?? ""}
-                  onChange={(e) => updateGroup(group.id, () => ({ color: e.target.value || null }))}
-                >
-                  <option value="">No colour</option>
-                  {colors.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  onChange={(value) => updateGroup(group.id, () => ({ color: value || null }))}
+                  options={[{ value: "", label: "No colour" }, ...colors.map((c) => ({ value: c, label: c }))]}
+                  placeholder="No colour"
+                />
+              </div>
               {groups.length > 1 && (
                 <Button
                   type="button"

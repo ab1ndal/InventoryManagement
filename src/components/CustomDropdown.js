@@ -24,6 +24,8 @@ export default function CustomDropdown({
   options = [],
   placeholder = "Select an option",
   className = "",
+  buttonClassName = "", // extra classes for the trigger, e.g. a taller touch target on phones
+  ariaLabel, // name for the trigger when no visible <label> is tied to it
   onAddNew, // optional: (searchTerm) => void — shows an explicit "+ Add …" action when the typed value matches no option
 }) {
   const [open, setOpen] = useState(false);
@@ -162,9 +164,10 @@ export default function CustomDropdown({
         <button
           ref={triggerRef}
           type="button"
+          aria-label={ariaLabel}
           aria-haspopup="listbox"
           aria-expanded={open}
-          className="flex w-full items-center justify-between gap-2 rounded-md border border-input bg-white px-3 py-2 text-sm text-left shadow-xs transition-colors hover:border-ring/60 focus:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+          className={`flex w-full items-center justify-between gap-2 rounded-md border border-input bg-white px-3 py-2 text-sm text-left shadow-xs transition-colors hover:border-ring/60 focus:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 ${buttonClassName}`}
           onClick={() => setOpen((prev) => !prev)}
         >
           <span className={selectedLabel ? "truncate" : "truncate text-muted-foreground"}>

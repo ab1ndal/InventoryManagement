@@ -50,8 +50,10 @@ async function pickSareeWithPhotos() {
   fireEvent.click(await screen.findByRole("button", { name: "Saree" }));
   fireEvent.change(screen.getByLabelText("Take photo for group 1"), { target: { files: [photo("a.jpg")] } });
   fireEvent.click(screen.getByRole("button", { name: /Add another colour/ }));
-  await screen.findAllByRole("option", { name: "Red", hidden: true });
-  fireEvent.change(screen.getByLabelText("Colour for group 2"), { target: { value: "Red" } });
+  // Colour is a searchable list: open it, type, pick.
+  fireEvent.click(screen.getByRole("button", { name: "Colour for group 2" }));
+  fireEvent.change(screen.getByPlaceholderText("Search…"), { target: { value: "red" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Red" }));
   fireEvent.change(screen.getByLabelText("From gallery for group 2"), {
     target: { files: [photo("b.jpg"), photo("c.jpg")] },
   });
@@ -124,4 +126,15 @@ test("Save stays off until a photo is added, and a removed photo is not uploaded
   fireEvent.click(screen.getByRole("button", { name: /Save \(1 photo\)/ }));
   await screen.findByRole("button", { name: "Add another item" });
   expect(uploadPhoto.mock.calls.map(([b]) => b.fileName)).toEqual(["b.jpg"]);
+});
+
+test("typing narrows the category tiles", async () => {
+  renderPage();
+  await screen.findByRole("button", { name: "Saree" });
+  fireEvent.change(screen.getByRole("searchbox", { name: "Find a category" }), { target: { value: "sar" } });
+  expect(screen.getByRole("button", { name: "Saree" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Kurti" })).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Find a category" }), { target: { value: "zzz" } });
+  expect(screen.getByText(/No category matches/)).toHaveTextContent("No category matches “zzz”.");
 });
