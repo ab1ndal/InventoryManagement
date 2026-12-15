@@ -1,4 +1,4 @@
-import { hasIncompleteStock, photoGroupColors, stockEntries } from "../PhotoStep";
+import { groupsFromDrivePhotos, hasIncompleteStock, photoGroupColors, stockEntries, untouchedGroups } from "../PhotoStep";
 
 test("lists each chosen colour once, only for groups that have photos, in screen order", () => {
   const groups = [
@@ -44,5 +44,34 @@ describe("stock from size lines", () => {
     const groups = [{ id: "a", color: "Pink", photos: [], sizes: [line(size, quantity)] }];
     expect(hasIncompleteStock(groups)).toBe(true);
     expect(stockEntries(groups)).toEqual([]);
+  });
+});
+
+describe("cards from Drive", () => {
+  test("one card per colour, no-colour photos first, each holding its photos", () => {
+    const groups = groupsFromDrivePhotos([
+      { fileId: "r1", color: "Red", thumbnail: "t1" },
+      { fileId: "p", color: null, thumbnail: null },
+      { fileId: "g1", color: "Green", thumbnail: "t2" },
+      { fileId: "r2", color: "Red", thumbnail: "t3" },
+    ]);
+    expect(groups.map((g) => [g.color, g.existing.map((e) => e.fileId), g.photos.length, g.sizes.length])).toEqual([
+      [null, ["p"], 0, 0],
+      ["Red", ["r1", "r2"], 0, 0],
+      ["Green", ["g1"], 0, 0],
+    ]);
+    expect(new Set(groups.map((g) => g.id)).size).toBe(3);
+  });
+
+  test("no Drive photos gives one empty card", () => {
+    const groups = groupsFromDrivePhotos([]);
+    expect(groups).toHaveLength(1);
+    expect(untouchedGroups(groups)).toBe(true);
+  });
+
+  test("a colour with only Drive photos counts as photographed", () => {
+    const groups = groupsFromDrivePhotos([{ fileId: "r1", color: "Red", thumbnail: null }]);
+    expect(photoGroupColors(groups)).toEqual(["Red"]);
+    expect(untouchedGroups(groups)).toBe(false);
   });
 });

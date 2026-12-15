@@ -8,12 +8,35 @@ let nextId = 0;
 const newId = (kind) => `${kind}-${++nextId}`;
 
 export function newPhotoGroup() {
-  return { id: newId("group"), color: null, photos: [], sizes: [] };
+  return { id: newId("group"), color: null, photos: [], sizes: [], existing: [] };
 }
 
-/** Colours chosen for groups that have photos, each once, in screen order. */
+/**
+ * One card per colour folder already in Drive (photos with no colour first), each holding
+ * its photos as `existing` ([{ fileId, thumbnail }]); one empty card when there are none.
+ */
+export function groupsFromDrivePhotos(drivePhotos) {
+  const byColor = new Map();
+  for (const { fileId, color, thumbnail } of drivePhotos) {
+    const key = color ?? null;
+    if (!byColor.has(key)) byColor.set(key, []);
+    byColor.get(key).push({ fileId, thumbnail });
+  }
+  const keys = [...byColor.keys()].sort((a, b) => (a === null ? -1 : b === null ? 1 : 0));
+  if (keys.length === 0) return [newPhotoGroup()];
+  return keys.map((color) => ({ ...newPhotoGroup(), color, existing: byColor.get(color) }));
+}
+
+/** True while nothing has been chosen or typed on the cards. */
+export function untouchedGroups(groups) {
+  return groups.every((g) => !g.color && g.photos.length === 0 && g.sizes.length === 0 && g.existing.length === 0);
+}
+
+/** Colours of groups that have photos (new or already in Drive), each once, in screen order. */
 export function photoGroupColors(groups) {
-  return [...new Set(groups.filter((g) => g.color && g.photos.length).map((g) => g.color))];
+  return [
+    ...new Set(groups.filter((g) => g.color && (g.photos.length || g.existing?.length)).map((g) => g.color)),
+  ];
 }
 
 /** Photos in screen order, each with its group's colour: what gets uploaded. */
@@ -123,18 +146,25 @@ export default function PhotoStep({ groups, onChange, colors = [], sizes = [], d
             <div className="flex items-end gap-2">
               <div className="flex-1 text-sm font-medium text-storefront-warm">
                 <span aria-hidden="true">Colour {groups.length > 1 ? n : ""}</span>
-                {/* Searchable: type a few letters instead of scrolling every colour. */}
-                <CustomDropdown
-                  className="mt-1"
-                  buttonClassName={`${field} font-normal shadow-none`}
-                  ariaLabel={`Colour for group ${n}`}
-                  value={group.color ?? ""}
-                  onChange={(value) => updateGroup(group.id, () => ({ color: value || null }))}
-                  options={[{ value: "", label: "No colour" }, ...colors.map((c) => ({ value: c, label: c }))]}
-                  placeholder="No colour"
-                />
+                {group.existing.length > 0 ? (
+                  // A card from Drive is that colour's folder: its colour is fixed.
+                  <p data-testid="drive-colour" className="mt-1 flex h-12 items-center text-base font-normal text-storefront-charcoal">
+                    {group.color ?? "No colour"}
+                  </p>
+                ) : (
+                  /* Searchable: type a few letters instead of scrolling every colour. */
+                  <CustomDropdown
+                    className="mt-1"
+                    buttonClassName={`${field} font-normal shadow-none`}
+                    ariaLabel={`Colour for group ${n}`}
+                    value={group.color ?? ""}
+                    onChange={(value) => updateGroup(group.id, () => ({ color: value || null }))}
+                    options={[{ value: "", label: "No colour" }, ...colors.map((c) => ({ value: c, label: c }))]}
+                    placeholder="No colour"
+                  />
+                )}
               </div>
-              {groups.length > 1 && (
+              {groups.length > 1 && group.existing.length === 0 && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -179,8 +209,35 @@ export default function PhotoStep({ groups, onChange, colors = [], sizes = [], d
               </label>
             </div>
 
+            {group.existing.length > 0 && (
+              <div className="space-y-2">
+                <p className={`text-sm ${mutedText}`}>Already in Drive</p>
+                <ul className="grid grid-cols-3 gap-2">
+                  {group.existing.map((photo, i) => (
+                    <li
+                      key={photo.fileId}
+                      data-testid="drive-photo"
+                      className="aspect-square overflow-hidden rounded-xl bg-stone-100"
+                    >
+                      {photo.thumbnail ? (
+                        <img
+                          src={photo.thumbnail}
+                          alt={`${group.color ?? "Item"} in Drive ${i + 1}`}
+                          className="size-full object-cover"
+                        />
+                      ) : (
+                        <span className={`flex size-full items-center justify-center p-2 text-center text-xs ${mutedText}`}>
+                          No preview yet
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {group.photos.length === 0 ? (
-              <p className={`text-sm ${mutedText}`}>No photos yet</p>
+              <p className={`text-sm ${mutedText}`}>{group.existing.length > 0 ? "No new photos" : "No photos yet"}</p>
             ) : (
               <ul className="grid grid-cols-3 gap-2">
                 {group.photos.map((photo, i) => (

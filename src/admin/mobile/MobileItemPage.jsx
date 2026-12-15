@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
 import { supabase } from "lib/supabaseClient";
@@ -8,11 +8,14 @@ import { getProductForPhotos } from "./mobileData";
 import { defaultSizeFor } from "../components/ProductEditDialog";
 import PhotoStep, {
   flattenPhotoGroups,
+  groupsFromDrivePhotos,
   hasIncompleteStock,
   newPhotoGroup,
   photoGroupColors,
   stockEntries,
+  untouchedGroups,
 } from "./PhotoStep";
+import { listDrivePhotos } from "./uploadClient";
 import UploadList from "./UploadList";
 import StockAddList from "./StockAddList";
 import { usePhotoUploads } from "./usePhotoUploads";
@@ -21,6 +24,11 @@ import { useColorCodes } from "./useColorCodes";
 import { useSizeCodes } from "./useSizeCodes";
 import FillDetails from "./FillDetails";
 import { card, errorText, mutedText, primaryButton, secondaryButton } from "./ui";
+
+// Drive photos per BC code from earlier visits in this tab: shown at once on a revisit while the
+// fresh list loads (a Drive lookup takes a few seconds).
+const drivePhotosSeen = new Map();
+export const forgetDrivePhotos = () => drivePhotosSeen.clear();
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -43,6 +51,38 @@ export default function MobileItemPage() {
   const stock = useStockAdds();
   const [state, setState] = useState({ status: "loading", product: null });
   const [groups, setGroups] = useState(() => [newPhotoGroup()]);
+  const [drive, setDrive] = useState("loading"); // "loading" | "refreshing" (cache shown) | "ready" | "error"
+  // Bumped after a save, so the cards reload with the photos just added.
+  const [driveLoad, setDriveLoad] = useState(0);
+
+  // The cards last filled from Drive (cache or answer); replaced by a newer answer only if unchanged.
+  const filledRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const seen = drivePhotosSeen.get(productId);
+    if (seen) {
+      filledRef.current = groupsFromDrivePhotos(seen);
+      setGroups((prev) => (untouchedGroups(prev) ? filledRef.current : prev));
+    }
+    setDrive(seen ? "refreshing" : "loading");
+    listDrivePhotos(productId)
+      .then(({ photos }) => {
+        if (cancelled) return;
+        drivePhotosSeen.set(productId, photos);
+        setDrive("ready");
+        // Only fills cards nobody has started on, so a slow answer never wipes what was typed.
+        setGroups((prev) => {
+          if (prev !== filledRef.current && !untouchedGroups(prev)) return prev;
+          filledRef.current = groupsFromDrivePhotos(photos);
+          return filledRef.current;
+        });
+      })
+      .catch(() => !cancelled && setDrive("error")); // listDrivePhotos logs the detail
+    return () => {
+      cancelled = true;
+    };
+  }, [productId, driveLoad]);
 
   useEffect(() => {
     let cancelled = false;
@@ -136,6 +176,7 @@ export default function MobileItemPage() {
                 uploads.reset();
                 stock.reset();
                 setGroups([newPhotoGroup()]);
+                setDriveLoad((n) => n + 1);
               }}
             >
               Add more photos
@@ -145,6 +186,12 @@ export default function MobileItemPage() {
       ) : (
         <>
           <h2 className="text-lg font-semibold">{product.producturl ? "Add more photos (optional)" : "Add photos"}</h2>
+          {drive === "loading" && <p className={mutedText}>Loading the photos in Drive…</p>}
+          {drive === "error" && (
+            <p role="alert" className={errorText}>
+              Could not load the photos already in Drive. New photos and stock still save.
+            </p>
+          )}
           <PhotoStep
             groups={groups}
             onChange={setGroups}

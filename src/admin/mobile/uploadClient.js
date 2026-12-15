@@ -27,6 +27,31 @@ function plainMessage(code, detail) {
   return MESSAGES[code] ?? (detail ? `Upload failed: ${detail}` : "Upload failed. Try again.");
 }
 
+// FunctionsHttpError keeps the Response in `context`; network errors have none.
+async function toUploadError(error, what, context) {
+  const response = error.context;
+  if (response && typeof response.json === "function") {
+    const body = await response.json().catch(() => null);
+    const code = body?.code ?? null;
+    console.error(`[inventory-photos] ${what} failed`, { ...context, status: response.status, code, error: body?.error });
+    return new PhotoUploadError(plainMessage(code, body?.error), { code, status: response.status, detail: body?.error ?? null });
+  }
+  console.error(`[inventory-photos] ${what} failed`, { ...context, message: error.message });
+  return new PhotoUploadError(MESSAGES.network, { code: "network", detail: error.message });
+}
+
+/**
+ * The photos already in Drive for a BC code: { photos: [{ fileId, color, thumbnail }], truncated }.
+ * `thumbnail` is a data: URL, or null when Drive has no preview yet. Throws PhotoUploadError.
+ */
+export async function listDrivePhotos(productId) {
+  const { data, error } = await supabase.functions.invoke("inventory-photos", {
+    body: { action: "list", productId },
+  });
+  if (!error) return data;
+  throw await toUploadError(error, "list", { productId });
+}
+
 /**
  * Uploads one prepared photo to the product's Drive folder.
  * Resolves { fileId, folderUrl, producturlKept }; throws PhotoUploadError with a message
@@ -37,15 +62,5 @@ export async function uploadPhoto({ productId, color, fileName, contentType, dat
     body: { productId, color: color ?? null, fileName, contentType, dataBase64 },
   });
   if (!error) return data;
-
-  // FunctionsHttpError keeps the Response in `context`; network errors have none.
-  const response = error.context;
-  if (response && typeof response.json === "function") {
-    const body = await response.json().catch(() => null);
-    const code = body?.code ?? null;
-    console.error("[inventory-photos] upload failed", { productId, fileName, status: response.status, code, error: body?.error });
-    throw new PhotoUploadError(plainMessage(code, body?.error), { code, status: response.status, detail: body?.error ?? null });
-  }
-  console.error("[inventory-photos] upload failed", { productId, fileName, message: error.message });
-  throw new PhotoUploadError(MESSAGES.network, { code: "network", detail: error.message });
+  throw await toUploadError(error, "upload", { productId, fileName });
 }
