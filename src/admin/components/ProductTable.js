@@ -270,8 +270,18 @@ const ProductTable = forwardRef(
 
     const pageCount = Math.ceil(filteredProductIds.length / rowsPerPage);
 
+    // Filter columns are narrow: the number boxes drop the browser's up/down arrows and
+    // most side padding so the typed figure has the room, in a readable size.
     const filterInputClass =
-      "h-7 text-xs border-gray-300 bg-muted text-gray-800 placeholder-gray-400 text-center";
+      "h-7 px-1.5 text-sm tabular-nums border-gray-300 bg-muted text-gray-800 placeholder-gray-400 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
+    // Number filters: decimal keypad on touch, and the mouse wheel scrolls the table
+    // instead of stepping a focused filter's value.
+    const numberFilterProps = {
+      type: "number",
+      step: "any",
+      inputMode: "decimal",
+      onWheel: (e) => e.currentTarget.blur(),
+    };
 
     const handlePageInput = () => {
       const newPage = parseInt(inputPage) - 1;
@@ -413,8 +423,7 @@ const ProductTable = forwardRef(
               <th>
                 <div className="flex flex-col gap-1">
                   <Input
-                    type="number"
-                    step="any"
+                    {...numberFilterProps}
                     className={filterInputClass}
                     placeholder="Min"
                     value={filters.purchaseMin ?? ""}
@@ -423,8 +432,7 @@ const ProductTable = forwardRef(
                     }
                   />
                   <Input
-                    type="number"
-                    step="any"
+                    {...numberFilterProps}
                     className={filterInputClass}
                     placeholder="Max"
                     value={filters.purchaseMax ?? ""}
@@ -438,8 +446,7 @@ const ProductTable = forwardRef(
               <th>
                 <div className="flex flex-col gap-1">
                   <Input
-                    type="number"
-                    step="any"
+                    {...numberFilterProps}
                     className={filterInputClass}
                     placeholder="Min"
                     value={filters.retailMin ?? ""}
@@ -448,8 +455,7 @@ const ProductTable = forwardRef(
                     }
                   />
                   <Input
-                    type="number"
-                    step="any"
+                    {...numberFilterProps}
                     className={filterInputClass}
                     placeholder="Max"
                     value={filters.retailMax ?? ""}
@@ -464,8 +470,7 @@ const ProductTable = forwardRef(
               <th>
                 <div className="flex flex-col gap-1">
                   <Input
-                    type="number"
-                    step="any"
+                    {...numberFilterProps}
                     className={filterInputClass}
                     placeholder="Min"
                     value={filters.discountPriceMin ?? ""}
@@ -477,8 +482,7 @@ const ProductTable = forwardRef(
                     }
                   />
                   <Input
-                    type="number"
-                    step="any"
+                    {...numberFilterProps}
                     className={filterInputClass}
                     placeholder="Max"
                     value={filters.discountPriceMax ?? ""}
@@ -525,7 +529,7 @@ const ProductTable = forwardRef(
               <th>
                 <div className="flex flex-col gap-1">
                   <Input
-                    type="number"
+                    {...numberFilterProps}
                     step={1}
                     min={0}
                     className={filterInputClass}
@@ -539,7 +543,7 @@ const ProductTable = forwardRef(
                     }
                   />
                   <Input
-                    type="number"
+                    {...numberFilterProps}
                     step={1}
                     min={0}
                     className={filterInputClass}
