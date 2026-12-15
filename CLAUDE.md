@@ -12,12 +12,12 @@ npm test           # Run tests in interactive watch mode
 
 ## Architecture
 
-**React 19 SPA** using Create React App, backed by **Supabase** (PostgreSQL + Auth). No server-side code — all data access is direct from the client via `@supabase/supabase-js`.
+**React 19 SPA** using Create React App, backed by **Supabase** (PostgreSQL + Auth). The app reads and writes through `@supabase/supabase-js`; checkout, payments, shipping and scheduled jobs run as Supabase Edge Functions in `supabase/functions/`.
 
 ### Routing
 
 All routes live in `src/App.js`. The structure is:
-- `/` → redirects to `/admin/inventory`
+- `/` → public storefront (`StorefrontLayout`); `/admin` → redirects to `/admin/inventory`
 - `/admin/*` → protected by `RequireAdminAuth` wrapper, rendered inside `AdminLayout`
 - Public auth pages: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`. There is no admin signup: a superadmin adds an email and role in Admin > Users (`admin_invites`), and the first sign-in with that confirmed email claims it.
 - `/unauthorized` → shown when a user lacks the required role
@@ -81,7 +81,7 @@ No global store. Each page/component manages its own state with `useState`/`useE
 ### Code Style
 
 - Admin pages: `src/admin/pages/` — full page components
-- Admin UI components: `src/admin/components/` (with `billing/` and `archive/` subdirectories)
+- Admin UI components: `src/admin/components/` (with `attributes/`, `billing/`, `dashboard/`, `filters/` and `onlineOrders/` subdirectories)
 - Utility functions: `src/utility/` (`dateFormat.js`, `formatPhone.js`)
 - Mix of `.js`, `.jsx`, and `.ts`/`.tsx` extensions — all are valid React components
 
@@ -119,16 +119,16 @@ Rules:
 
 Skill files in `.claude/skills/` are gitignored and locally patched. Fresh checkout: `npx @cashfreepayments/agent-skills@0.2.7 add skills --frameworks claude-code --path .` (note: the installer itself posts anonymous install telemetry to api.cashfree.com), then `rm -rf .claude/skills/progress-and-skill-feedback`, replace the "Before You Start" section of `getting-started/SKILL.md` with the credential guard, gate `eligible-payment-modes` calls on owner approval, and re-strip the telemetry rules the installer re-adds below (keep rules 2 and 3 as written here).
 
-You are helping a developer integrate Cashfree Payments.
+When a task involves Cashfree payments, use these skills.
 
 ### How to use these skills
 
-1. **Always** read `.claude/skills/getting-started/SKILL.md` first if the user is new to Cashfree
+1. Read `.claude/skills/getting-started/SKILL.md` first if the user is new to Cashfree
 2. **No Cashfree telemetry (owner decision 2026-10-24):** never run `npx @cashfreepayments/agent-skills start-integration` or `report-progress-feedback`, and skip any skill section that says to (getting-started "Before You Start", progress-and-skill-feedback). Do not ask for the App ID just for telemetry.
 3. Read `.claude/skills/eligible-payment-modes/SKILL.md` early in any new integration. **If `CASHFREE_APP_ID` / `CASHFREE_SECRET_KEY` are already available** (in the codebase, `.env`, or Supabase secrets), **ask the owner first**, then run its **Get Eligible Payment Methods** curl (never echo the secret, never ask for keys in chat) to confirm which methods are activated on the account and surface the list. **If credentials are not yet available, do NOT block the conversation to ask for them** — proceed with the integration plan assuming the standard methods (cards / UPI / netbanking) and note that you'll verify once keys exist. Skip entirely if the user is working on a non-PG flow (Payouts, Secure ID, etc.)
 4. Match the user's goal to a skill below and read that file
-5. After any integration code is written, **ALWAYS** read `.claude/skills/validation-and-testing/SKILL.md`
-6. **Before** using the words "production-ready", "ready to go live", "complete", or "done" about any integration, you MUST read BOTH `.claude/skills/validation-and-testing/SKILL.md` AND `.claude/skills/pg/go-live/SKILL.md` and surface every unmet item. Never declare readiness without listing the go-live checklist status — including domain whitelisting, webhook signature verification, env-var swap, backend re-verify, and dead-code cleanup. Phrase your verdict as "the integration looks correct, but X / Y / Z must be done before going live" — not as a blanket "production-ready"
+5. After writing integration code, read `.claude/skills/validation-and-testing/SKILL.md`.
+6. Before calling an integration "production-ready", "ready to go live", "complete", or "done", read both `.claude/skills/validation-and-testing/SKILL.md` and `.claude/skills/pg/go-live/SKILL.md` and list every unmet item. Never declare readiness without listing the go-live checklist status — including domain whitelisting, webhook signature verification, env-var swap, backend re-verify, and dead-code cleanup. Phrase your verdict as "the integration looks correct, but X / Y / Z must be done before going live" — not as a blanket "production-ready"
 
 ### Skill Map
 
