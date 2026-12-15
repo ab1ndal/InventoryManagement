@@ -7,12 +7,15 @@ import { Button } from "../../components/ui/button";
 import { toast } from "sonner";
 import { logActivity } from "../../lib/activityLog";
 import SupplierTransactionDialog from "./SupplierTransactionDialog";
+import { FilterBar, FilterSelect, countActiveFilters } from "./filters/FilterControls";
+
+// "" = all suppliers / all types.
+const INITIAL_FILTERS = { supplier: "", type: "" };
 
 export default function SupplierTransactionsTab() {
   const [transactions, setTransactions] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
-  const [filterSupplier, setFilterSupplier] = useState("");
-  const [filterType, setFilterType] = useState("");
+  const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [loading, setLoading] = useState(true);
   const [txnDialogOpen, setTxnDialogOpen] = useState(false);
   const [txnSupplier, setTxnSupplier] = useState(null);
@@ -115,8 +118,8 @@ export default function SupplierTransactionsTab() {
   };
 
   const filtered = transactions.filter((t) => {
-    if (filterSupplier && String(t.supplier_id) !== filterSupplier) return false;
-    if (filterType && t.type !== filterType) return false;
+    if (filters.supplier && String(t.supplier_id) !== filters.supplier) return false;
+    if (filters.type && t.type !== filters.type) return false;
     return true;
   });
 
@@ -130,29 +133,35 @@ export default function SupplierTransactionsTab() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-3 items-center justify-between">
-        <div className="flex gap-2 flex-wrap">
-          <select
-            value={filterSupplier}
-            onChange={(e) => setFilterSupplier(e.target.value)}
-            className="border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+        <FilterBar
+          className="!mb-0 flex-1"
+          activeCount={countActiveFilters(filters, INITIAL_FILTERS)}
+          onClear={() => setFilters(INITIAL_FILTERS)}
+        >
+          <FilterSelect
+            label="Supplier"
+            className="!w-auto"
+            value={filters.supplier}
+            onChange={(v) => setFilters((prev) => ({ ...prev, supplier: v }))}
           >
             <option value="">All Suppliers</option>
             {suppliers.map((s) => (
               <option key={s.supplierid} value={String(s.supplierid)}>{s.name}</option>
             ))}
-          </select>
-          <select
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-            className="border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          </FilterSelect>
+          <FilterSelect
+            label="Type"
+            className="!w-auto"
+            value={filters.type}
+            onChange={(v) => setFilters((prev) => ({ ...prev, type: v }))}
           >
             <option value="">All Types</option>
             <option value="bill">Bill</option>
             <option value="payment">Payment</option>
             <option value="advance">Advance</option>
             <option value="return">Return</option>
-          </select>
-        </div>
+          </FilterSelect>
+        </FilterBar>
         <Button
           size="sm"
           onClick={() => {

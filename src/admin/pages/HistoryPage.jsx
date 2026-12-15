@@ -2,6 +2,14 @@ import React, { useCallback, useEffect, useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
 import { formatDateTimeIST } from "../../utility/dateFormat";
 import { toast } from "sonner";
+import { useTableFilters } from "../hooks/useTableFilters";
+import {
+  FilterBar,
+  FilterSelect,
+  FilterText,
+  countActiveFilters,
+  filterControlClass,
+} from "../components/filters/FilterControls";
 
 const PAGE_SIZE = 50;
 
@@ -10,6 +18,9 @@ const ENTITY_TYPES = [
   "product", "variant", "stock", "mockup", "bill", "customer",
   "supplier", "supplier_bill", "discount", "category", "user", "salesperson",
 ];
+
+// Module-level so the reference stays stable for useTableFilters' reset.
+const INITIAL_FILTERS = { actor: "", action: "", entityType: "", dateFrom: "", dateTo: "", search: "" };
 
 const actionBadge = {
   create: "bg-green-100 text-green-700",
@@ -24,13 +35,9 @@ export default function HistoryPage() {
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState([]);
 
-  // filters
-  const [actor, setActor] = useState("");
-  const [action, setAction] = useState("");
-  const [entityType, setEntityType] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [search, setSearch] = useState("");
+  // The query reads the debounced copy so typing in search fetches once, after a pause.
+  const { filters, setFilter, debouncedFilters, resetFilters } = useTableFilters(INITIAL_FILTERS);
+  const { actor, action, entityType, dateFrom, dateTo, search } = debouncedFilters;
 
   useEffect(() => {
     (async () => {
@@ -85,38 +92,53 @@ export default function HistoryPage() {
   }, [actor, action, entityType, dateFrom, dateTo, search]);
 
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
-  const inputCls =
-    "border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500";
+  const activeCount = countActiveFilters(filters, INITIAL_FILTERS);
 
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">History Log</h1>
 
-      <div className="flex flex-wrap gap-2 items-center">
-        <select className={inputCls} value={actor} onChange={(e) => setActor(e.target.value)}>
+      <FilterBar activeCount={activeCount} onClear={resetFilters}>
+        <FilterSelect label="User" className="w-fit" value={filters.actor} onChange={(v) => setFilter("actor", v)}>
           <option value="">All users</option>
           {users.map((u) => (
             <option key={u.id} value={u.id}>{u.email}</option>
           ))}
-        </select>
-        <select className={inputCls} value={action} onChange={(e) => setAction(e.target.value)}>
+        </FilterSelect>
+        <FilterSelect label="Action" className="w-fit" value={filters.action} onChange={(v) => setFilter("action", v)}>
           <option value="">All actions</option>
           {ACTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
-        </select>
-        <select className={inputCls} value={entityType} onChange={(e) => setEntityType(e.target.value)}>
+        </FilterSelect>
+        <FilterSelect label="Type" className="w-fit" value={filters.entityType} onChange={(v) => setFilter("entityType", v)}>
           <option value="">All types</option>
           {ENTITY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <input type="date" className={inputCls} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-        <input type="date" className={inputCls} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-        <input
-          type="text"
+        </FilterSelect>
+        <label className="flex items-center gap-1 text-sm text-gray-600">
+          From
+          <input
+            type="date"
+            className={`${filterControlClass} w-fit`}
+            value={filters.dateFrom}
+            onChange={(e) => setFilter("dateFrom", e.target.value)}
+          />
+        </label>
+        <label className="flex items-center gap-1 text-sm text-gray-600">
+          To
+          <input
+            type="date"
+            className={`${filterControlClass} w-fit`}
+            value={filters.dateTo}
+            onChange={(e) => setFilter("dateTo", e.target.value)}
+          />
+        </label>
+        <FilterText
+          label="Search summary"
           placeholder="Search summary…"
-          className={`${inputCls} flex-1 min-w-[180px]`}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          className="flex-1 min-w-[180px]"
+          value={filters.search}
+          onChange={(v) => setFilter("search", v)}
         />
-      </div>
+      </FilterBar>
 
       <div className="bg-white rounded shadow overflow-x-auto">
         <table className="min-w-full text-sm">

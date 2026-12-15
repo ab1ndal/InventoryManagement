@@ -6,6 +6,7 @@ import ProductEditDialog from "../components/ProductEditDialog";
 import { Button } from "../../components/ui/button";
 import { useToast } from "../../components/hooks/use-toast";
 import { useTableFilters } from "../hooks/useTableFilters";
+import { FilterBar, countActiveFilters } from "../components/filters/FilterControls";
 import { logActivity } from "../../lib/activityLog";
 import { variantLabel } from "../../utility/activitySummary";
 // import styling
@@ -156,7 +157,11 @@ const InventoryPage = () => {
     <div>
       <div className="flex justify-between items-center m-4 gap-4">
         <Button onClick={() => setAddDialogOpen(true)}>+ Add Product</Button>
-        <div className="flex items-center gap-4">
+        <FilterBar
+          className="!mb-0"
+          activeCount={countActiveFilters(filters, INITIAL_FILTERS)}
+          onClear={resetFilters}
+        >
           <Button
             variant={filters.needsTitle ? "default" : "secondary"}
             aria-pressed={filters.needsTitle}
@@ -164,10 +169,7 @@ const InventoryPage = () => {
           >
             Live products needing a title
           </Button>
-          <Button variant="secondary" onClick={resetFilters}>
-            Clear Filters
-          </Button>
-        </div>
+        </FilterBar>
       </div>
       <ProductTable
         ref={tableRef}

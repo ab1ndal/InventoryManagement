@@ -9,7 +9,7 @@ import { isWebsiteMethod, receivedAmount } from "./billing/paymentHelpers";
 import { round2 } from "./billing/billUtils";
 import { BILL_STATUS, isDraft, isCancelled, isLiveSale } from "../lib/billStatus";
 import { useToast } from "../../components/hooks/use-toast";
-import { Input } from "../../components/ui/input";
+import { FilterBar, FilterSelect, FilterText, countActiveFilters, filterControlClass } from "./filters/FilterControls";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../components/ui/dialog";
 import ReturnReceiptView from "./billing/ReturnReceiptView";
 import { generateInvoicePdf } from "./billing/generateInvoicePdf";
@@ -63,6 +63,9 @@ const DELETE_ERRORS = {
   BILL_HOLDS_MONEY: "This draft has a payment or credit on it. Cancel it instead, so that is handed back.",
 };
 
+// What Clear filters goes back to: no search, every type, every status.
+const INITIAL_FILTERS = { search: "", type: "all", statuses: [] };
+
 // Cancelled bills are locked: a sale is redone as a new bill.
 const isEditableBill = (bill) => !isCancelled(bill);
 
@@ -72,10 +75,10 @@ export default function BillTable({ onEdit }) {
   const [bills, setBills] = useState([]);
   const [hasNextPage, setHasNextPage] = useState(false);
   const [page, setPage] = useState(1);
-  const [searchInput, setSearchInput] = useState("");
-  const [filters, setFilters] = useState({ search: "" });
-  const [typeFilter, setTypeFilter] = useState("all"); // 'all' | 'bos' | 'invoice'
-  const [statusFilter, setStatusFilter] = useState([]); // empty = every status
+  const [searchInput, setSearchInput] = useState(INITIAL_FILTERS.search);
+  const [filters, setFilters] = useState({ search: INITIAL_FILTERS.search });
+  const [typeFilter, setTypeFilter] = useState(INITIAL_FILTERS.type); // 'all' | 'bos' | 'invoice'
+  const [statusFilter, setStatusFilter] = useState(INITIAL_FILTERS.statuses); // empty = every status
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const statusMenuRef = useRef(null);
   const [sort, setSort] = useState({ key: "bill_number", dir: "desc" });
@@ -328,6 +331,20 @@ export default function BillTable({ onEdit }) {
     );
   };
 
+  const activeFilterCount = countActiveFilters(
+    { search: searchInput, type: typeFilter, statuses: statusFilter },
+    INITIAL_FILTERS
+  );
+
+  // The search is reset past its debounce too, so Clear reloads once rather than twice.
+  const clearFilters = () => {
+    setPage(1);
+    setSearchInput(INITIAL_FILTERS.search);
+    setFilters({ search: INITIAL_FILTERS.search });
+    setTypeFilter(INITIAL_FILTERS.type);
+    setStatusFilter(INITIAL_FILTERS.statuses);
+  };
+
   const statusButtonLabel =
     statusFilter.length === 0
       ? "All"
@@ -571,28 +588,30 @@ export default function BillTable({ onEdit }) {
   return (
     <div className="space-y-3">
       {/* Filters */}
-      <div className="flex flex-wrap gap-2 items-center">
-        <Input
+      <FilterBar activeCount={activeFilterCount} onClear={clearFilters}>
+        <FilterText
+          label="Search bills"
           placeholder="Search by bill #, customer name, or phone"
           value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
+          onChange={setSearchInput}
           className="max-w-xs"
         />
-        <select
+        <FilterSelect
+          label="Bill type"
           value={typeFilter}
-          onChange={(e) => { setPage(1); setTypeFilter(e.target.value); }}
-          className="border rounded px-2 py-1 text-sm"
+          onChange={(v) => { setPage(1); setTypeFilter(v); }}
+          className="w-fit"
         >
           <option value="all">All types</option>
           <option value="bos">Bill of Supply</option>
           <option value="invoice">Tax Invoice</option>
-        </select>
+        </FilterSelect>
         <div className="relative" ref={statusMenuRef}>
           <button
             type="button"
             onClick={() => setStatusMenuOpen((o) => !o)}
             aria-expanded={statusMenuOpen}
-            className="border rounded px-2 py-1 text-sm bg-white"
+            className={`${filterControlClass} w-fit whitespace-nowrap`}
           >
             Status: {statusButtonLabel} ▾
           </button>
@@ -620,7 +639,7 @@ export default function BillTable({ onEdit }) {
             </div>
           )}
         </div>
-      </div>
+      </FilterBar>
 
       {/* Table */}
       <div className="border rounded-2xl overflow-x-auto">
