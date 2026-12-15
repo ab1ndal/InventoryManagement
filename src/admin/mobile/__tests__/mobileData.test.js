@@ -1,4 +1,4 @@
-import { listNewestProducts, getProductForPhotos } from "../mobileData";
+import { listNewestProducts, getProductForPhotos, listSizeCodes } from "../mobileData";
 import { fakeSupabase } from "../../lib/testing/fakeSupabase";
 
 const now = new Date(2026, 11, 3);
@@ -91,4 +91,10 @@ describe("searchProducts", () => {
     await expect(searchProducts(client, " ,. ")).resolves.toEqual([]);
     expect(client.calls).toHaveLength(0);
   });
+});
+
+test("size codes come in the shop's size order", async () => {
+  const client = fakeSupabase({ "sizes.select": { data: [{ code: "S" }, { code: "M" }], error: null } });
+  expect(await listSizeCodes(client)).toEqual(["S", "M"]);
+  expect(client.calls.find((c) => c.table === "sizes")).toBeTruthy();
 });

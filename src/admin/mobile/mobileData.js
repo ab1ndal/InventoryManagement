@@ -70,7 +70,7 @@ export async function listNewestProducts(client, { count = 10, now = new Date() 
 export async function getProductForPhotos(client, productId) {
   const { data, error } = await client
     .from("products_admin")
-    .select("productid, categoryid, producturl")
+    .select("productid, name, unit_type, categoryid, producturl")
     .eq("productid", productId)
     .maybeSingle();
   if (error) throw error;
@@ -84,6 +84,13 @@ export async function listColorCodes(client) {
   const { data, error } = await client.from("colors").select("code").order("code");
   if (error) throw error;
   return (data ?? []).map((c) => c.code);
+}
+
+/** Size codes from the sizes table, in the shop's size order. */
+export async function listSizeCodes(client) {
+  const { data, error } = await client.from("sizes").select("code").order("sort_order");
+  if (error) throw error;
+  return (data ?? []).map((s) => s.code);
 }
 
 /**

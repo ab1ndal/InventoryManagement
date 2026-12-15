@@ -2,10 +2,20 @@ import React, { useEffect, useState } from "react";
 import { supabase } from "lib/supabaseClient";
 import { Button } from "../../components/ui/button";
 import { createDraftProduct, listCategories } from "../lib/products";
-import PhotoStep, { flattenPhotoGroups, newPhotoGroup, photoGroupColors } from "./PhotoStep";
+import { defaultSizeFor } from "../components/ProductEditDialog";
+import PhotoStep, {
+  flattenPhotoGroups,
+  hasIncompleteStock,
+  newPhotoGroup,
+  photoGroupColors,
+  stockEntries,
+} from "./PhotoStep";
 import UploadList from "./UploadList";
+import StockAddList from "./StockAddList";
 import { usePhotoUploads } from "./usePhotoUploads";
+import { useStockAdds } from "./useStockAdds";
 import { useColorCodes } from "./useColorCodes";
+import { useSizeCodes } from "./useSizeCodes";
 import FillDetails from "./FillDetails";
 import { errorText, field, mutedText, primaryButton } from "./ui";
 
@@ -72,13 +82,18 @@ function CategoryStep({ onPick }) {
   );
 }
 
+const piecesText = (n) => `${n} piece${n === 1 ? "" : "s"}`;
+
 /**
- * /admin/m/add: pick a category, add photos, Save. Save creates the product first; only
- * once it exists (and its BC code is on screen) do the photos upload.
+ * /admin/m/add: pick a category, add photos (and, per colour, sizes with stock), Save.
+ * Save creates the product first; only once it exists (and its BC code is on screen) do
+ * the photos upload and the stock go in.
  */
 export default function MobileAddItemPage() {
   const colors = useColorCodes();
+  const sizes = useSizeCodes();
   const uploads = usePhotoUploads();
+  const stock = useStockAdds();
   const [category, setCategory] = useState(null);
   const [groups, setGroups] = useState(() => [newPhotoGroup()]);
   const [saving, setSaving] = useState(false);
@@ -86,6 +101,11 @@ export default function MobileAddItemPage() {
   const [productId, setProductId] = useState(null);
 
   const photos = flattenPhotoGroups(groups);
+  const entries = stockEntries(groups);
+  const pieces = entries.reduce((sum, e) => sum + e.quantity, 0);
+  const incomplete = hasIncompleteStock(groups);
+  // A new draft has no name yet: the category stands in for it in the History line.
+  const stockProduct = (id) => ({ productid: id, name: category.name, unit_type: "piece" });
 
   const save = async () => {
     setSaving(true);
@@ -101,11 +121,13 @@ export default function MobileAddItemPage() {
     }
     setProductId(id);
     setSaving(false);
+    stock.start(stockProduct(id), entries);
     uploads.start(id, photos);
   };
 
   const startOver = () => {
     uploads.reset();
+    stock.reset();
     setProductId(null);
     setCategory(null);
     setGroups([newPhotoGroup()]);
@@ -122,8 +144,9 @@ export default function MobileAddItemPage() {
           </p>
           <p className={`mt-1 text-base ${mutedText}`}>{category.name}</p>
         </div>
+        <StockAddList stock={stock} onRetry={() => stock.retry(stockProduct(productId))} />
         <UploadList uploads={uploads} onRetry={(ids) => uploads.retry(productId, ids)} />
-        {uploads.finished && (
+        {uploads.finished && stock.finished && (
           <>
             <FillDetails productId={productId} prefillColors={photoGroupColors(groups)} />
             <Button type="button" className={`h-14 w-full text-lg ${primaryButton}`} onClick={startOver}>
@@ -145,19 +168,33 @@ export default function MobileAddItemPage() {
           Change
         </Button>
       </div>
-      <PhotoStep groups={groups} onChange={setGroups} colors={colors} disabled={saving} />
+      <PhotoStep
+        groups={groups}
+        onChange={setGroups}
+        colors={colors}
+        sizes={sizes}
+        defaultSize={defaultSizeFor([category], category.categoryid)}
+        disabled={saving}
+      />
       {saveError && (
         <p role="alert" className={errorText}>
-          Could not create the item: {saveError}. No photos were uploaded.
+          Could not create the item: {saveError}. Nothing was saved.
         </p>
+      )}
+      {incomplete && (
+        <p className={errorText}>Each size line needs a size and a whole number above 0, or remove it.</p>
       )}
       <Button
         type="button"
         className={`h-14 w-full text-lg ${primaryButton}`}
-        disabled={saving || photos.length === 0}
+        disabled={saving || photos.length === 0 || incomplete}
         onClick={save}
       >
-        {saving ? "Saving…" : saveError ? "Retry" : `Save (${photos.length} photo${photos.length === 1 ? "" : "s"})`}
+        {saving
+          ? "Saving…"
+          : saveError
+            ? "Retry"
+            : `Save (${photos.length} photo${photos.length === 1 ? "" : "s"}${pieces ? `, ${piecesText(pieces)}` : ""})`}
       </Button>
     </div>
   );
