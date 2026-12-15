@@ -8,6 +8,7 @@ import PhotoStep, { flattenPhotoGroups, newPhotoGroup } from "./PhotoStep";
 import UploadList from "./UploadList";
 import { usePhotoUploads } from "./usePhotoUploads";
 import { useColorCodes } from "./useColorCodes";
+import FillDetails from "./FillDetails";
 
 /** /admin/m/item/:productId: add more photos to an existing BC code. */
 export default function MobileItemPage() {
@@ -58,6 +59,9 @@ export default function MobileItemPage() {
         </p>
         <p className="text-base text-gray-600">{product.category_name ?? "No category"}</p>
       </div>
+
+      {/* Not while photos upload: the upload sets the Drive link this form would save over. */}
+      {!uploading && <FillDetails productId={product.productid} />}
 
       {uploading ? (
         <>

@@ -85,3 +85,33 @@ export async function listColorCodes(client) {
   if (error) throw error;
   return (data ?? []).map((c) => c.code);
 }
+
+/**
+ * Everything ProductEditDialog needs for one product, or null when the code does not
+ * exist: the full product row, its variants, the categories, and whether the signed-in
+ * user is a superadmin (who sees cost prices). Same reads as the desktop inventory.
+ */
+export async function getProductForEdit(client, productId) {
+  const [productRes, variantsRes, categoriesRes, userRes] = await Promise.all([
+    client.from("products_admin").select("*").eq("productid", productId).maybeSingle(),
+    client.from("productsizecolors").select("*").eq("productid", productId),
+    client.from("categories").select("*"),
+    client.auth.getUser(),
+  ]);
+  for (const res of [productRes, variantsRes, categoriesRes]) if (res.error) throw res.error;
+  if (!productRes.data) return null;
+
+  const uid = userRes.data?.user?.id;
+  let isSuperAdmin = false;
+  if (uid) {
+    const { data, error } = await client.from("profiles").select("role").eq("id", uid).maybeSingle();
+    if (error) throw error;
+    isSuperAdmin = data?.role === "superadmin";
+  }
+  return {
+    product: productRes.data,
+    variants: variantsRes.data ?? [],
+    categories: categoriesRes.data ?? [],
+    isSuperAdmin,
+  };
+}

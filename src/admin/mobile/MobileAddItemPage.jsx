@@ -6,6 +6,7 @@ import PhotoStep, { flattenPhotoGroups, newPhotoGroup } from "./PhotoStep";
 import UploadList from "./UploadList";
 import { usePhotoUploads } from "./usePhotoUploads";
 import { useColorCodes } from "./useColorCodes";
+import FillDetails from "./FillDetails";
 
 function CategoryStep({ onPick }) {
   const [state, setState] = useState({ status: "loading", categories: [] });
@@ -105,9 +106,12 @@ export default function MobileAddItemPage() {
         </div>
         <UploadList uploads={uploads} onRetry={(ids) => uploads.retry(productId, ids)} />
         {uploads.finished && (
-          <Button type="button" className="h-14 w-full text-lg" onClick={startOver}>
-            Add another item
-          </Button>
+          <>
+            <FillDetails productId={productId} />
+            <Button type="button" className="h-14 w-full text-lg" onClick={startOver}>
+              Add another item
+            </Button>
+          </>
         )}
       </div>
     );
