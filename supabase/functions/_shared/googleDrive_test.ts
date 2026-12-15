@@ -1,0 +1,109 @@
+import { assert, assertEquals, assertRejects } from "@std/assert";
+import { createDrive, DriveError, driveFromEnv, escapeQueryValue, TOKEN_URL } from "./googleDrive.ts";
+import { fakeGoogle } from "./googleDrive_fakes.ts";
+
+const CONFIG = { clientId: "cid", clientSecret: "secret", refreshToken: "refresh", rootId: "root" };
+
+Deno.test("escapeQueryValue escapes backslash then quote", () => {
+  assertEquals(escapeQueryValue(`Men's \\ Kurta`), `Men\\'s \\\\ Kurta`);
+});
+
+Deno.test("accessToken uses refresh grant and caches until 60s before expiry", async () => {
+  const g = fakeGoogle();
+  let clock = 0;
+  const drive = createDrive({ ...CONFIG, fetch: g.fetch, now: () => clock });
+  assertEquals(await drive.accessToken(), "tok-1");
+  const form = new URLSearchParams(String(g.calls[0].body));
+  assertEquals(form.get("grant_type"), "refresh_token");
+  assertEquals(form.get("refresh_token"), "refresh");
+  assertEquals(form.get("client_id"), "cid");
+  clock = 3_539_000;
+  assertEquals(await drive.accessToken(), "tok-1");
+  await drive.findOrCreateFolder("A", "root");
+  assertEquals(g.tokenCount(), 1);
+  clock = 3_540_000;
+  assertEquals(await drive.accessToken(), "tok-2");
+});
+
+Deno.test("findOrCreateFolder reuses an existing folder with a quoted name", async () => {
+  const g = fakeGoogle({ folders: { "root/Men's": "existing" } });
+  const drive = createDrive({ ...CONFIG, fetch: g.fetch });
+  assertEquals(await drive.findOrCreateFolder("Men's", "root"), "existing");
+  const list = new URL(g.calls[1].url);
+  assert(list.searchParams.get("q")!.includes(`name = 'Men\\'s'`));
+  assert(list.searchParams.get("q")!.includes("trashed = false"));
+  assertEquals(list.searchParams.get("supportsAllDrives"), "true");
+  assertEquals(list.searchParams.get("includeItemsFromAllDrives"), "true");
+  assertEquals(g.calls[1].headers.get("authorization"), "Bearer tok-1");
+  assertEquals(g.calls.length, 2);
+});
+
+Deno.test("findOrCreateFolder creates a missing folder under the parent", async () => {
+  const g = fakeGoogle();
+  const drive = createDrive({ ...CONFIG, fetch: g.fetch });
+  const id = await drive.findOrCreateFolder("Kurti", "root");
+  assertEquals(g.folders["root/Kurti"], id);
+  const create = g.calls[2];
+  assertEquals(create.method, "POST");
+  assertEquals(JSON.parse(String(create.body)), {
+    name: "Kurti",
+    mimeType: "application/vnd.google-apps.folder",
+    parents: ["root"],
+  });
+});
+
+Deno.test("uploadFile sends a multipart body with metadata and bytes", async () => {
+  const g = fakeGoogle();
+  const drive = createDrive({ ...CONFIG, fetch: g.fetch });
+  const id = await drive.uploadFile("parent", "a.jpg", "image/jpeg", new Uint8Array([1, 2, 3]));
+  assertEquals(id, "file-1");
+  const up = g.calls[1];
+  assertEquals(new URL(up.url).searchParams.get("uploadType"), "multipart");
+  assert(up.headers.get("content-type")!.startsWith("multipart/related; boundary="));
+  const text = new TextDecoder().decode(up.body as Uint8Array);
+  assert(text.includes(`{"name":"a.jpg","parents":["parent"]}`));
+  assert(text.includes("content-type: image/jpeg\r\n\r\n\u0001\u0002\u0003\r\n"));
+});
+
+Deno.test("a Google error carries its status and message", async () => {
+  const g = fakeGoogle({
+    fail: (c) =>
+      c.url.includes("/upload/")
+        ? new Response(JSON.stringify({ error: { code: 403, message: "The user's Drive storage quota has been exceeded." } }), {
+          status: 403,
+        })
+        : null,
+  });
+  const drive = createDrive({ ...CONFIG, fetch: g.fetch });
+  const err = await assertRejects(() => drive.uploadFile("p", "a.jpg", "image/jpeg", new Uint8Array([1])), DriveError);
+  assertEquals(err.status, 403);
+  assert(err.message.includes("storage quota has been exceeded"));
+});
+
+Deno.test("a token refresh error carries the OAuth error description", async () => {
+  const g = fakeGoogle({
+    fail: (c) =>
+      c.url === TOKEN_URL
+        ? new Response(JSON.stringify({ error: "invalid_grant", error_description: "Token has been expired or revoked." }), {
+          status: 400,
+        })
+        : null,
+  });
+  const drive = createDrive({ ...CONFIG, fetch: g.fetch });
+  const err = await assertRejects(() => drive.accessToken(), DriveError);
+  assertEquals(err.status, 400);
+  assert(err.message.includes("invalid_grant: Token has been expired or revoked."));
+});
+
+Deno.test("driveFromEnv is null when any secret is missing", () => {
+  const env: Record<string, string> = {
+    GOOGLE_OAUTH_CLIENT_ID: "a",
+    GOOGLE_OAUTH_CLIENT_SECRET: "b",
+    GOOGLE_DRIVE_REFRESH_TOKEN: "c",
+    DRIVE_PHOTOS_ROOT_ID: "d",
+  };
+  assertEquals(driveFromEnv((n) => env[n])?.rootId, "d");
+  for (const key of Object.keys(env)) {
+    assertEquals(driveFromEnv((n) => (n === key ? "" : env[n])), null);
+  }
+});

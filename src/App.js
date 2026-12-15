@@ -45,6 +45,10 @@ const DashboardPage = lazy(() => import("./admin/pages/DashboardPage"));
 const HistoryPage = lazy(() => import("./admin/pages/HistoryPage"));
 const OnlineOrdersPage = lazy(() => import("./admin/pages/OnlineOrdersPage"));
 const ReviewsPage = lazy(() => import("./admin/pages/ReviewsPage"));
+const MobileLayout = lazy(() => import("./admin/mobile/MobileLayout"));
+const MobileHomePage = lazy(() => import("./admin/mobile/MobileHomePage"));
+const MobileAddItemPage = lazy(() => import("./admin/mobile/MobileAddItemPage"));
+const MobileItemPage = lazy(() => import("./admin/mobile/MobileItemPage"));
 
 // Pages no search visitor lands on: they stay out of the first download, which also keeps zod and
 // react-hook-form away from shoppers who never reach checkout. Public pages stay eager, because a late
@@ -132,6 +136,12 @@ function App() {
               <Route path="suppliers" element={<SuppliersPage />} />
               <Route path="reviews" element={<ReviewsPage />} />
               <Route path="admin-hub" element={<AdminPage />} />
+            </Route>
+            {/* Phone "Add item" screens: own shell, no desktop sidebar */}
+            <Route path="m" element={<MobileLayout />}>
+              <Route index element={<MobileHomePage />} />
+              <Route path="add" element={<MobileAddItemPage />} />
+              <Route path="item/:productId" element={<MobileItemPage />} />
             </Route>
           </Route>
         </Routes>

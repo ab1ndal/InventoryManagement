@@ -1,0 +1,93 @@
+import React, { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { supabase } from "lib/supabaseClient";
+import { Button } from "../../components/ui/button";
+import { normalizeProductCode } from "../lib/products";
+import { getProductForPhotos } from "./mobileData";
+import PhotoStep, { flattenPhotoGroups, newPhotoGroup } from "./PhotoStep";
+import UploadList from "./UploadList";
+import { usePhotoUploads } from "./usePhotoUploads";
+import { useColorCodes } from "./useColorCodes";
+
+/** /admin/m/item/:productId: add more photos to an existing BC code. */
+export default function MobileItemPage() {
+  const productId = normalizeProductCode(useParams().productId);
+  const colors = useColorCodes();
+  const uploads = usePhotoUploads();
+  const [state, setState] = useState({ status: "loading", product: null });
+  const [groups, setGroups] = useState(() => [newPhotoGroup()]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getProductForPhotos(supabase, productId)
+      .then((product) => !cancelled && setState({ status: product ? "ready" : "missing", product }))
+      .catch((err) => {
+        console.error("[mobile] product load failed", { productId, message: err.message });
+        if (!cancelled) setState({ status: "error", product: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [productId]);
+
+  if (state.status === "loading") return <p className="text-gray-500">Loading…</p>;
+  if (state.status !== "ready") {
+    return (
+      <div className="space-y-3">
+        <p role="alert" className="text-base text-red-700">
+          {state.status === "missing"
+            ? `${productId} is not in the system. Check the code on the tag.`
+            : "Could not load this item. Check the internet and try again."}
+        </p>
+        <Button asChild variant="outline" className="h-12 w-full text-base">
+          <Link to="/admin/m">Back to home</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  const photos = flattenPhotoGroups(groups);
+  const { product } = state;
+  const uploading = uploads.items.length > 0;
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border bg-white p-4">
+        <p data-testid="item-code" className="font-mono text-3xl font-bold">
+          {product.productid}
+        </p>
+        <p className="text-base text-gray-600">{product.category_name ?? "No category"}</p>
+      </div>
+
+      {uploading ? (
+        <>
+          <UploadList uploads={uploads} onRetry={(ids) => uploads.retry(product.productid, ids)} />
+          {uploads.finished && (
+            <Button
+              type="button"
+              className="h-14 w-full text-lg"
+              onClick={() => {
+                uploads.reset();
+                setGroups([newPhotoGroup()]);
+              }}
+            >
+              Add more photos
+            </Button>
+          )}
+        </>
+      ) : (
+        <>
+          <PhotoStep groups={groups} onChange={setGroups} colors={colors} />
+          <Button
+            type="button"
+            className="h-14 w-full text-lg"
+            disabled={photos.length === 0}
+            onClick={() => uploads.start(product.productid, photos)}
+          >
+            Upload {photos.length} photo{photos.length === 1 ? "" : "s"}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
