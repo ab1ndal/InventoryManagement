@@ -4,7 +4,7 @@ import { supabase } from "lib/supabaseClient";
 import { Button } from "../../components/ui/button";
 import { normalizeProductCode } from "../lib/products";
 import { getProductForPhotos } from "./mobileData";
-import PhotoStep, { flattenPhotoGroups, newPhotoGroup } from "./PhotoStep";
+import PhotoStep, { flattenPhotoGroups, newPhotoGroup, photoGroupColors } from "./PhotoStep";
 import UploadList from "./UploadList";
 import { usePhotoUploads } from "./usePhotoUploads";
 import { useColorCodes } from "./useColorCodes";
@@ -60,8 +60,11 @@ export default function MobileItemPage() {
         <p className="text-base text-gray-600">{product.category_name ?? "No category"}</p>
       </div>
 
-      {/* Not while photos upload: the upload sets the Drive link this form would save over. */}
-      {!uploading && <FillDetails productId={product.productid} />}
+      {/* Not while photos upload: the upload sets the Drive link this form would save over.
+          Once they finish, the form reloads the item fresh, so it is safe again. */}
+      {(!uploading || uploads.finished) && (
+        <FillDetails productId={product.productid} prefillColors={photoGroupColors(groups)} />
+      )}
 
       {uploading ? (
         <>

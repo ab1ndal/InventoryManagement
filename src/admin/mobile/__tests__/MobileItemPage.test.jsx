@@ -36,8 +36,10 @@ test("uploads new photos to the existing code", async () => {
   expect(await screen.findByTestId("item-code")).toHaveTextContent("BC25999");
   expect(screen.getByText("Saree")).toBeInTheDocument();
 
-  await screen.findByRole("option", { name: "Green", hidden: true });
-  fireEvent.change(screen.getByLabelText("Colour for group 1"), { target: { value: "Green" } });
+  // Colour is a searchable list: open it, type, pick.
+  fireEvent.click(screen.getByRole("button", { name: "Colour for group 1" }));
+  fireEvent.change(screen.getByPlaceholderText("Search…"), { target: { value: "gre" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Green" }));
   fireEvent.change(screen.getByLabelText("Take photo for group 1"), {
     target: { files: [new File(["a"], "a.jpg", { type: "image/jpeg" })] },
   });

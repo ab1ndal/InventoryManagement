@@ -8,9 +8,9 @@ import { getProductForEdit } from "./mobileData";
 /**
  * "Fill details" for one BC code: opens the desktop product form (category, fabric,
  * prices, description, sizes, colours, stock) and saves it the same way the desktop
- * inventory does.
+ * inventory does. Colours photographed on this screen start as variant rows.
  */
-export default function FillDetails({ productId }) {
+export default function FillDetails({ productId, prefillColors = [] }) {
   const [state, setState] = useState({ status: "idle", data: null });
   const [saved, setSaved] = useState(false);
   // Latest variants as stored: a retry after a partial stock failure must diff against
@@ -91,6 +91,7 @@ export default function FillDetails({ productId }) {
           categories={state.data.categories}
           onSave={save}
           isSuperAdmin={state.data.isSuperAdmin}
+          prefillColors={prefillColors}
         />
       )}
     </div>

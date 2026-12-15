@@ -9,6 +9,9 @@ module.exports = {
         banner: { raw: "(min-width: 768px), (orientation: landscape)" },
         // Landscape phones: too short for sticky chrome to leave room for the page.
         short: { raw: "(max-height: 500px)" },
+        // Phones in portrait (below `sm`). Tailwind's own `max-sm:` does not exist here:
+        // the raw screens above switch the max-* variants off.
+        phone: { max: "639px" },
       },
       colors: {
         primary: {

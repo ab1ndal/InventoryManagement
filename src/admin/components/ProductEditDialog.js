@@ -43,6 +43,18 @@ const variantSchema = z.object({
   stock: z.coerce.number().nonnegative(),
 });
 
+// Variant cells show their label only on a phone (stacked cards). On wider screens the
+// label is sr-only and the cell keeps no gap above the control, as the row looked before.
+const PHONE_LABEL_ITEM = "space-y-0 phone:space-y-2";
+
+// Categories whose new variants start as one free size (lowercased names).
+const FREE_SIZE_CATEGORIES = ["saree"];
+
+function defaultSizeFor(categories, categoryid) {
+  const name = categories.find((c) => c.categoryid === categoryid)?.name?.toLowerCase() || "";
+  return FREE_SIZE_CATEGORIES.includes(name) ? "FREE-SIZE" : "";
+}
+
 const formSchema = z.object({
   name: z.string().min(1),
   categoryid: z.string().nullable().optional(),
@@ -64,6 +76,9 @@ export default function ProductEditDialog({
   variants = [],
   onSave,
   isSuperAdmin = false,
+  // Colours already photographed on the phone: each one with no variant yet starts as
+  // a new row (stock 1, size to pick) so it is not typed in twice.
+  prefillColors = [],
 }) {
   const form = useForm({
     resolver: zodResolver(formSchema),
@@ -182,17 +197,28 @@ export default function ProductEditDialog({
         stock: variant.stock || 0,
       }));
 
+      const haveColors = new Set(mappedVariants.map((v) => v.color));
+      const prefilled = [...new Set(prefillColors)]
+        .filter((color) => color && !haveColors.has(color))
+        .map((color) => ({
+          variantid: crypto.randomUUID(),
+          size: defaultSizeFor(categories, product.categoryid),
+          color,
+          stock: 1,
+        }));
+
       form.reset({
         ...product,
-        variants: mappedVariants,
+        variants: [...mappedVariants, ...prefilled],
       });
+      // Prefilled rows are new, not originals: removing one must not delete anything.
       originalVariantsRef.current = mappedVariants;
       originalNamePartsRef.current = {
         fabric: product.fabric || "",
         categoryid: product.categoryid || "",
       };
     }
-  }, [form, open, product, variants]);
+  }, [form, open, product, variants, prefillColors, categories]);
 
   // Recompose the (hidden) name field from fabric + category, but only when it
   // should change — for an existing product that means fabric/category were
@@ -262,7 +288,7 @@ export default function ProductEditDialog({
 
   return (
     <Dialog open={open} onOpenChange={requestClose}>
-      <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto phone:inset-0 phone:max-h-dvh phone:translate-x-0 phone:translate-y-0 phone:p-4">
         <DialogHeader>
           <DialogTitle>
             {product?.productid ? "Edit Product" : "Add Product"}
@@ -282,7 +308,8 @@ export default function ProductEditDialog({
                   Product ID:{" "}
                   <span className="font-semibold">{product.productid}</span>
                 </span>
-                <div className="flex gap-2">
+                {/* Phone: the pinned bar at the bottom has these. */}
+                <div className="flex gap-2 phone:hidden">
                   <Button type="button" variant="outline" onClick={requestClose} disabled={isSubmitting}>
                     Close
                   </Button>
@@ -293,7 +320,7 @@ export default function ProductEditDialog({
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-4 items-end">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
               <FormField
                 control={form.control}
                 name="categoryid"
@@ -512,7 +539,7 @@ export default function ProductEditDialog({
                         <textarea
                           {...field}
                           rows={8}
-                          className="w-full h-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                          className="w-full h-full phone:h-28 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                         />
                       </FormControl>
                     </FormItem>
@@ -520,7 +547,7 @@ export default function ProductEditDialog({
                 />
               </div>
 
-              <div className="md:col-span-1">
+              <div className="md:col-span-1 phone:hidden">
                 {form.getValues("producturl") && (
                   <div>
                     <Label>Product Image</Label>
@@ -576,25 +603,14 @@ export default function ProductEditDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    const selectedCategoryId = form.getValues("categoryid");
-                    const selectedCategory = categories.find(
-                      (c) => c.categoryid === selectedCategoryId
-                    );
-                    const categoryName =
-                      selectedCategory?.name?.toLowerCase() || "";
-
-                    const presetCategories = ["saree"]; // lowercased for case-insensitive match
-
+                  onClick={() =>
                     append({
                       variantid: crypto.randomUUID(),
-                      size: presetCategories.includes(categoryName)
-                        ? "FREE-SIZE"
-                        : "",
+                      size: defaultSizeFor(categories, form.getValues("categoryid")),
                       color: "",
                       stock: 0,
-                    });
-                  }}
+                    })
+                  }
                 >
                   <Plus />
                   Add Variant
@@ -611,7 +627,8 @@ export default function ProductEditDialog({
                 return (
                 <div
                   key={field.id}
-                  className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6rem_2.25rem] gap-2 items-end"
+                  // Phone: a card per variant, size + colour on one line, stock + delete below.
+                  className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6rem_2.25rem] gap-2 items-end phone:rounded-lg phone:border phone:p-2"
                 >
                   <input
                     type="hidden"
@@ -621,7 +638,8 @@ export default function ProductEditDialog({
                     control={form.control}
                     name={`variants.${index}.size`}
                     render={({ field }) => (
-                      <FormItem>
+                      <FormItem className={PHONE_LABEL_ITEM}>
+                        <FormLabel className="sm:sr-only">Size</FormLabel>
                         <FormControl>
                           <CustomDropdown
                             value={field.value}
@@ -634,7 +652,7 @@ export default function ProductEditDialog({
                             }
                           />
                         </FormControl>
-                        <FormMessage />
+                        <FormMessage className="sm:mt-2" />
                       </FormItem>
                     )}
                   />
@@ -643,7 +661,8 @@ export default function ProductEditDialog({
                     control={form.control}
                     name={`variants.${index}.color`}
                     render={({ field }) => (
-                      <FormItem>
+                      <FormItem className={PHONE_LABEL_ITEM}>
+                        <FormLabel className="sm:sr-only">Color</FormLabel>
                         <FormControl>
                           <CustomDropdown
                             value={field.value}
@@ -656,11 +675,13 @@ export default function ProductEditDialog({
                             }
                           />
                         </FormControl>
-                        <FormMessage />
+                        <FormMessage className="sm:mt-2" />
                       </FormItem>
                     )}
                   />
 
+                  <label className={`block text-sm font-medium ${PHONE_LABEL_ITEM}`}>
+                  <span className="sm:sr-only">{isMeter ? "Stock (m)" : "Stock"}</span>
                   <Input
                     type="number"
                     placeholder={isMeter ? "Stock (m)" : "Stock"}
@@ -674,6 +695,7 @@ export default function ProductEditDialog({
                       valueAsNumber: true,
                     })}
                   />
+                  </label>
 
                   <Button
                     type="button"
@@ -681,7 +703,7 @@ export default function ProductEditDialog({
                     size="icon"
                     aria-label="Delete variant"
                     onClick={() => remove(index)}
-                    className={`text-destructive hover:bg-destructive/10 hover:text-destructive${
+                    className={`justify-self-end text-destructive hover:bg-destructive/10 hover:text-destructive${
                       isDepleted ? " opacity-50" : ""
                     }`}
                   >
@@ -697,7 +719,8 @@ export default function ProductEditDialog({
                 Not saved: {saveError}
               </p>
             )}
-            <div className="flex justify-end gap-2">
+            {/* Phone: Save stays on screen at the bottom while scrolling the long form. */}
+            <div className="flex justify-end gap-2 phone:sticky phone:-bottom-4 phone:-mx-4 phone:border-t phone:bg-background phone:px-4 phone:py-3">
               <Button type="button" variant="outline" onClick={requestClose} disabled={isSubmitting}>
                 Close
               </Button>

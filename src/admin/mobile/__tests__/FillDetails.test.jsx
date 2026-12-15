@@ -15,6 +15,7 @@ jest.mock("../../components/ProductEditDialog", () => (props) =>
   props.open ? (
     <div role="dialog">
       <p>{props.product.productid} superadmin={String(props.isSuperAdmin)}</p>
+      <p>prefill={(props.prefillColors ?? []).join(",")}</p>
       <button
         onClick={() => {
           const [updated, deleted] = mockEdit(props);
@@ -83,4 +84,10 @@ test("a load failure says so and opens nothing", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Fill details (price, sizes, stock)" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not load BC26001");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("passes the photographed colours on to the form", async () => {
+  render(<FillDetails productId="BC26001" prefillColors={["Green", "Pink"]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Fill details (price, sizes, stock)" }));
+  expect(await screen.findByRole("dialog")).toHaveTextContent("prefill=Green,Pink");
 });
