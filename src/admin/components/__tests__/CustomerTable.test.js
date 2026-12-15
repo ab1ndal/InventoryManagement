@@ -76,7 +76,7 @@ test("shows community status with human labels", async () => {
 test("filters to customers not yet added to the community", async () => {
   render(<CustomerTable />);
   expect(await screen.findByText("Bina")).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Filter by community status"), {
+  fireEvent.change(screen.getByLabelText("Community"), {
     target: { value: "not_added" },
   });
   await waitFor(() => expect(screen.queryByText("Bina")).not.toBeInTheDocument());
@@ -94,4 +94,18 @@ test("select all on page then bulk-mark as member in one update", async () => {
   expect(mockUpdates[0].ids).toEqual([1, 2]);
   expect(mockUpdates[0].payload.community_status).toBe("member");
   await waitFor(() => expect(screen.queryByText(/selected/)).not.toBeInTheDocument());
+});
+
+test("Clear filters empties a typed filter and is off when nothing is filtered", async () => {
+  render(<CustomerTable />);
+  expect(await screen.findByText("Asha")).toBeInTheDocument();
+  const clear = screen.getByRole("button", { name: "Clear filters" });
+  expect(clear).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Bina" } });
+  expect(screen.getByText("1 filter on")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Asha")).not.toBeInTheDocument());
+  fireEvent.click(clear);
+  expect(screen.getByLabelText("First name")).toHaveValue("");
+  expect(clear).toBeDisabled();
+  expect(await screen.findByText("Asha")).toBeInTheDocument();
 });

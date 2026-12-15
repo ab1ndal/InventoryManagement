@@ -12,6 +12,7 @@ import { supabase } from "../../lib/supabaseClient";
 import { saveProductEdit } from "../lib/productEdit";
 import { useToast } from "../../components/hooks/use-toast";
 import { Input } from "../../components/ui/input";
+import { FilterText, FilterNumber } from "./filters/FilterControls";
 import { Button } from "../../components/ui/button";
 import { Loader2 } from "lucide-react";
 import { fetchAllRowsParallel } from "../lib/fetchAllRows";
@@ -270,18 +271,6 @@ const ProductTable = forwardRef(
 
     const pageCount = Math.ceil(filteredProductIds.length / rowsPerPage);
 
-    // Filter columns are narrow: the number boxes drop the browser's up/down arrows and
-    // most side padding so the typed figure has the room, in a readable size.
-    const filterInputClass =
-      "h-7 px-1.5 text-sm tabular-nums border-gray-300 bg-muted text-gray-800 placeholder-gray-400 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
-    // Number filters: decimal keypad on touch, and the mouse wheel scrolls the table
-    // instead of stepping a focused filter's value.
-    const numberFilterProps = {
-      type: "number",
-      step: "any",
-      inputMode: "decimal",
-      onWheel: (e) => e.currentTarget.blur(),
-    };
 
     const handlePageInput = () => {
       const newPage = parseInt(inputPage) - 1;
@@ -391,174 +380,130 @@ const ProductTable = forwardRef(
             </tr>
             <tr>
               <th>
-                <Input
-                  className={filterInputClass}
-                  placeholder="Product ID"
+                <FilterText
+                  label="Product ID"
+                  className={"text-center px-1.5"}
                   value={filters.productid}
-                  onChange={(e) =>
-                    setFilters({ ...filters, productid: e.target.value })
-                  }
+                  onChange={(value) => setFilters({ ...filters, productid: value })}
                 />
               </th>
               <th>
-                <Input
-                  className={filterInputClass}
-                  placeholder="Category"
+                <FilterText
+                  label="Category"
+                  className={"text-center px-1.5"}
                   value={filters.category}
-                  onChange={(e) =>
-                    setFilters({ ...filters, category: e.target.value })
-                  }
+                  onChange={(value) => setFilters({ ...filters, category: value })}
                 />
               </th>
               <th>
-                <Input
-                  className={filterInputClass}
-                  placeholder="Fabric"
+                <FilterText
+                  label="Fabric"
+                  className={"text-center px-1.5"}
                   value={filters.fabric}
-                  onChange={(e) =>
-                    setFilters({ ...filters, fabric: e.target.value })
-                  }
+                  onChange={(value) => setFilters({ ...filters, fabric: value })}
                 />
               </th>
               <th>
                 <div className="flex flex-col gap-1">
-                  <Input
-                    {...numberFilterProps}
-                    className={filterInputClass}
+                  <FilterNumber
+                    label="Purchase price min"
                     placeholder="Min"
-                    value={filters.purchaseMin ?? ""}
-                    onChange={(e) =>
-                      setFilters({ ...filters, purchaseMin: e.target.value })
-                    }
+                    className={"text-center px-1.5"}
+                    value={filters.purchaseMin}
+                    onChange={(value) => setFilters({ ...filters, purchaseMin: value })}
                   />
-                  <Input
-                    {...numberFilterProps}
-                    className={filterInputClass}
+                  <FilterNumber
+                    label="Purchase price max"
                     placeholder="Max"
-                    value={filters.purchaseMax ?? ""}
-                    onChange={(e) =>
-                      setFilters({ ...filters, purchaseMax: e.target.value })
-                    }
+                    className={"text-center px-1.5"}
+                    value={filters.purchaseMax}
+                    onChange={(value) => setFilters({ ...filters, purchaseMax: value })}
                   />
                 </div>
               </th>
-
               <th>
                 <div className="flex flex-col gap-1">
-                  <Input
-                    {...numberFilterProps}
-                    className={filterInputClass}
+                  <FilterNumber
+                    label="Retail price min"
                     placeholder="Min"
-                    value={filters.retailMin ?? ""}
-                    onChange={(e) =>
-                      setFilters({ ...filters, retailMin: e.target.value })
-                    }
+                    className={"text-center px-1.5"}
+                    value={filters.retailMin}
+                    onChange={(value) => setFilters({ ...filters, retailMin: value })}
                   />
-                  <Input
-                    {...numberFilterProps}
-                    className={filterInputClass}
+                  <FilterNumber
+                    label="Retail price max"
                     placeholder="Max"
-                    value={filters.retailMax ?? ""}
-                    onChange={(e) =>
-                      setFilters({ ...filters, retailMax: e.target.value })
-                    }
+                    className={"text-center px-1.5"}
+                    value={filters.retailMax}
+                    onChange={(value) => setFilters({ ...filters, retailMax: value })}
                   />
                 </div>
               </th>
-
               {isSuperAdmin && <th></th>}
               <th>
                 <div className="flex flex-col gap-1">
-                  <Input
-                    {...numberFilterProps}
-                    className={filterInputClass}
+                  <FilterNumber
+                    label="Max discount price min"
                     placeholder="Min"
-                    value={filters.discountPriceMin ?? ""}
-                    onChange={(e) =>
-                      setFilters({
-                        ...filters,
-                        discountPriceMin: e.target.value,
-                      })
-                    }
+                    className={"text-center px-1.5"}
+                    value={filters.discountPriceMin}
+                    onChange={(value) => setFilters({ ...filters, discountPriceMin: value })}
                   />
-                  <Input
-                    {...numberFilterProps}
-                    className={filterInputClass}
+                  <FilterNumber
+                    label="Max discount price max"
                     placeholder="Max"
-                    value={filters.discountPriceMax ?? ""}
-                    onChange={(e) =>
-                      setFilters({
-                        ...filters,
-                        discountPriceMax: e.target.value,
-                      })
-                    }
+                    className={"text-center px-1.5"}
+                    value={filters.discountPriceMax}
+                    onChange={(value) => setFilters({ ...filters, discountPriceMax: value })}
                   />
                 </div>
               </th>
-
               <th>
-                <Input
-                  className={filterInputClass}
-                  placeholder="Size"
+                <FilterText
+                  label="Size"
+                  className={"text-center px-1.5"}
                   value={filters.size}
-                  onChange={(e) =>
-                    setFilters({ ...filters, size: e.target.value })
-                  }
+                  onChange={(value) => setFilters({ ...filters, size: value })}
                 />
               </th>
               <th>
-                <Input
-                  className={filterInputClass}
-                  placeholder="Color"
+                <FilterText
+                  label="Color"
+                  className={"text-center px-1.5"}
                   value={filters.color}
-                  onChange={(e) =>
-                    setFilters({ ...filters, color: e.target.value })
-                  }
+                  onChange={(value) => setFilters({ ...filters, color: value })}
                 />
               </th>
               <th>
-                <Input
-                  className={filterInputClass}
-                  placeholder="Description"
+                <FilterText
+                  label="Description"
+                  className={"text-center px-1.5"}
                   value={filters.description}
-                  onChange={(e) =>
-                    setFilters({ ...filters, description: e.target.value })
-                  }
+                  onChange={(value) => setFilters({ ...filters, description: value })}
                 />
               </th>
               <th>
                 <div className="flex flex-col gap-1">
-                  <Input
-                    {...numberFilterProps}
-                    step={1}
-                    min={0}
-                    className={filterInputClass}
+                  <FilterNumber
+                    label="Stock min"
                     placeholder="Min"
-                    value={filters.stockMin ?? ""}
-                    onChange={(e) =>
-                      setFilters({
-                        ...filters,
-                        stockMin: e.target.value,
-                      })
-                    }
-                  />
-                  <Input
-                    {...numberFilterProps}
                     step={1}
                     min={0}
-                    className={filterInputClass}
+                    className={"text-center px-1.5"}
+                    value={filters.stockMin}
+                    onChange={(value) => setFilters({ ...filters, stockMin: value })}
+                  />
+                  <FilterNumber
+                    label="Stock max"
                     placeholder="Max"
-                    value={filters.stockMax ?? ""}
-                    onChange={(e) =>
-                      setFilters({
-                        ...filters,
-                        stockMax: e.target.value,
-                      })
-                    }
+                    step={1}
+                    min={0}
+                    className={"text-center px-1.5"}
+                    value={filters.stockMax}
+                    onChange={(value) => setFilters({ ...filters, stockMax: value })}
                   />
                 </div>
               </th>
-
               <th></th>
             </tr>
           </thead>

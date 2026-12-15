@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
-import { Input } from "../../../components/ui/input";
+import { FilterBar, FilterText } from "../filters/FilterControls";
 import { countOrders, DEFAULT_QUEUE, listOrders, ORDER_QUEUES, searchOrders } from "./onlineOrdersApi";
 import {
   MAX_SEARCH_LENGTH,
@@ -212,15 +212,17 @@ export default function OrderList({ selectedId, onSelect, refreshKey }) {
 
   return (
     <div className="space-y-3">
-      <Input
-        type="search"
-        aria-label="Search orders"
-        placeholder="Search by order number, phone or name"
-        maxLength={MAX_SEARCH_LENGTH}
-        value={searchInput}
-        onChange={(e) => setSearchInput(e.target.value)}
-        className="bg-white"
-      />
+      <FilterBar activeCount={searchInput ? 1 : 0} onClear={() => setSearchInput("")}>
+        <FilterText
+          type="search"
+          label="Search orders"
+          placeholder="Search by order number, phone or name"
+          maxLength={MAX_SEARCH_LENGTH}
+          value={searchInput}
+          onChange={setSearchInput}
+          className="flex-1 min-w-[180px]"
+        />
+      </FilterBar>
 
       <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-md bg-muted p-1">
         {Object.entries(ORDER_QUEUES).map(([key, { label, counted }]) => {

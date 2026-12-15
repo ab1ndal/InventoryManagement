@@ -2,13 +2,48 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
 import MockupRow from "./MockupRow";
-import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { Loader2 } from "lucide-react";
 import { logActivity } from "../../lib/activityLog";
+import { useTableFilters } from "../hooks/useTableFilters";
+import {
+  FilterBar,
+  FilterNumber,
+  FilterSelect,
+  FilterText,
+  countActiveFilters,
+} from "./filters/FilterControls";
 //import { useToast } from "../../components/hooks/use-toast";
 
 const ROWS_PER_PAGE = 100;
+
+// Flag filters: "" = All, "true" / "false" = Yes / No.
+const INITIAL_FILTERS = {
+  productid: "",
+  category: "",
+  fabric: "",
+  size: "",
+  color: "",
+  redo: "",
+  base_mockup: "",
+  file_mockup: "",
+  mockup: "",
+  video: "",
+  ig_post: "",
+  ig_reel: "",
+  whatsapp: "",
+};
+
+const FLAG_FILTERS = [
+  ["redo", "Redo"],
+  ["base_mockup", "Base Mockup"],
+  ["file_mockup", "File Mockup"],
+  ["mockup", "Mockup"],
+  ["video", "Video"],
+  ["ig_post", "IG Post"],
+  ["ig_reel", "IG Reel"],
+  ["whatsapp", "WhatsApp"],
+];
 
 export default function MockupTable({ canEdit }) {
   //const { toast } = useToast();
@@ -41,28 +76,15 @@ export default function MockupTable({ canEdit }) {
     return () => ro.disconnect();
   }, [stats, rows]);
 
-  const [filters, setFilters] = useState({
-    productid: "",
-    category: "",
-    fabric: "",
-    size: "",
-    color: "",
-    redo: "All",
-    base_mockup: "All",
-    file_mockup: "All",
-    mockup: "All",
-    video: "All",
-    ig_post: "All",
-    ig_reel: "All",
-    whatsapp: "All",
-  });
-
-  const filterString = JSON.stringify(filters);
+  // Debounced so typing a product ID runs one row query + stats RPC after the pause,
+  // not one per keystroke.
+  const { filters, setFilter, debouncedFilters, resetFilters } =
+    useTableFilters(INITIAL_FILTERS);
 
   // reset to first page when filters change
   useEffect(() => {
     setCurrentPage(0);
-  }, [filterString]);
+  }, [debouncedFilters]);
 
   const pageCount = useMemo(
     () => Math.max(1, Math.ceil(totalCount / ROWS_PER_PAGE)),
@@ -74,6 +96,9 @@ export default function MockupTable({ canEdit }) {
   }, [currentPage]);
 
   useEffect(() => {
+    // A filter change on a later page loads twice (old page, then page 0); drop the
+    // stale answer so it cannot land after the fresh one.
+    let stale = false;
     const run = async () => {
       setLoading(true);
       try {
@@ -82,13 +107,13 @@ export default function MockupTable({ canEdit }) {
 
         // apply filters to row query
         const applyFilters = (q) => {
-          if (filters.productid)
-            q = q.ilike("productid", `%${filters.productid}%`);
-          if (filters.category)
-            q = q.ilike("category", `%${filters.category}%`);
-          if (filters.fabric) q = q.ilike("fabric", `%${filters.fabric}%`);
-          if (filters.size) q = q.ilike("sizes", `%${filters.size}%`);
-          if (filters.color) q = q.ilike("colors", `%${filters.color}%`);
+          if (debouncedFilters.productid)
+            q = q.ilike("productid", `%${debouncedFilters.productid}%`);
+          if (debouncedFilters.category)
+            q = q.ilike("category", `%${debouncedFilters.category}%`);
+          if (debouncedFilters.fabric) q = q.ilike("fabric", `%${debouncedFilters.fabric}%`);
+          if (debouncedFilters.size) q = q.ilike("sizes", `%${debouncedFilters.size}%`);
+          if (debouncedFilters.color) q = q.ilike("colors", `%${debouncedFilters.color}%`);
 
           [
             "redo",
@@ -100,7 +125,7 @@ export default function MockupTable({ canEdit }) {
             "ig_reel",
             "whatsapp",
           ].forEach((field) => {
-            const val = (filters[field] || "").toLowerCase();
+            const val = (debouncedFilters[field] || "").toLowerCase();
             if (val === "true") q = q.eq(field, true);
             if (val === "false") q = q.eq(field, false);
           });
@@ -127,63 +152,64 @@ export default function MockupTable({ canEdit }) {
           rowQuery,
           supabase
             .rpc("mockups_stats_filtered", {
-              _productid: filters.productid || null,
-              _category: filters.category || null,
-              _fabric: filters.fabric || null,
-              _size: filters.size || null,
-              _color: filters.color || null,
+              _productid: debouncedFilters.productid || null,
+              _category: debouncedFilters.category || null,
+              _fabric: debouncedFilters.fabric || null,
+              _size: debouncedFilters.size || null,
+              _color: debouncedFilters.color || null,
               _redo:
-                filters.redo === "true"
+                debouncedFilters.redo === "true"
                   ? true
-                  : filters.redo === "false"
+                  : debouncedFilters.redo === "false"
                   ? false
                   : null,
               _base_mockup:
-                filters.base_mockup === "true"
+                debouncedFilters.base_mockup === "true"
                   ? true
-                  : filters.base_mockup === "false"
+                  : debouncedFilters.base_mockup === "false"
                   ? false
                   : null,
               _file_mockup:
-                filters.file_mockup === "true"
+                debouncedFilters.file_mockup === "true"
                   ? true
-                  : filters.file_mockup === "false"
+                  : debouncedFilters.file_mockup === "false"
                   ? false
                   : null,
               _mockup:
-                filters.mockup === "true"
+                debouncedFilters.mockup === "true"
                   ? true
-                  : filters.mockup === "false"
+                  : debouncedFilters.mockup === "false"
                   ? false
                   : null,
               _video:
-                filters.video === "true"
+                debouncedFilters.video === "true"
                   ? true
-                  : filters.video === "false"
+                  : debouncedFilters.video === "false"
                   ? false
                   : null,
               _ig_post:
-                filters.ig_post === "true"
+                debouncedFilters.ig_post === "true"
                   ? true
-                  : filters.ig_post === "false"
+                  : debouncedFilters.ig_post === "false"
                   ? false
                   : null,
               _ig_reel:
-                filters.ig_reel === "true"
+                debouncedFilters.ig_reel === "true"
                   ? true
-                  : filters.ig_reel === "false"
+                  : debouncedFilters.ig_reel === "false"
                   ? false
                   : null,
               _whatsapp:
-                filters.whatsapp === "true"
+                debouncedFilters.whatsapp === "true"
                   ? true
-                  : filters.whatsapp === "false"
+                  : debouncedFilters.whatsapp === "false"
                   ? false
                   : null,
             })
             .single(),
         ]);
 
+        if (stale) return;
         if (rowErr) throw new Error(rowErr.message);
         if (statsErr) throw new Error(statsErr.message);
 
@@ -198,12 +224,15 @@ export default function MockupTable({ canEdit }) {
         //  description: err.message,
         //});
       } finally {
-        setLoading(false);
+        if (!stale) setLoading(false);
       }
     };
 
     run();
-  }, [currentPage, filters]);
+    return () => {
+      stale = true;
+    };
+  }, [currentPage, debouncedFilters]);
 const onToggle = async (productid, field, value) => {
   try {
     const patch = { [field]: value };
@@ -239,35 +268,13 @@ const onToggle = async (productid, field, value) => {
   }
 };
 
-  const filterInputClass =
-    "h-7 text-xs border-gray-300 bg-muted text-gray-800 placeholder-gray-400 text-center";
-
   return (
     <div className="overflow-x-auto">
-      <div className="flex justify-between items-center m-2">
-        <Button
-          variant="secondary"
-          onClick={() =>
-            setFilters({
-              productid: "",
-              category: "",
-              fabric: "",
-              size: "",
-              color: "",
-              redo: "All",
-              base_mockup: "All",
-              file_mockup: "All",
-              mockup: "All",
-              video: "All",
-              ig_post: "All",
-              ig_reel: "All",
-              whatsapp: "All",
-            })
-          }
-        >
-          Clear Filters
-        </Button>
-      </div>
+      <FilterBar
+        className="m-2"
+        activeCount={countActiveFilters(filters, INITIAL_FILTERS)}
+        onClear={resetFilters}
+      />
       <div className="overflow-y-auto max-h-[80vh]">
         <table className="product-table w-full border-collapse">
           <thead className="bg-gray-100">
@@ -352,58 +359,42 @@ const onToggle = async (productid, field, value) => {
             {/* filter row */}
             <tr>
               <th className="sticky z-10 bg-gray-100" style={{ top: stickyOffsets.filterTop }}>
-                <Input
-                  className={filterInputClass}
-                  placeholder="Product ID"
+                <FilterText
+                  label="Product ID"
+                  className="px-1.5"
                   value={filters.productid}
-                  onChange={(e) =>
-                    setFilters({ ...filters, productid: e.target.value })
-                  }
+                  onChange={(v) => setFilter("productid", v)}
                 />
               </th>
               <th className="sticky z-10 bg-gray-100" style={{ top: stickyOffsets.filterTop }}></th>
               <th className="sticky z-10 bg-gray-100" style={{ top: stickyOffsets.filterTop }}>
-                <Input
-                  className={filterInputClass}
-                  placeholder="Category"
+                <FilterText
+                  label="Category"
+                  className="px-1.5"
                   value={filters.category}
-                  onChange={(e) =>
-                    setFilters({ ...filters, category: e.target.value })
-                  }
+                  onChange={(v) => setFilter("category", v)}
                 />
               </th>
               <th className="sticky z-10 bg-gray-100" style={{ top: stickyOffsets.filterTop }}>
-                <Input
-                  className={filterInputClass}
-                  placeholder="Fabric"
+                <FilterText
+                  label="Fabric"
+                  className="px-1.5"
                   value={filters.fabric}
-                  onChange={(e) =>
-                    setFilters({ ...filters, fabric: e.target.value })
-                  }
+                  onChange={(v) => setFilter("fabric", v)}
                 />
               </th>
-              {[
-                "redo",
-                "base_mockup",
-                "file_mockup",
-                "mockup",
-                "video",
-                "ig_post",
-                "ig_reel",
-                "whatsapp",
-              ].map((f) => (
+              {FLAG_FILTERS.map(([f, label]) => (
                 <th key={f} className="sticky z-10 bg-gray-100" style={{ top: stickyOffsets.filterTop }}>
-                  <select
-                    className="sticky top-10 h-7 text-xs border-gray-300 bg-muted text-gray-800 text-center"
+                  <FilterSelect
+                    label={label}
+                    className="w-full px-1.5"
                     value={filters[f]}
-                    onChange={(e) =>
-                      setFilters({ ...filters, [f]: e.target.value })
-                    }
+                    onChange={(v) => setFilter(f, v)}
                   >
                     <option value="">All</option>
                     <option value="true">Yes</option>
                     <option value="false">No</option>
-                  </select>
+                  </FilterSelect>
                 </th>
               ))}
               <th className="sticky z-10 bg-gray-100" style={{ top: stickyOffsets.filterTop }}></th>
@@ -451,13 +442,16 @@ const onToggle = async (productid, field, value) => {
         </Button>
         <div className="flex items-center gap-2">
           <span>Page</span>
-          <Input
-            type="number"
-            className="h-7 w-16 text-center text-sm"
+          <FilterNumber
+            label="Page number"
+            placeholder=""
+            inputMode="numeric"
+            step={1}
+            className="!w-16 text-center"
             min={1}
             max={pageCount}
             value={inputPage}
-            onChange={(e) => setInputPage(e.target.value)}
+            onChange={setInputPage}
             onBlur={() => {
               const n = parseInt(inputPage, 10);
               if (!Number.isNaN(n) && n >= 1 && n <= pageCount) {

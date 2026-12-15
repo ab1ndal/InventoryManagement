@@ -1,7 +1,6 @@
 // src/admin/components/CustomerTable.js
 import React, { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
-import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import CustomerForm from "./CustomerForm";
 import { Badge } from "../../components/ui/badge";
@@ -17,6 +16,7 @@ import {
 } from "../../components/ui/tooltip";
 import { toast } from "sonner";
 import { useTableFilters } from "../hooks/useTableFilters";
+import { FilterBar, FilterSelect, FilterText, countActiveFilters } from "./filters/FilterControls";
 import { logActivity } from "../../lib/activityLog";
 import { onlyLiveSales } from "../lib/billStatus";
 import { fetchAllRows } from "../lib/fetchAllRows";
@@ -38,12 +38,9 @@ const INITIAL_FILTERS = {
   community_status: "",
 };
 
-const FILTER_SELECT_CLASS =
-  "w-full h-6 px-1 rounded-md text-center bg-gray-50 border border-gray-200 text-gray-600 focus:ring-1 focus:ring-primary";
-
 export default function CustomerTable({ onEditCustomer, refreshSignal }) {
   const [customers, setCustomers] = useState([]);
-  const { filters, setFilter, debouncedFilters } = useTableFilters(INITIAL_FILTERS);
+  const { filters, setFilter, debouncedFilters, resetFilters } = useTableFilters(INITIAL_FILTERS);
 
   const [page, setPage] = useState(1);
   const rowsPerPage = 15;
@@ -251,6 +248,11 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
           />
         </div>
 
+        <FilterBar
+          activeCount={countActiveFilters(filters, INITIAL_FILTERS)}
+          onClear={resetFilters}
+        />
+
         <table className="min-w-full text-sm text-left table-fixed">
           <thead className="bg-gray-100">
             <tr>
@@ -275,28 +277,26 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
             </tr>
             <tr className="bg-white text-xs text-gray-400 text-center border-t">
               {[
-                "",
-                "first_name",
-                "last_name",
-                "phone",
-                "referred_by",
-                "email",
-                "loyalty_tier",
-                "",
-                "",
-                "",
-                "community_status",
-                "",
-              ].map((key, idx) => (
+                ["", ""],
+                ["first_name", "First name"],
+                ["last_name", "Last name"],
+                ["phone", "Phone"],
+                ["referred_by", "Referred by"],
+                ["email", "Email"],
+                ["loyalty_tier", "Loyalty"],
+                ["", ""],
+                ["", ""],
+                ["", ""],
+                ["community_status", "Community"],
+                ["", ""],
+              ].map(([key, label], idx) => (
                 <th key={idx} className="p-1 text-center">
                   {key === "community_status" ? (
-                    <select
-                      aria-label="Filter by community status"
+                    <FilterSelect
+                      label={label}
+                      className="w-full px-1.5"
                       value={filters.community_status}
-                      onChange={(e) =>
-                        setFilter("community_status", e.target.value)
-                      }
-                      className={FILTER_SELECT_CLASS}
+                      onChange={(value) => setFilter("community_status", value)}
                     >
                       <option value="">All</option>
                       {Object.entries(COMMUNITY_STATUS_LABELS).map(
@@ -306,16 +306,13 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
                           </option>
                         ),
                       )}
-                    </select>
+                    </FilterSelect>
                   ) : key ? (
-                    <Input
-                      type="text"
-                      placeholder="Filter"
+                    <FilterText
+                      label={label}
+                      className="text-center px-1.5"
                       value={filters[key]}
-                      onChange={(e) =>
-                        setFilter(key, e.target.value)
-                      }
-                      className="w-full h-6 px-2 py-1 rounded-md text-center bg-gray-50 border border-gray-200 text-gray-600 placeholder:text-gray-300 focus:ring-1 focus:ring-primary"
+                      onChange={(value) => setFilter(key, value)}
                     />
                   ) : null}
                 </th>
