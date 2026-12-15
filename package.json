@@ -44,7 +44,7 @@
   },
   "scripts": {
     "start": "react-scripts start",
-    "build": "react-scripts build && mv build/index.html build/shell.html",
+    "build": "react-scripts build && mv build/index.html build/shell.html && node scripts/build/mobile-shell.mjs",
     "test": "react-scripts test",
     "eject": "react-scripts eject",
     "migrate": "node scripts/migrate.js",
