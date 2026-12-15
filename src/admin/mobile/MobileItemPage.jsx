@@ -9,6 +9,7 @@ import UploadList from "./UploadList";
 import { usePhotoUploads } from "./usePhotoUploads";
 import { useColorCodes } from "./useColorCodes";
 import FillDetails from "./FillDetails";
+import { card, errorText, mutedText, primaryButton, secondaryButton } from "./ui";
 
 /** /admin/m/item/:productId: add more photos to an existing BC code. */
 export default function MobileItemPage() {
@@ -31,16 +32,16 @@ export default function MobileItemPage() {
     };
   }, [productId]);
 
-  if (state.status === "loading") return <p className="text-gray-500">Loading…</p>;
+  if (state.status === "loading") return <p className={mutedText}>Loading…</p>;
   if (state.status !== "ready") {
     return (
       <div className="space-y-3">
-        <p role="alert" className="text-base text-red-700">
+        <p role="alert" className={errorText}>
           {state.status === "missing"
             ? `${productId} is not in the system. Check the code on the tag.`
             : "Could not load this item. Check the internet and try again."}
         </p>
-        <Button asChild variant="outline" className="h-12 w-full text-base">
+        <Button asChild variant="outline" className={`h-12 w-full text-base ${secondaryButton}`}>
           <Link to="/admin/m">Back to home</Link>
         </Button>
       </div>
@@ -53,11 +54,11 @@ export default function MobileItemPage() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border bg-white p-4">
-        <p data-testid="item-code" className="font-mono text-3xl font-bold">
+      <div className={`p-4 ${card}`}>
+        <p data-testid="item-code" className="font-mono text-3xl font-bold tabular-nums">
           {product.productid}
         </p>
-        <p className="text-base text-gray-600">{product.category_name ?? "No category"}</p>
+        <p className={`text-base ${mutedText}`}>{product.category_name ?? "No category"}</p>
       </div>
 
       {/* Not while photos upload: the upload sets the Drive link this form would save over.
@@ -72,7 +73,7 @@ export default function MobileItemPage() {
           {uploads.finished && (
             <Button
               type="button"
-              className="h-14 w-full text-lg"
+              className={`h-14 w-full text-lg ${secondaryButton}`}
               onClick={() => {
                 uploads.reset();
                 setGroups([newPhotoGroup()]);
@@ -87,7 +88,7 @@ export default function MobileItemPage() {
           <PhotoStep groups={groups} onChange={setGroups} colors={colors} />
           <Button
             type="button"
-            className="h-14 w-full text-lg"
+            className={`h-14 w-full text-lg ${primaryButton}`}
             disabled={photos.length === 0}
             onClick={() => uploads.start(product.productid, photos)}
           >

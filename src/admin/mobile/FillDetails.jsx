@@ -4,6 +4,7 @@ import { Button } from "../../components/ui/button";
 import ProductEditDialog from "../components/ProductEditDialog";
 import { saveProductEdit } from "../lib/productEdit";
 import { getProductForEdit } from "./mobileData";
+import { errorText, secondaryButton, successText } from "./ui";
 
 /**
  * "Fill details" for one BC code: opens the desktop product form (category, fabric,
@@ -61,24 +62,24 @@ export default function FillDetails({ productId, prefillColors = [] }) {
       <Button
         type="button"
         variant="outline"
-        className="h-14 w-full text-lg"
+        className={`h-14 w-full text-lg font-semibold ${secondaryButton}`}
         disabled={state.status === "loading"}
         onClick={open}
       >
         {state.status === "loading" ? "Loading…" : "Fill details (price, sizes, stock)"}
       </Button>
       {saved && (
-        <p role="status" className="text-base text-green-700">
+        <p role="status" className={successText}>
           Details saved for {productId}.
         </p>
       )}
       {state.status === "error" && (
-        <p role="alert" className="text-base text-red-700">
+        <p role="alert" className={errorText}>
           Could not load {productId}. Check the internet and try again.
         </p>
       )}
       {state.status === "missing" && (
-        <p role="alert" className="text-base text-red-700">
+        <p role="alert" className={errorText}>
           {productId} is not in the system.
         </p>
       )}

@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Camera, ImagePlus } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Camera, PencilLine, Search } from "lucide-react";
 import { supabase } from "lib/supabaseClient";
 import { Button } from "../../components/ui/button";
 import { normalizeProductCode } from "../lib/products";
 import { getProductForPhotos, listNewestProducts } from "./mobileData";
+import ProductList from "./ProductList";
+import { card, errorText, field, mutedText, primaryButton, secondaryButton } from "./ui";
 
-const bigButton = "h-auto min-h-16 w-full justify-start gap-3 px-5 py-4 text-lg [&_svg:not([class*='size-'])]:size-6";
+const bigButton = "h-auto min-h-16 w-full justify-start gap-3 px-5 py-4 text-lg font-semibold [&_svg:not([class*='size-'])]:size-6";
 
 function AddPhotosForm({ onCancel }) {
   const navigate = useNavigate();
@@ -39,7 +41,7 @@ function AddPhotosForm({ onCancel }) {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-xl border bg-white p-4">
+    <form onSubmit={submit} className={`space-y-3 p-4 ${card}`}>
       <label className="block text-base font-medium">
         BC code on the tag
         <input
@@ -48,22 +50,22 @@ function AddPhotosForm({ onCancel }) {
           autoCapitalize="characters"
           autoComplete="off"
           placeholder="BC26001"
-          className="mt-1 block h-12 w-full rounded-lg border px-3 text-lg uppercase"
+          className={`mt-2 block font-mono text-lg uppercase tabular-nums ${field}`}
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
       </label>
       {error && (
-        <p role="alert" className="text-base text-red-700">
+        <p role="alert" className={errorText}>
           {error}
         </p>
       )}
       <div className="flex gap-2">
-        <Button type="button" variant="outline" className="h-12 flex-1 text-base" onClick={onCancel}>
+        <Button type="button" variant="outline" className={`h-12 flex-1 text-base ${secondaryButton}`} onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" className="h-12 flex-1 text-base" disabled={checking}>
-          {checking ? "Checking…" : "Next"}
+        <Button type="submit" className={`h-12 flex-1 text-base ${primaryButton}`} disabled={checking}>
+          {checking ? "Checking…" : "Open"}
         </Button>
       </div>
     </form>
@@ -87,53 +89,40 @@ function NewestList() {
   }, []);
 
   return (
-    <section aria-label="Newest items" className="space-y-2">
-      <h2 className="text-base font-semibold text-gray-700">Newest items</h2>
-      {state.status === "loading" && <p className="text-gray-500">Loading…</p>}
-      {state.status === "error" && <p className="text-red-700">Could not load the newest items.</p>}
-      {state.status === "ready" && state.rows.length === 0 && <p className="text-gray-500">No items yet.</p>}
-      <ul className="divide-y rounded-xl border bg-white">
-        {state.rows.map((p) => (
-          <li key={p.productid}>
-            <Link
-              to={`/admin/m/item/${p.productid}`}
-              className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 active:bg-gray-50"
-            >
-              <span>
-                <span className="block font-mono text-lg font-semibold">{p.productid}</span>
-                <span className="block text-sm text-gray-600">{p.category_name ?? "No category"}</span>
-              </span>
-              <span className={`text-sm ${p.producturl ? "text-green-700" : "text-gray-500"}`}>
-                {p.producturl ? "Photos in Drive" : "No photos yet"}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+    <section aria-label="Newest items" className="space-y-3">
+      <h2 className={`text-sm font-semibold ${mutedText}`}>Newest items</h2>
+      {state.status === "loading" && <p className={mutedText}>Loading…</p>}
+      {state.status === "error" && <p className={errorText}>Could not load the newest items.</p>}
+      {state.status === "ready" && state.rows.length === 0 && <p className={mutedText}>No items yet.</p>}
+      <ProductList rows={state.rows} />
     </section>
   );
 }
 
-/** /admin/m: start a new item or add photos to one, plus the newest codes. */
+/** /admin/m: add, edit or find a product, plus the newest codes. */
 export default function MobileHomePage() {
   const navigate = useNavigate();
   const [askingCode, setAskingCode] = useState(false);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="space-y-3">
-        <Button type="button" className={bigButton} onClick={() => navigate("/admin/m/add")}>
+        <Button type="button" className={`${bigButton} ${primaryButton}`} onClick={() => navigate("/admin/m/add")}>
           <Camera aria-hidden="true" />
-          Add new item
+          Add product
         </Button>
         {askingCode ? (
           <AddPhotosForm onCancel={() => setAskingCode(false)} />
         ) : (
-          <Button type="button" variant="outline" className={bigButton} onClick={() => setAskingCode(true)}>
-            <ImagePlus aria-hidden="true" />
-            Add photos to an item
+          <Button type="button" variant="outline" className={`${bigButton} ${secondaryButton}`} onClick={() => setAskingCode(true)}>
+            <PencilLine aria-hidden="true" />
+            Edit product
           </Button>
         )}
+        <Button type="button" variant="outline" className={`${bigButton} ${secondaryButton}`} onClick={() => navigate("/admin/m/search")}>
+          <Search aria-hidden="true" />
+          Search product
+        </Button>
       </div>
       <NewestList />
     </div>

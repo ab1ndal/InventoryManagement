@@ -16,7 +16,7 @@ test("swaps in the phone manifest and home-screen tags, and puts them back on le
       </Routes>
     </MemoryRouter>,
   );
-  expect(screen.getByRole("heading", { name: "Add new item" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Add product" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
   expect(document.head.querySelector('link[rel="manifest"]').getAttribute("href")).toBe("/manifest-mobile.json");
   expect(document.head.querySelector('meta[name="apple-mobile-web-app-capable"]').content).toBe("yes");

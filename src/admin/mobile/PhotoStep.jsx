@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { Camera, Images, Plus, X } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import CustomDropdown from "../../components/CustomDropdown";
+import { card, field, mutedText, secondaryButton } from "./ui";
 
 let nextId = 0;
 const newId = (kind) => `${kind}-${++nextId}`;
@@ -20,8 +21,11 @@ export function flattenPhotoGroups(groups) {
   return groups.flatMap((g) => g.photos.map((p) => ({ id: p.id, file: p.file, color: g.color })));
 }
 
-const pickerClass =
-  "flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-primary px-3 text-base font-medium text-primary active:bg-primary/10";
+// File inputs are wrapped in labels, so focus shows on the label via focus-within.
+const pickerBase =
+  "flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 text-base font-semibold focus-within:ring-2 focus-within:ring-storefront-gold focus-within:ring-offset-2";
+const cameraPicker = `${pickerBase} bg-storefront-charcoal text-storefront-cream active:bg-storefront-warm`;
+const galleryPicker = `${pickerBase} border border-storefront-border bg-white text-storefront-charcoal active:bg-stone-100`;
 
 /**
  * Photos grouped by colour. Each group has an optional colour, "Take photo" (camera, one
@@ -77,15 +81,15 @@ export default function PhotoStep({ groups, onChange, colors = [], disabled = fa
             key={group.id}
             disabled={disabled}
             data-testid="photo-group"
-            className="space-y-3 rounded-xl border bg-white p-3"
+            className={`space-y-3 p-3 ${card}`}
           >
             <div className="flex items-end gap-2">
-              <div className="flex-1 text-sm font-medium text-gray-700">
+              <div className="flex-1 text-sm font-medium text-storefront-warm">
                 <span aria-hidden="true">Colour {groups.length > 1 ? n : ""}</span>
                 {/* Searchable: type a few letters instead of scrolling every colour. */}
                 <CustomDropdown
                   className="mt-1"
-                  buttonClassName="h-12 text-base font-normal"
+                  buttonClassName={`${field} font-normal shadow-none`}
                   ariaLabel={`Colour for group ${n}`}
                   value={group.color ?? ""}
                   onChange={(value) => updateGroup(group.id, () => ({ color: value || null }))}
@@ -97,7 +101,7 @@ export default function PhotoStep({ groups, onChange, colors = [], disabled = fa
                 <Button
                   type="button"
                   variant="ghost"
-                  className="h-12 px-3 text-base text-red-700"
+                  className="h-12 rounded-xl px-3 text-base text-red-700 hover:bg-red-50"
                   onClick={() => removeGroup(group.id)}
                 >
                   Remove colour
@@ -106,7 +110,7 @@ export default function PhotoStep({ groups, onChange, colors = [], disabled = fa
             </div>
 
             <div className="flex gap-2">
-              <label className={pickerClass}>
+              <label className={cameraPicker}>
                 <Camera className="size-5" aria-hidden="true" />
                 Take photo
                 <input
@@ -121,7 +125,7 @@ export default function PhotoStep({ groups, onChange, colors = [], disabled = fa
                   }}
                 />
               </label>
-              <label className={pickerClass}>
+              <label className={galleryPicker}>
                 <Images className="size-5" aria-hidden="true" />
                 From gallery
                 <input
@@ -139,11 +143,11 @@ export default function PhotoStep({ groups, onChange, colors = [], disabled = fa
             </div>
 
             {group.photos.length === 0 ? (
-              <p className="text-sm text-gray-500">No photos yet</p>
+              <p className={`text-sm ${mutedText}`}>No photos yet</p>
             ) : (
               <ul className="grid grid-cols-3 gap-2">
                 {group.photos.map((photo, i) => (
-                  <li key={photo.id} className="relative aspect-square overflow-hidden rounded-lg bg-gray-100">
+                  <li key={photo.id} className="relative aspect-square overflow-hidden rounded-xl bg-stone-100">
                     <img src={previewOf(photo)} alt={`${group.color ?? "Item"} ${i + 1}`} className="size-full object-cover" />
                     <button
                       type="button"
@@ -166,7 +170,7 @@ export default function PhotoStep({ groups, onChange, colors = [], disabled = fa
       <Button
         type="button"
         variant="outline"
-        className="h-12 w-full text-base"
+        className={`h-12 w-full text-base ${secondaryButton}`}
         disabled={disabled}
         onClick={() => onChange([...groups, newPhotoGroup()])}
       >

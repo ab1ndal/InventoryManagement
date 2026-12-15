@@ -115,3 +115,69 @@ export async function getProductForEdit(client, productId) {
     isSuperAdmin,
   };
 }
+
+const SEARCH_SHOWN = 30;
+const SEARCH_FETCHED = 200;
+
+// Lowercase words of letters, digits and hyphens. Anything else is dropped: commas,
+// dots and parentheses are PostgREST or() syntax and must not reach the filter.
+export function searchWords(query) {
+  return String(query ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 4);
+}
+
+/**
+ * Products matching every typed word, newest code first (at most 30), each
+ * { productid, categoryid, category_name, producturl, name }. A word matches part of
+ * the BC code, the name, the fabric, the title detail, the category name, or a variant colour.
+ */
+export async function searchProducts(client, query) {
+  const words = searchWords(query);
+  if (words.length === 0) return [];
+
+  // Category names and variant colours live in other tables: find their ids per word.
+  const perWord = await Promise.all(
+    words.map(async (w) => {
+      const [cats, colors] = await Promise.all([
+        client.from("categories").select("categoryid").ilike("name", `%${w}%`),
+        client.from("productsizecolors").select("productid").ilike("color", `%${w}%`),
+      ]);
+      if (cats.error) throw cats.error;
+      if (colors.error) throw colors.error;
+      return {
+        w,
+        categoryIds: [...new Set((cats.data ?? []).map((c) => c.categoryid))],
+        colorProductIds: [...new Set((colors.data ?? []).map((r) => r.productid))],
+      };
+    })
+  );
+
+  let q = client
+    .from("products_admin")
+    .select("productid, categoryid, producturl, name")
+    .order("productid", { ascending: false })
+    .limit(SEARCH_FETCHED);
+  // One or() per word; PostgREST ANDs them, so every word must match somewhere.
+  for (const { w, categoryIds, colorProductIds } of perWord) {
+    const parts = [`productid.ilike.*${w}*`, `name.ilike.*${w}*`, `fabric.ilike.*${w}*`, `title_detail.ilike.*${w}*`];
+    if (categoryIds.length) parts.push(`categoryid.in.(${categoryIds.join(",")})`);
+    if (colorProductIds.length) parts.push(`productid.in.(${colorProductIds.join(",")})`);
+    q = q.or(parts.join(","));
+  }
+  const { data, error } = await q;
+  if (error) throw error;
+
+  const rows = (data ?? [])
+    .sort((a, b) => {
+      const [ya, na] = codeOrder(a.productid);
+      const [yb, nb] = codeOrder(b.productid);
+      return yb - ya || nb - na;
+    })
+    .slice(0, SEARCH_SHOWN);
+  const names = await categoryNames(client, [...new Set(rows.map((r) => r.categoryid).filter(Boolean))]);
+  return rows.map((r) => ({ ...r, category_name: names[r.categoryid] ?? null }));
+}
