@@ -5,18 +5,42 @@ import { supabase } from "lib/supabaseClient";
 import { Button } from "../../components/ui/button";
 import { normalizeProductCode } from "../lib/products";
 import { getProductForPhotos } from "./mobileData";
-import PhotoStep, { flattenPhotoGroups, newPhotoGroup, photoGroupColors } from "./PhotoStep";
+import { defaultSizeFor } from "../components/ProductEditDialog";
+import PhotoStep, {
+  flattenPhotoGroups,
+  hasIncompleteStock,
+  newPhotoGroup,
+  photoGroupColors,
+  stockEntries,
+} from "./PhotoStep";
 import UploadList from "./UploadList";
+import StockAddList from "./StockAddList";
 import { usePhotoUploads } from "./usePhotoUploads";
+import { useStockAdds } from "./useStockAdds";
 import { useColorCodes } from "./useColorCodes";
+import { useSizeCodes } from "./useSizeCodes";
 import FillDetails from "./FillDetails";
 import { card, errorText, mutedText, primaryButton, secondaryButton } from "./ui";
 
-/** /admin/m/item/:productId: add more photos to an existing BC code. */
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** What the save button says: photos only keep the old "Upload" wording. */
+function saveLabel(photoCount, pieces) {
+  if (!pieces) return `Upload ${plural(photoCount, "photo")}`;
+  if (!photoCount) return `Add ${plural(pieces, "piece")} to stock`;
+  return `Save ${plural(photoCount, "photo")} and ${plural(pieces, "piece")}`;
+}
+
+/**
+ * /admin/m/item/:productId: add more photos to an existing BC code, and stock by colour
+ * and size. Stock for a colour and size the item already has is added to what is there.
+ */
 export default function MobileItemPage() {
   const productId = normalizeProductCode(useParams().productId);
   const colors = useColorCodes();
+  const sizes = useSizeCodes();
   const uploads = usePhotoUploads();
+  const stock = useStockAdds();
   const [state, setState] = useState({ status: "loading", product: null });
   const [groups, setGroups] = useState(() => [newPhotoGroup()]);
 
@@ -50,8 +74,22 @@ export default function MobileItemPage() {
   }
 
   const photos = flattenPhotoGroups(groups);
+  const entries = stockEntries(groups);
+  const pieces = entries.reduce((sum, e) => sum + e.quantity, 0);
+  const incomplete = hasIncompleteStock(groups);
   const { product } = state;
-  const uploading = uploads.items.length > 0;
+  const stockProduct = {
+    productid: product.productid,
+    name: product.name ?? product.category_name,
+    unit_type: product.unit_type,
+  };
+  const busy = uploads.items.length > 0 || stock.items.length > 0;
+  const finished = (uploads.items.length === 0 || uploads.finished) && stock.finished;
+
+  const save = () => {
+    if (entries.length) stock.start(stockProduct, entries);
+    if (photos.length) uploads.start(product.productid, photos);
+  };
 
   return (
     <div className="space-y-4">
@@ -80,20 +118,23 @@ export default function MobileItemPage() {
       </div>
 
       {/* Not while photos upload: the upload sets the Drive link this form would save over.
-          Once they finish, the form reloads the item fresh, so it is safe again. */}
-      {(!uploading || uploads.finished) && (
+          Nor while stock goes in: the form would show the variants from before it.
+          Once both finish, the form reloads the item fresh, so it is safe again. */}
+      {(!busy || finished) && (
         <FillDetails productId={product.productid} prefillColors={photoGroupColors(groups)} />
       )}
 
-      {uploading ? (
+      {busy ? (
         <>
+          <StockAddList stock={stock} onRetry={() => stock.retry(stockProduct)} />
           <UploadList uploads={uploads} onRetry={(ids) => uploads.retry(product.productid, ids)} />
-          {uploads.finished && (
+          {finished && (
             <Button
               type="button"
               className={`h-14 w-full text-lg ${secondaryButton}`}
               onClick={() => {
                 uploads.reset();
+                stock.reset();
                 setGroups([newPhotoGroup()]);
               }}
             >
@@ -104,14 +145,23 @@ export default function MobileItemPage() {
       ) : (
         <>
           <h2 className="text-lg font-semibold">{product.producturl ? "Add more photos (optional)" : "Add photos"}</h2>
-          <PhotoStep groups={groups} onChange={setGroups} colors={colors} />
+          <PhotoStep
+            groups={groups}
+            onChange={setGroups}
+            colors={colors}
+            sizes={sizes}
+            defaultSize={defaultSizeFor([{ categoryid: product.categoryid, name: product.category_name }], product.categoryid)}
+          />
+          {incomplete && (
+            <p className={errorText}>Each size line needs a size and a whole number above 0, or remove it.</p>
+          )}
           <Button
             type="button"
             className={`h-14 w-full text-lg ${primaryButton}`}
-            disabled={photos.length === 0}
-            onClick={() => uploads.start(product.productid, photos)}
+            disabled={(photos.length === 0 && entries.length === 0) || incomplete}
+            onClick={save}
           >
-            Upload {photos.length} photo{photos.length === 1 ? "" : "s"}
+            {saveLabel(photos.length, pieces)}
           </Button>
         </>
       )}

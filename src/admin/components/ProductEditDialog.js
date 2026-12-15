@@ -50,7 +50,7 @@ const PHONE_LABEL_ITEM = "space-y-0 phone:space-y-2";
 // Categories whose new variants start as one free size (lowercased names).
 const FREE_SIZE_CATEGORIES = ["saree"];
 
-function defaultSizeFor(categories, categoryid) {
+export function defaultSizeFor(categories, categoryid) {
   const name = categories.find((c) => c.categoryid === categoryid)?.name?.toLowerCase() || "";
   return FREE_SIZE_CATEGORIES.includes(name) ? "FREE-SIZE" : "";
 }
