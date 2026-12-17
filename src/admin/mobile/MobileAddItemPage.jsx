@@ -1,22 +1,9 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { supabase } from "lib/supabaseClient";
 import { Button } from "../../components/ui/button";
-import { createDraftProduct, listCategories } from "../lib/products";
-import { defaultSizeFor } from "../components/ProductEditDialog";
-import PhotoStep, {
-  flattenPhotoGroups,
-  hasIncompleteStock,
-  newPhotoGroup,
-  photoGroupColors,
-  stockEntries,
-} from "./PhotoStep";
-import UploadList from "./UploadList";
-import StockAddList from "./StockAddList";
-import { usePhotoUploads } from "./usePhotoUploads";
-import { useStockAdds } from "./useStockAdds";
-import { useColorCodes } from "./useColorCodes";
-import { useSizeCodes } from "./useSizeCodes";
-import FillDetails from "./FillDetails";
+import { createDraftProduct } from "../lib/products";
+import { loadCategories } from "./mobileData";
 import { errorText, field, mutedText, primaryButton } from "./ui";
 
 function CategoryStep({ onPick }) {
@@ -27,7 +14,7 @@ function CategoryStep({ onPick }) {
   useEffect(() => {
     let cancelled = false;
     setState({ status: "loading", categories: [] });
-    listCategories(supabase)
+    loadCategories(supabase)
       .then((categories) => !cancelled && setState({ status: "ready", categories }))
       .catch((err) => {
         console.error("[mobile] categories failed to load", { message: err.message });
@@ -82,120 +69,46 @@ function CategoryStep({ onPick }) {
   );
 }
 
-const piecesText = (n) => `${n} piece${n === 1 ? "" : "s"}`;
-
 /**
- * /admin/m/add: pick a category, add photos (and, per colour, sizes with stock), Save.
- * Save creates the product first; only once it exists (and its BC code is on screen) do
- * the photos upload and the stock go in.
+ * /admin/m/add: pick a category and the item is created at once, so its BC code can go on the
+ * tag first; the item's own screen then takes photos by colour, sizes and stock. An add left
+ * halfway is an empty draft, which still shows in the phone's newest list.
  */
 export default function MobileAddItemPage() {
-  const colors = useColorCodes();
-  const sizes = useSizeCodes();
-  const uploads = usePhotoUploads();
-  const stock = useStockAdds();
+  const navigate = useNavigate();
   const [category, setCategory] = useState(null);
-  const [groups, setGroups] = useState(() => [newPhotoGroup()]);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(null);
-  const [productId, setProductId] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState(null);
 
-  const photos = flattenPhotoGroups(groups);
-  const entries = stockEntries(groups);
-  const pieces = entries.reduce((sum, e) => sum + e.quantity, 0);
-  const incomplete = hasIncompleteStock(groups);
-  // A new draft has no name yet: the category stands in for it in the History line.
-  const stockProduct = (id) => ({ productid: id, name: category.name, unit_type: "piece" });
-
-  const save = async () => {
-    setSaving(true);
-    setSaveError(null);
-    let id;
+  const create = async (picked) => {
+    setCategory(picked);
+    setCreating(true);
+    setError(null);
     try {
-      id = await createDraftProduct(supabase, { categoryid: category.categoryid });
+      const id = await createDraftProduct(supabase, { categoryid: picked.categoryid });
+      navigate(`/admin/m/item/${id}`, { replace: true, state: { created: true } });
     } catch (err) {
-      console.error("[mobile] create product failed", { categoryid: category.categoryid, message: err.message });
-      setSaveError(err.message || "Could not create the item.");
-      setSaving(false);
-      return;
+      console.error("[mobile] create product failed", { categoryid: picked.categoryid, message: err.message });
+      setError(err.message || "Could not create the item.");
+      setCreating(false);
     }
-    setProductId(id);
-    setSaving(false);
-    stock.start(stockProduct(id), entries);
-    uploads.start(id, photos);
   };
 
-  const startOver = () => {
-    uploads.reset();
-    stock.reset();
-    setProductId(null);
-    setCategory(null);
-    setGroups([newPhotoGroup()]);
-    setSaveError(null);
-  };
-
-  if (productId) {
+  if (creating) return <p className={mutedText}>Making a new {category.name} code…</p>;
+  if (error) {
     return (
-      <div className="space-y-5">
-        <div className="rounded-2xl border-2 border-storefront-gold bg-white p-5 text-center shadow-sm">
-          <p className={`text-base ${mutedText}`}>Write this on the tag</p>
-          <p data-testid="new-code" className="select-all font-mono text-5xl font-bold tabular-nums tracking-wide">
-            {productId}
-          </p>
-          <p className={`mt-1 text-base ${mutedText}`}>{category.name}</p>
-        </div>
-        <StockAddList stock={stock} onRetry={() => stock.retry(stockProduct(productId))} />
-        <UploadList uploads={uploads} onRetry={(ids) => uploads.retry(productId, ids)} />
-        {uploads.finished && stock.finished && (
-          <>
-            <FillDetails productId={productId} prefillColors={photoGroupColors(groups)} />
-            <Button type="button" className={`h-14 w-full text-lg ${primaryButton}`} onClick={startOver}>
-              Add another product
-            </Button>
-          </>
-        )}
+      <div className="space-y-3">
+        <p role="alert" className={errorText}>
+          Could not create the item: {error}. Nothing was saved.
+        </p>
+        <Button type="button" className={`h-14 w-full text-lg ${primaryButton}`} onClick={() => create(category)}>
+          Retry
+        </Button>
+        <Button type="button" variant="ghost" className="h-12 w-full rounded-xl text-base" onClick={() => setError(null)}>
+          Pick another category
+        </Button>
       </div>
     );
   }
-
-  if (!category) return <CategoryStep onPick={setCategory} />;
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Photos of the {category.name}</h2>
-        <Button type="button" variant="ghost" className="h-12 rounded-xl text-base text-storefront-gold-dark hover:bg-stone-100" disabled={saving} onClick={() => setCategory(null)}>
-          Change
-        </Button>
-      </div>
-      <PhotoStep
-        groups={groups}
-        onChange={setGroups}
-        colors={colors}
-        sizes={sizes}
-        defaultSize={defaultSizeFor([category], category.categoryid)}
-        disabled={saving}
-      />
-      {saveError && (
-        <p role="alert" className={errorText}>
-          Could not create the item: {saveError}. Nothing was saved.
-        </p>
-      )}
-      {incomplete && (
-        <p className={errorText}>Each size line needs a size and a whole number above 0, or remove it.</p>
-      )}
-      <Button
-        type="button"
-        className={`h-14 w-full text-lg ${primaryButton}`}
-        disabled={saving || photos.length === 0 || incomplete}
-        onClick={save}
-      >
-        {saving
-          ? "Saving…"
-          : saveError
-            ? "Retry"
-            : `Save (${photos.length} photo${photos.length === 1 ? "" : "s"}${pieces ? `, ${piecesText(pieces)}` : ""})`}
-      </Button>
-    </div>
-  );
+  return <CategoryStep onPick={create} />;
 }

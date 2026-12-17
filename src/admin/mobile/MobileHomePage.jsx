@@ -4,7 +4,7 @@ import { Camera, PencilLine, Search } from "lucide-react";
 import { supabase } from "lib/supabaseClient";
 import { Button } from "../../components/ui/button";
 import { normalizeProductCode } from "../lib/products";
-import { getProductForPhotos, listNewestProducts } from "./mobileData";
+import { getProductForPhotos, listNewestProducts, loadCategories } from "./mobileData";
 import ProductList from "./ProductList";
 import { card, errorText, field, mutedText, primaryButton, secondaryButton } from "./ui";
 
@@ -103,6 +103,12 @@ function NewestList() {
 export default function MobileHomePage() {
   const navigate = useNavigate();
   const [askingCode, setAskingCode] = useState(false);
+
+  // Warm up "Add product" while Home is read: its code and the categories it lists.
+  useEffect(() => {
+    import("./MobileAddItemPage").catch((err) => console.warn("[mobile] add screen preload failed", { message: err.message }));
+    loadCategories(supabase).catch((err) => console.warn("[mobile] categories preload failed", { message: err.message }));
+  }, []);
 
   return (
     <div className="space-y-8">

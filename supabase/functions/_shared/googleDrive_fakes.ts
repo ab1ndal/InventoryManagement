@@ -8,7 +8,7 @@ export type Call = { url: string; method: string; headers: Headers; body: BodyIn
 export const THUMB_HOST = "thumb.test";
 
 /**
- * Fake Google: answers token, list, create, upload and thumbnail calls; no network.
+ * Fake Google: answers token, list, create, upload, thumbnail and PATCH (move, trash) calls; no network.
  * `folders` ("parent/name" → id) serves findOrCreateFolder; `items` (parent id → children)
  * serves listChildren and findFoldersNamed.
  */
@@ -38,6 +38,7 @@ export function fakeGoogle(
       return Promise.resolve(new Response(u.pathname.slice(1), { status: 200, headers: { "content-type": "image/jpeg" } }));
     }
     if (u.pathname.startsWith("/upload/")) return Promise.resolve(ok({ id: `file-${nextId++}` }));
+    if (call.method === "PATCH") return Promise.resolve(ok({ id: decodeURIComponent(u.pathname.split("/").pop() ?? "") }));
     if (call.method === "GET") {
       const q = u.searchParams.get("q") ?? "";
       const items = opts.items ?? {};

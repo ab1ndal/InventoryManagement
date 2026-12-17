@@ -1,13 +1,14 @@
 import { useCallback, useRef, useState } from "react";
 import { supabase } from "lib/supabaseClient";
-import { addVariantStock } from "../lib/variants";
+import { addVariantStock, correctVariantStock } from "../lib/variants";
 
 // Per-line stock state for the phone screens: each colour + size typed on a colour card is
 // added with addVariantStock, which adds to an existing variant through stock_adjust (shown
 // in History) and creates a missing one. One line at a time, in screen order. A line only
 // fails before anything is written, so Retry never adds the same stock twice; a line that
-// went through is never run again.
-// Each item: { id, color, size, quantity, status: "waiting" | "saving" | "done" | "failed", error, stock }.
+// went through is never run again. A line with `variant` is a correction of a count already
+// there ({ variant, from, to }), applied as the difference by correctVariantStock.
+// Each item: { id, color, size, quantity | variant+from+to, status: "waiting" | "saving" | "done" | "failed", error, stock }.
 export function useStockAdds() {
   const [items, setItems] = useState([]);
   const [running, setRunning] = useState(false);
@@ -24,11 +25,13 @@ export function useStockAdds() {
       for (const it of queue) {
         patch(it.id, { status: "saving", error: null });
         try {
-          const result = await addVariantStock(
-            supabase,
-            { product, size: it.size, color: it.color, quantity: it.quantity },
-            { source: "from phone" },
-          );
+          const result = it.variant
+            ? await correctVariantStock(supabase, { product, variant: it.variant, from: it.from, to: it.to })
+            : await addVariantStock(
+              supabase,
+              { product, size: it.size, color: it.color, quantity: it.quantity },
+              { source: "from phone" },
+            );
           patch(it.id, { status: "done", stock: result.stock });
         } catch (err) {
           console.error("[mobile] stock add failed", {
@@ -47,12 +50,12 @@ export function useStockAdds() {
   }, []);
 
   /**
-   * Adds `entries` ([{ color, size, quantity }]) to `product` ({ productid, name, unit_type }),
-   * replacing any earlier list.
+   * Applies `entries` ([{ color, size, quantity }] adds, [{ color, size, variant, from, to }]
+   * corrections) to `product` ({ productid, name, unit_type }), replacing any earlier list.
    */
   const start = useCallback(
     (product, entries) => {
-      const queue = entries.map((e) => ({ ...e, id: `${e.color}|${e.size}`, status: "waiting", error: null }));
+      const queue = entries.map((e) => ({ ...e, id: `${e.variant ? "fix" : "add"}|${e.color}|${e.size}`, status: "waiting", error: null }));
       setItems(queue);
       return runQueue(product, queue);
     },

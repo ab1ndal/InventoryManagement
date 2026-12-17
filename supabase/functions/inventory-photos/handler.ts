@@ -19,6 +19,22 @@
  * data: URL of a small preview (Drive's thumbnailLink needs the shop account's token), or null
  * when Drive has none yet or it could not be fetched.
  *
+ *   {action: "move", productId, fileId, color}
+ *   → 200 {fileId, color}
+ *
+ * Files one of the product's photos under a colour: moves it into <BC folder>/<color> (made if
+ * missing) of the BC folder it already lives under. `color` must be a known colour code and comes
+ * back in its DB spelling; a photo already in that folder is left where it is.
+ *
+ *   {action: "trash", productId, fileId}
+ *   → 200 {fileId}
+ *
+ * Puts one of the product's photos in the Drive trash (restorable there for 30 days).
+ *
+ * Move and trash only touch a photo the list would find for that product (directly in a BC folder
+ * or in a colour folder under it, all of them, not only the first LIST_MAX_PHOTOS); any other
+ * fileId is 404, so a request cannot move or trash an unrelated Drive file.
+ *
  * Errors {error, code}: 400 bad_request, 401 unauthorized, 403 forbidden, 404 not_found,
  * 503 drive_not_configured, 502 drive_error (Google's message), 500 internal.
  */
@@ -37,6 +53,8 @@ export const UNCATEGORISED = "Uncategorised";
 /** Most photos one list returns, and the preview size (px, long side). */
 export const LIST_MAX_PHOTOS = 60;
 export const THUMB_SIZE = 300;
+export const FILE_ID_RE = /^[A-Za-z0-9_-]+$/;
+export const ACTIONS = ["list", "move", "trash"];
 const THUMB_CONCURRENCY = 6;
 
 export type ProductRow = { productid: string; categoryid: string | null; producturl: string | null };
@@ -92,10 +110,14 @@ export function folderIdFromUrl(url: string | null): string | null {
   return url ? (/^https:\/\/drive\.google\.com\/drive\/folders\/([A-Za-z0-9_-]+)$/.exec(url)?.[1] ?? null) : null;
 }
 
-async function listPhotos(
-  drive: DriveClient,
-  product: ProductRow,
-): Promise<{ photos: ListedPhoto[]; truncated: boolean }> {
+/** A photo of the product: `parent` is the folder it sits in, `bcFolder` the BC folder above it. */
+type FoundPhoto = { item: DriveItem; color: string | null; parent: string; bcFolder: string };
+
+/**
+ * Every photo of a product in Drive: images directly in a BC folder (color null) first, then
+ * images in a colour folder directly under one, grouped by colour folder, oldest first.
+ */
+async function findPhotos(drive: DriveClient, product: ProductRow): Promise<FoundPhoto[]> {
   const productId = product.productid;
   // producturl is usually this app's BC folder (the first upload sets it), so its listing starts
   // alongside the name search instead of after it. The search still decides which folders count:
@@ -114,21 +136,38 @@ async function listPhotos(
   const reuse = hintedChildren !== null && folderIds.includes(hinted as string);
   const rest = reuse ? folderIds.filter((id) => id !== hinted) : folderIds;
   const level1 = [...(reuse ? hintedChildren : []), ...await drive.listChildren(rest)];
+  const bcOf = (item: DriveItem) => item.parents.find((p) => folderIds.includes(p)) ?? "";
 
   // All colour folders in one listing.
-  const colourOf = new Map(level1.filter((c) => c.mimeType === FOLDER_MIME).map((c) => [c.id, c.name]));
+  const colourOf = new Map(
+    level1.filter((c) => c.mimeType === FOLDER_MIME).map((c) => [c.id, { name: c.name, bcFolder: bcOf(c) }]),
+  );
   const level2 = await drive.listChildren([...colourOf.keys()]);
   const colourOrder = [...colourOf.keys()];
   const parentIn = (item: DriveItem) => item.parents.find((p) => colourOf.has(p)) ?? "";
 
-  const found: { item: DriveItem; color: string | null }[] = [
-    ...level1.filter(isImage).map((item) => ({ item, color: null })),
+  return [
+    ...level1.filter(isImage).map((item) => {
+      const bcFolder = bcOf(item);
+      return { item, color: null, parent: bcFolder, bcFolder };
+    }),
     ...level2
       .filter(isImage)
       .map((item, i) => ({ item, i, parent: parentIn(item) }))
       .sort((a, b) => colourOrder.indexOf(a.parent) - colourOrder.indexOf(b.parent) || a.i - b.i)
-      .map(({ item, parent }) => ({ item, color: colourOf.get(parent) ?? null })),
+      .map(({ item, parent }) => {
+        const colour = colourOf.get(parent);
+        return { item, color: colour?.name ?? null, parent, bcFolder: colour?.bcFolder ?? "" };
+      }),
   ];
+}
+
+async function listPhotos(
+  drive: DriveClient,
+  product: ProductRow,
+): Promise<{ photos: ListedPhoto[]; truncated: boolean }> {
+  const productId = product.productid;
+  const found = await findPhotos(drive, product);
   const shown = found.slice(0, LIST_MAX_PHOTOS);
   const photos: ListedPhoto[] = new Array(shown.length);
   let next = 0;
@@ -151,6 +190,18 @@ async function listPhotos(
   };
   await Promise.all(Array.from({ length: Math.min(THUMB_CONCURRENCY, shown.length) }, worker));
   return { photos, truncated: found.length > shown.length };
+}
+
+/** The product's photo with this id, searching all of them (not only the listed first 60). */
+async function ownedPhoto(drive: DriveClient, product: ProductRow, fileId: string): Promise<FoundPhoto> {
+  const photo = (await findPhotos(drive, product)).find((p) => p.item.id === fileId);
+  if (!photo) throw new NotFound(`photo ${fileId} is not a photo of ${product.productid}`);
+  return photo;
+}
+
+function requireFileId(raw: unknown): string {
+  if (typeof raw !== "string" || !FILE_ID_RE.test(raw)) throw new BadRequest("fileId must be a Drive file id");
+  return raw;
 }
 
 function timestamp(d: Date): string {
@@ -199,13 +250,38 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     productId = typeof body.productId === "string" ? body.productId.trim().toUpperCase() : "";
     if (!PRODUCT_ID_RE.test(productId)) throw new BadRequest("productId must look like BC25001");
 
-    if (body.action !== undefined && body.action !== "list") throw new BadRequest("action must be list or left out");
+    if (body.action !== undefined && !ACTIONS.includes(body.action as string)) {
+      throw new BadRequest("action must be list, move, trash or left out");
+    }
     if (body.action === "list") {
       const product = await deps.db.product(productId);
       if (!product) throw new NotFound(`product ${productId} not found`);
       const listed = await listPhotos(drive, product);
       logEvent("info", "inventory_photos_listed", { productId, count: listed.photos.length, truncated: listed.truncated });
       return json(200, listed, cors);
+    }
+    if (body.action === "move") {
+      const fileId = requireFileId(body.fileId);
+      const colorIn = typeof body.color === "string" ? body.color.trim() : "";
+      if (colorIn === "") throw new BadRequest("color must be a colour code");
+      const color = await deps.db.colorCode(colorIn);
+      if (color === null) throw new BadRequest(`unknown colour ${colorIn}`);
+      const product = await deps.db.product(productId);
+      if (!product) throw new NotFound(`product ${productId} not found`);
+      const photo = await ownedPhoto(drive, product, fileId);
+      const target = await drive.findOrCreateFolder(color, photo.bcFolder);
+      if (target !== photo.parent) await drive.moveFile(fileId, photo.parent, target);
+      logEvent("info", "inventory_photo_moved", { productId, fileId, color });
+      return json(200, { fileId, color }, cors);
+    }
+    if (body.action === "trash") {
+      const fileId = requireFileId(body.fileId);
+      const product = await deps.db.product(productId);
+      if (!product) throw new NotFound(`product ${productId} not found`);
+      await ownedPhoto(drive, product, fileId);
+      await drive.trashFile(fileId);
+      logEvent("info", "inventory_photo_trashed", { productId, fileId });
+      return json(200, { fileId }, cors);
     }
 
     const contentType = body.contentType;

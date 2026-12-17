@@ -65,6 +65,53 @@ Deno.test("uploadFile sends a multipart body with metadata and bytes", async () 
   assert(text.includes("content-type: image/jpeg\r\n\r\n\u0001\u0002\u0003\r\n"));
 });
 
+Deno.test("moveFile swaps the parent with one PATCH", async () => {
+  const g = fakeGoogle();
+  const drive = createDrive({ ...CONFIG, fetch: g.fetch });
+  await drive.moveFile("file1", "fromFolder", "toFolder");
+  const move = g.calls[1];
+  assertEquals(move.method, "PATCH");
+  const url = new URL(move.url);
+  assertEquals(`${url.origin}${url.pathname}`, "https://www.googleapis.com/drive/v3/files/file1");
+  assertEquals(url.searchParams.get("addParents"), "toFolder");
+  assertEquals(url.searchParams.get("removeParents"), "fromFolder");
+  assertEquals(url.searchParams.get("supportsAllDrives"), "true");
+  assertEquals(JSON.parse(String(move.body)), {});
+  assertEquals(move.headers.get("authorization"), "Bearer tok-1");
+  assertEquals(g.calls.length, 2);
+});
+
+Deno.test("trashFile sets trashed with one PATCH", async () => {
+  const g = fakeGoogle();
+  const drive = createDrive({ ...CONFIG, fetch: g.fetch });
+  await drive.trashFile("file1");
+  const trash = g.calls[1];
+  assertEquals(trash.method, "PATCH");
+  const url = new URL(trash.url);
+  assertEquals(`${url.origin}${url.pathname}`, "https://www.googleapis.com/drive/v3/files/file1");
+  assertEquals(url.searchParams.get("supportsAllDrives"), "true");
+  assertEquals(JSON.parse(String(trash.body)), { trashed: true });
+  assertEquals(trash.headers.get("content-type"), "application/json");
+  assertEquals(g.calls.length, 2);
+});
+
+Deno.test("a refused move or trash is a DriveError", async () => {
+  const g = fakeGoogle({
+    fail: (c) =>
+      c.method === "PATCH"
+        ? new Response(JSON.stringify({ error: { code: 403, message: "The user does not have sufficient permissions." } }), {
+          status: 403,
+        })
+        : null,
+  });
+  const drive = createDrive({ ...CONFIG, fetch: g.fetch });
+  const moveErr = await assertRejects(() => drive.moveFile("f", "a", "b"), DriveError);
+  assertEquals(moveErr.status, 403);
+  assert(moveErr.message.startsWith("Drive move failed (403)"));
+  const trashErr = await assertRejects(() => drive.trashFile("f"), DriveError);
+  assert(trashErr.message.startsWith("Drive trash failed (403)"));
+});
+
 Deno.test("a Google error carries its status and message", async () => {
   const g = fakeGoogle({
     fail: (c) =>

@@ -1,9 +1,9 @@
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import MobileItemPage, { forgetDrivePhotos } from "../MobileItemPage";
-import { getProductForPhotos, listColorCodes, listSizeCodes } from "../mobileData";
-import { addVariantStock } from "../../lib/variants";
-import { listDrivePhotos, uploadPhoto } from "../uploadClient";
+import { getProductForPhotos, listColorCodes, listSizeCodes, listVariantStock } from "../mobileData";
+import { addVariantStock, correctVariantStock, removeVariant } from "../../lib/variants";
+import { listDrivePhotos, movePhoto, trashPhoto, uploadPhoto } from "../uploadClient";
 import { prepareImage } from "../imagePrep";
 
 jest.mock("lib/supabaseClient", () => ({ supabase: {} }));
@@ -12,223 +12,175 @@ jest.mock("../../lib/variants");
 jest.mock("../uploadClient");
 jest.mock("../imagePrep");
 
+const product = { productid: "BC26380", name: "Kurta Pajama", unit_type: "piece", categoryid: "KP", category_name: "Kurta Pajama", producturl: null };
+const coffee = { variantid: "v-c", color: "Coffee", size: "S|36", stock: 1 };
+const green = { variantid: "v-g", color: "Mehendi Green", size: "S|36", stock: 2 };
+
 beforeEach(() => {
   forgetDrivePhotos();
   global.URL.createObjectURL = jest.fn((f) => `blob:${f.name}`);
   global.URL.revokeObjectURL = jest.fn();
-  listColorCodes.mockResolvedValue(["Green"]);
-  listSizeCodes.mockResolvedValue(["FREE-SIZE", "M", "L"]);
-  getProductForPhotos.mockImplementation(async (_client, id) =>
-    id === "BC25999"
-      ? { productid: "BC25999", name: "Silk Saree", unit_type: "piece", categoryid: "SA", category_name: "Saree", producturl: null }
-      : null,
-  );
+  window.confirm = jest.fn(() => true);
+  listColorCodes.mockResolvedValue(["Coffee", "Green", "Mehendi Green", "Red"]);
+  listSizeCodes.mockResolvedValue(["S|36", "M|38", "L|40"]);
+  getProductForPhotos.mockImplementation(async (_c, id) => (id === "BC26380" ? product : null));
+  listVariantStock.mockResolvedValue([coffee, green]);
+  listDrivePhotos.mockResolvedValue({
+    photos: [
+      { fileId: "p1", color: null, thumbnail: null },
+      { fileId: "p2", color: null, thumbnail: null },
+    ],
+    truncated: false,
+  });
   prepareImage.mockImplementation(async (file) => ({ base64: "x", contentType: "image/jpeg", fileName: file.name }));
   uploadPhoto.mockResolvedValue({ fileId: "f" });
-  listDrivePhotos.mockResolvedValue({ photos: [], truncated: false });
+  addVariantStock.mockImplementation(async (_c, { quantity }) => ({ variantid: "v-new", created: true, stock: quantity }));
+  correctVariantStock.mockImplementation(async (_c, { variant, to }) => ({ variantid: variant.variantid, stock: to }));
+  removeVariant.mockResolvedValue(undefined);
+  movePhoto.mockImplementation(async ({ fileId, color }) => ({ fileId, color }));
+  trashPhoto.mockImplementation(async ({ fileId }) => ({ fileId }));
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
 
-const renderAt = (path) =>
+const renderAt = (path, state) =>
   render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[{ pathname: path, state }]}>
       <Routes>
         <Route path="/admin/m/item/:productId" element={<MobileItemPage />} />
       </Routes>
     </MemoryRouter>,
   );
 
-test("uploads new photos to the existing code", async () => {
-  renderAt("/admin/m/item/bc25999");
-  expect(await screen.findByTestId("item-code")).toHaveTextContent("BC25999");
-  expect(screen.getByText("Saree")).toBeInTheDocument();
-
-  // Colour is a searchable list: open it, type, pick.
-  fireEvent.click(screen.getByRole("button", { name: "Colour for group 1" }));
-  fireEvent.change(screen.getByPlaceholderText("Search…"), { target: { value: "gre" } });
-  fireEvent.click(await screen.findByRole("option", { name: "Green" }));
-  fireEvent.change(screen.getByLabelText("Take photo for group 1"), {
-    target: { files: [new File(["a"], "a.jpg", { type: "image/jpeg" })] },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Upload 1 photo" }));
-
-  await screen.findByRole("button", { name: "Add more photos" });
-  expect(uploadPhoto).toHaveBeenCalledWith({
-    productId: "BC25999",
-    color: "Green",
-    fileName: "a.jpg",
-    contentType: "image/jpeg",
-    dataBase64: "x",
-  });
-  await waitFor(() => expect(screen.getByTestId("upload-row").dataset.status).toBe("done"));
-});
-
-test("an unknown code says so and uploads nothing", async () => {
-  renderAt("/admin/m/item/BC11111");
-  expect(await screen.findByRole("alert")).toHaveTextContent("BC11111 is not in the system");
-  expect(uploadPhoto).not.toHaveBeenCalled();
-});
-
-test("an item with photos says so and links its Drive folder", async () => {
-  getProductForPhotos.mockResolvedValue({
-    productid: "BC25998",
-    categoryid: "SA",
-    category_name: "Saree",
-    producturl: "https://drive.google.com/drive/folders/abc",
-  });
-  renderAt("/admin/m/item/BC25998");
-  expect(await screen.findByText("Photos already in Drive")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Open folder" })).toHaveAttribute("href", "https://drive.google.com/drive/folders/abc");
-  expect(screen.getByRole("heading", { name: "Add more photos (optional)" })).toBeInTheDocument();
-});
-
-test("an item without photos says none yet", async () => {
-  renderAt("/admin/m/item/BC25999");
-  expect(await screen.findByText("No photos in Drive yet")).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Add photos" })).toBeInTheDocument();
-});
-
-async function greenWithSize(size, pieces) {
-  renderAt("/admin/m/item/BC25999");
-  await screen.findByTestId("item-code");
-  fireEvent.click(screen.getByRole("button", { name: "Colour for group 1" }));
-  fireEvent.change(screen.getByPlaceholderText("Search…"), { target: { value: "gre" } });
-  fireEvent.click(await screen.findByRole("option", { name: "Green" }));
-  fireEvent.click(screen.getByRole("button", { name: "Add size" }));
-  fireEvent.click(screen.getByRole("button", { name: "Size 1 for group 1" }));
-  fireEvent.click(await screen.findByRole("option", { name: size }));
-  fireEvent.change(screen.getByLabelText("Pieces of size 1 for group 1"), { target: { value: String(pieces) } });
+async function pick(trigger, option) {
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByRole("option", { name: option }));
 }
 
-test("stock with no photos adds to the item's colour and size", async () => {
-  addVariantStock.mockResolvedValue({ variantid: "v1", created: false, stock_before: 2, stock: 5 });
-  await greenWithSize("M", 3);
-  fireEvent.click(screen.getByRole("button", { name: "Add 3 pieces to stock" }));
+const cardFor = (colour) => screen.getByRole("group", { name: colour });
 
-  await waitFor(() => expect(screen.getByTestId("stock-row").dataset.status).toBe("done"));
-  expect(screen.getByTestId("stock-row")).toHaveTextContent("Green M +3 — Added, now 5 in stock");
-  expect(addVariantStock).toHaveBeenCalledWith(
-    expect.anything(),
-    { product: { productid: "BC25999", name: "Silk Saree", unit_type: "piece" }, size: "M", color: "Green", quantity: 3 },
-    { source: "from phone" },
-  );
-  expect(uploadPhoto).not.toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: "Add more photos" })).toBeInTheDocument();
+test("shows the code, each colour's sizes and pieces, and the photos that need a colour", async () => {
+  renderAt("/admin/m/item/bc26380");
+  expect(await screen.findByTestId("item-code")).toHaveTextContent("BC26380");
+  expect(screen.queryByText("Write this on the tag")).not.toBeInTheDocument();
+
+  await waitFor(() => expect(screen.getAllByTestId("colour-card")).toHaveLength(2));
+  expect(screen.getAllByTestId("card-colour").map((c) => c.textContent)).toEqual(["Coffee", "Mehendi Green"]);
+  expect(within(cardFor("Coffee")).getByLabelText("Pieces of Coffee S|36")).toHaveValue(1);
+  expect(within(cardFor("Mehendi Green")).getByLabelText("Pieces of Mehendi Green S|36")).toHaveValue(2);
+
+  const unsorted = await screen.findByTestId("unsorted-photos");
+  expect(within(unsorted).getAllByTestId("drive-photo")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Nothing to save yet" })).toBeDisabled();
 });
 
-test("a failed stock line retries alone; a line that went in is not added again", async () => {
-  addVariantStock
-    .mockResolvedValueOnce({ variantid: "v1", created: false, stock: 4 })
-    .mockRejectedValueOnce(new Error("network down"))
-    .mockResolvedValueOnce({ variantid: "v2", created: true, stock: 1 });
-  await greenWithSize("M", 2);
-  fireEvent.click(screen.getByRole("button", { name: "Add size" }));
-  fireEvent.click(screen.getByRole("button", { name: "Size 2 for group 1" }));
-  fireEvent.click(await screen.findByRole("option", { name: "L" }));
-  fireEvent.click(screen.getByRole("button", { name: "Add 3 pieces to stock" }));
-
-  await waitFor(() => expect(screen.getAllByTestId("stock-row")[1].dataset.status).toBe("failed"));
-  expect(within(screen.getAllByTestId("stock-row")[1]).getByText("network down")).toBeInTheDocument();
-  // The details form stays away until every line is through or failed, then comes back.
-  expect(screen.getByRole("button", { name: /Fill details/ })).toBeInTheDocument();
-
-  fireEvent.click(screen.getByRole("button", { name: "Retry stock" }));
-  await waitFor(() => expect(screen.getAllByTestId("stock-row")[1].dataset.status).toBe("done"));
-  expect(addVariantStock).toHaveBeenCalledTimes(3);
-  expect(addVariantStock.mock.calls.map(([, a]) => [a.size, a.quantity])).toEqual([
-    ["M", 2],
-    ["L", 1],
-    ["L", 1],
-  ]);
+test("a new item says to write the code on the tag", async () => {
+  renderAt("/admin/m/item/BC26380", { created: true });
+  expect(await screen.findByText("Write this on the tag")).toBeInTheDocument();
 });
 
-test("photos already in Drive come back as colour cards, ready for sizes", async () => {
-  listDrivePhotos.mockResolvedValue({
-    photos: [
-      { fileId: "r1", color: "Red", thumbnail: "data:image/jpeg;base64,cjE=" },
-      { fileId: "p0", color: null, thumbnail: null },
-      { fileId: "r2", color: "Red", thumbnail: "data:image/jpeg;base64,cjI=" },
-    ],
-    truncated: false,
+test("picking a colour for a photo moves it into that colour's card", async () => {
+  renderAt("/admin/m/item/BC26380");
+  const unsorted = await screen.findByTestId("unsorted-photos");
+  await pick(within(unsorted).getByRole("button", { name: "Colour of photo 1 with no colour" }), "Coffee");
+
+  await waitFor(() => expect(within(cardFor("Coffee")).getAllByTestId("drive-photo")).toHaveLength(1));
+  expect(movePhoto).toHaveBeenCalledWith({ productId: "BC26380", fileId: "p1", color: "Coffee" });
+  expect(within(screen.getByTestId("unsorted-photos")).getAllByTestId("drive-photo")).toHaveLength(1);
+});
+
+test("a failed move keeps the photo where it was and says why", async () => {
+  movePhoto.mockRejectedValue(new Error("Google Drive had a problem"));
+  renderAt("/admin/m/item/BC26380");
+  const unsorted = await screen.findByTestId("unsorted-photos");
+  await pick(within(unsorted).getByRole("button", { name: "Colour of photo 1 with no colour" }), "Coffee");
+  expect(await within(unsorted).findByText("Google Drive had a problem")).toBeInTheDocument();
+  expect(within(unsorted).getAllByTestId("drive-photo")).toHaveLength(2);
+});
+
+test("deleting a Drive photo asks first, then removes it", async () => {
+  renderAt("/admin/m/item/BC26380");
+  const unsorted = await screen.findByTestId("unsorted-photos");
+  window.confirm.mockReturnValueOnce(false);
+  fireEvent.click(within(unsorted).getByRole("button", { name: "Delete photo 1 with no colour" }));
+  expect(trashPhoto).not.toHaveBeenCalled();
+
+  fireEvent.click(within(unsorted).getByRole("button", { name: "Delete photo 1 with no colour" }));
+  await waitFor(() => expect(within(screen.getByTestId("unsorted-photos")).getAllByTestId("drive-photo")).toHaveLength(1));
+  expect(trashPhoto).toHaveBeenCalledWith({ productId: "BC26380", fileId: "p1" });
+});
+
+test("a new colour needs a size before its photos save", async () => {
+  renderAt("/admin/m/item/BC26380");
+  await waitFor(() => expect(screen.getAllByTestId("colour-card")).toHaveLength(2));
+  fireEvent.click(screen.getByRole("button", { name: "Add a colour" }));
+  await pick(screen.getByRole("button", { name: "Colour for the new colour" }), "Red");
+
+  fireEvent.change(within(cardFor("Red")).getByLabelText("Take photo of Red"), {
+    target: { files: [new File(["a"], "a.jpg", { type: "image/jpeg" })] },
   });
-  addVariantStock.mockResolvedValue({ variantid: "v", created: true, stock: 2 });
-  renderAt("/admin/m/item/BC25999");
+  expect(within(cardFor("Red")).getByText(/Add at least one size and how many pieces of Red/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Upload 1 photo" })).toBeDisabled();
 
-  await waitFor(() => expect(screen.getAllByTestId("photo-group")).toHaveLength(2));
-  expect(listDrivePhotos).toHaveBeenCalledWith("BC25999");
-  const [noColour, red] = screen.getAllByTestId("photo-group");
-  expect(within(noColour).getByTestId("drive-colour")).toHaveTextContent("No colour");
-  expect(within(noColour).getByText("No preview yet")).toBeInTheDocument();
-  expect(within(red).getByTestId("drive-colour")).toHaveTextContent("Red");
-  expect(within(red).getAllByRole("img").map((i) => i.getAttribute("src"))).toEqual([
-    "data:image/jpeg;base64,cjE=",
-    "data:image/jpeg;base64,cjI=",
-  ]);
-  // A Drive card keeps its colour: no picker, no Remove.
-  expect(within(red).queryByRole("button", { name: /Colour for group/ })).not.toBeInTheDocument();
-  expect(within(red).queryByRole("button", { name: "Remove colour" })).not.toBeInTheDocument();
+  fireEvent.click(within(cardFor("Red")).getByRole("button", { name: "Add size" }));
+  await pick(within(cardFor("Red")).getByRole("button", { name: "New size 1 of Red" }), "M|38");
+  fireEvent.change(within(cardFor("Red")).getByLabelText("Pieces of new size 1 of Red"), { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save 1 photo and 1 stock change" }));
 
-  fireEvent.click(within(red).getByRole("button", { name: "Add size" }));
-  fireEvent.click(within(red).getByRole("button", { name: "Size 1 for group 2" }));
-  fireEvent.click(await screen.findByRole("option", { name: "M" }));
-  fireEvent.change(within(red).getByLabelText("Pieces of size 1 for group 2"), { target: { value: "2" } });
-  fireEvent.click(screen.getByRole("button", { name: "Add 2 pieces to stock" }));
-
-  await waitFor(() => expect(screen.getByTestId("stock-row").dataset.status).toBe("done"));
-  expect(addVariantStock.mock.calls[0][1]).toMatchObject({ size: "M", color: "Red", quantity: 2 });
-  expect(uploadPhoto).not.toHaveBeenCalled();
-
-  // Starting again reloads the cards from Drive.
-  fireEvent.click(screen.getByRole("button", { name: "Add more photos" }));
-  await waitFor(() => expect(listDrivePhotos).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(screen.getAllByTestId("photo-group")).toHaveLength(2));
+  await screen.findByRole("button", { name: "Done" });
+  expect(uploadPhoto).toHaveBeenCalledWith(expect.objectContaining({ productId: "BC26380", color: "Red", fileName: "a.jpg" }));
+  expect(addVariantStock.mock.calls[0][1]).toMatchObject({ size: "M|38", color: "Red", quantity: 2 });
 });
 
-test("when Drive photos cannot load, the page says so and still saves new ones", async () => {
+test("a new size offers only sizes the colour does not have yet", async () => {
+  renderAt("/admin/m/item/BC26380");
+  await waitFor(() => expect(screen.getAllByTestId("colour-card")).toHaveLength(2));
+  fireEvent.click(within(cardFor("Coffee")).getByRole("button", { name: "Add size" }));
+  fireEvent.click(within(cardFor("Coffee")).getByRole("button", { name: "New size 1 of Coffee" }));
+  expect(await screen.findByRole("option", { name: "M|38" })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "S|36" })).not.toBeInTheDocument();
+});
+
+test("correcting a count saves the change, and Done loads the stock again", async () => {
+  renderAt("/admin/m/item/BC26380");
+  await waitFor(() => expect(screen.getAllByTestId("colour-card")).toHaveLength(2));
+  fireEvent.change(within(cardFor("Coffee")).getByLabelText("Pieces of Coffee S|36"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save 1 stock change" }));
+
+  await waitFor(() => expect(screen.getByTestId("stock-row").dataset.status).toBe("done"));
+  expect(screen.getByTestId("stock-row")).toHaveTextContent("Coffee S|36 1 → 0 — Corrected, now 0 in stock");
+  expect(correctVariantStock.mock.calls[0][1]).toMatchObject({ variant: coffee, from: 1, to: 0 });
+  expect(addVariantStock).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  await waitFor(() => expect(listVariantStock).toHaveBeenCalledTimes(2));
+});
+
+test("removing a size asks first; one on a bill stays and says why", async () => {
+  removeVariant.mockRejectedValueOnce(new Error("Coffee / S|36 is on a bill or order, so it stays. Set its stock to 0 instead."));
+  renderAt("/admin/m/item/BC26380");
+  await waitFor(() => expect(screen.getAllByTestId("colour-card")).toHaveLength(2));
+
+  fireEvent.click(within(cardFor("Coffee")).getByRole("button", { name: "Remove Coffee S|36" }));
+  expect(await within(cardFor("Coffee")).findByText(/on a bill or order/)).toBeInTheDocument();
+  expect(within(cardFor("Coffee")).getAllByTestId("stock-line")).toHaveLength(1);
+
+  // A colour with no photos goes with its last size: that is how a colour is removed.
+  fireEvent.click(within(cardFor("Mehendi Green")).getByRole("button", { name: "Remove Mehendi Green S|36" }));
+  await waitFor(() => expect(screen.getAllByTestId("card-colour").map((c) => c.textContent)).toEqual(["Coffee"]));
+  expect(removeVariant.mock.calls[1][1].variant).toEqual(green);
+});
+
+test("an unknown code says so", async () => {
+  renderAt("/admin/m/item/BC11111");
+  expect(await screen.findByRole("alert")).toHaveTextContent("BC11111 is not in the system");
+});
+
+test("when Drive photos cannot load, the page says so and stock still saves", async () => {
   listDrivePhotos.mockRejectedValue(new Error("down"));
-  renderAt("/admin/m/item/BC25999");
+  renderAt("/admin/m/item/BC26380");
   expect(await screen.findByText(/Could not load the photos already in Drive/)).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Take photo for group 1"), {
-    target: { files: [new File(["a"], "a.jpg", { type: "image/jpeg" })] },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Upload 1 photo" }));
-  await waitFor(() => expect(uploadPhoto).toHaveBeenCalledTimes(1));
-});
-
-test("a slow Drive answer does not wipe a card already started", async () => {
-  let answer;
-  listDrivePhotos.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-  renderAt("/admin/m/item/BC25999");
-  await screen.findByTestId("item-code");
-  fireEvent.change(screen.getByLabelText("Take photo for group 1"), {
-    target: { files: [new File(["a"], "a.jpg", { type: "image/jpeg" })] },
-  });
-  answer({ photos: [{ fileId: "r1", color: "Red", thumbnail: null }], truncated: false });
-  await waitFor(() => expect(screen.queryByText(/Loading the photos in Drive/)).not.toBeInTheDocument());
-  expect(screen.getAllByTestId("photo-group")).toHaveLength(1);
-  expect(screen.getByRole("button", { name: "Upload 1 photo" })).toBeEnabled();
-});
-
-test("a revisit shows the Drive photos at once, then the fresh list", async () => {
-  listDrivePhotos.mockResolvedValueOnce({ photos: [{ fileId: "r1", color: "Red", thumbnail: null }], truncated: false });
-  const first = renderAt("/admin/m/item/BC25999");
-  await waitFor(() => expect(screen.getAllByTestId("drive-photo")).toHaveLength(1));
-  first.unmount();
-
-  let answer;
-  listDrivePhotos.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-  renderAt("/admin/m/item/BC25999");
-  await screen.findByTestId("item-code");
-  // Before Drive answers: the earlier list, no loading line.
-  expect(screen.getAllByTestId("drive-photo")).toHaveLength(1);
-  expect(screen.queryByText(/Loading the photos in Drive/)).not.toBeInTheDocument();
-
-  answer({
-    photos: [
-      { fileId: "r1", color: "Red", thumbnail: null },
-      { fileId: "r2", color: "Red", thumbnail: null },
-    ],
-    truncated: false,
-  });
-  await waitFor(() => expect(screen.getAllByTestId("drive-photo")).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByTestId("colour-card")).toHaveLength(2));
+  fireEvent.change(within(cardFor("Coffee")).getByLabelText("Pieces of Coffee S|36"), { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save 1 stock change" }));
+  await waitFor(() => expect(correctVariantStock).toHaveBeenCalledTimes(1));
 });

@@ -64,3 +64,21 @@ export async function uploadPhoto({ productId, color, fileName, contentType, dat
   if (!error) return data;
   throw await toUploadError(error, "upload", { productId, fileName });
 }
+
+/** Moves a photo already in Drive into `color`'s folder. Resolves { fileId, color }; throws PhotoUploadError. */
+export async function movePhoto({ productId, fileId, color }) {
+  const { data, error } = await supabase.functions.invoke("inventory-photos", {
+    body: { action: "move", productId, fileId, color },
+  });
+  if (!error) return data;
+  throw await toUploadError(error, "move", { productId, fileId, color });
+}
+
+/** Moves a photo already in Drive to Drive's trash. Resolves { fileId }; throws PhotoUploadError. */
+export async function trashPhoto({ productId, fileId }) {
+  const { data, error } = await supabase.functions.invoke("inventory-photos", {
+    body: { action: "trash", productId, fileId },
+  });
+  if (!error) return data;
+  throw await toUploadError(error, "trash", { productId, fileId });
+}

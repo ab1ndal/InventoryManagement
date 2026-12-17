@@ -51,6 +51,10 @@ export type DriveClient = {
   listChildren(parentIds: string[]): Promise<DriveItem[]>;
   /** The bytes behind a thumbnailLink, resized to `size` px on the long side. */
   thumbnail(link: string, size: number): Promise<{ contentType: string; bytes: Uint8Array }>;
+  /** Moves a file from one folder to another (its only parent changes). */
+  moveFile(fileId: string, fromParentId: string, toParentId: string): Promise<void>;
+  /** Puts a file in the Drive trash (restorable there for 30 days). */
+  trashFile(fileId: string): Promise<void>;
 };
 
 /** Drive query string literal: backslash and single quote are the only escapes. */
@@ -208,7 +212,39 @@ export function createDrive(config: DriveConfig): DriveClient {
     };
   }
 
-  return { rootId: config.rootId, accessToken, findOrCreateFolder, uploadFile, findFoldersNamed, listChildren, thumbnail };
+  async function moveFile(fileId: string, fromParentId: string, toParentId: string): Promise<void> {
+    const params = new URLSearchParams({
+      addParents: toParentId,
+      removeParents: fromParentId,
+      supportsAllDrives: "true",
+      fields: "id",
+    });
+    await authed(
+      `${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?${params}`,
+      { method: "PATCH", headers: { "content-type": "application/json" }, body: "{}" },
+      "Drive move",
+    );
+  }
+
+  async function trashFile(fileId: string): Promise<void> {
+    await authed(
+      `${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?supportsAllDrives=true&fields=id`,
+      { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ trashed: true }) },
+      "Drive trash",
+    );
+  }
+
+  return {
+    rootId: config.rootId,
+    accessToken,
+    findOrCreateFolder,
+    uploadFile,
+    findFoldersNamed,
+    listChildren,
+    thumbnail,
+    moveFile,
+    trashFile,
+  };
 }
 
 /** null when any of the four secrets is missing (the function then answers 503). */

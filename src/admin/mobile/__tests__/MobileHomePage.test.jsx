@@ -1,13 +1,28 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import MobileHomePage from "../MobileHomePage";
-import { listNewestProducts } from "../mobileData";
+import { listNewestProducts, loadCategories } from "../mobileData";
 
 jest.mock("lib/supabaseClient", () => ({ supabase: {} }));
 jest.mock("../mobileData");
 
-test("home offers Add, Edit and Search product", async () => {
+jest.mock("../MobileAddItemPage", () => () => null);
+
+beforeEach(() => {
   listNewestProducts.mockResolvedValue([]);
+  loadCategories.mockResolvedValue([]);
+});
+
+test("home starts loading the categories, so Add product opens with them", () => {
+  render(
+    <MemoryRouter>
+      <MobileHomePage />
+    </MemoryRouter>
+  );
+  expect(loadCategories).toHaveBeenCalledTimes(1);
+});
+
+test("home offers Add, Edit and Search product", async () => {
   render(
     <MemoryRouter initialEntries={["/admin/m"]}>
       <Routes>

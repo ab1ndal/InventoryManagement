@@ -1,3 +1,5 @@
+import { listCategories } from "../lib/products";
+
 // Reads for the phone "Add item" screens. Functions take the Supabase client.
 // Products are read through products_admin: the storefront RLS on `products` hides
 // products without photos or price, which is exactly what a phone-made draft is.
@@ -77,6 +79,37 @@ export async function getProductForPhotos(client, productId) {
   if (!data) return null;
   const names = await categoryNames(client, data.categoryid ? [data.categoryid] : []);
   return { ...data, category_name: names[data.categoryid] ?? null };
+}
+
+// Categories change rarely: one load per app session, started as Home opens, so the Add
+// screen has them before it is tapped. A failed load is retried by the next call.
+let categoriesPromise = null;
+
+/** Categories [{ categoryid, name }] by name, loaded once per page load. */
+export function loadCategories(client) {
+  if (!categoriesPromise) {
+    categoriesPromise = listCategories(client);
+    categoriesPromise.catch(() => {
+      categoriesPromise = null;
+    });
+  }
+  return categoriesPromise;
+}
+
+/** Test hook: forget the cached categories. */
+export function resetCategories() {
+  categoriesPromise = null;
+}
+
+/** A product's variants, [{ variantid, color, size, stock }] with stock as a number. */
+export async function listVariantStock(client, productId) {
+  const { data, error } = await client
+    .from("productsizecolors")
+    .select("variantid, color, size, stock")
+    .eq("productid", productId)
+    .order("color");
+  if (error) throw error;
+  return (data ?? []).map((v) => ({ ...v, stock: Number(v.stock ?? 0) }));
 }
 
 /** Colour codes from the colours table, alphabetical. */

@@ -317,3 +317,112 @@ Deno.test("a link to a folder the search did not find is never listed into the a
   db.products.get("BC26002")!.producturl = "https://drive.google.com/drive/folders/stranger";
   assertEquals((await call({ action: "list", productId: "BC26002" })).body.photos, []);
 });
+
+/** PATCH calls made: "move <file> <from>→<to>" or "trash <file>". */
+const patches = (calls: Call[]) =>
+  calls
+    .filter((c) => c.method === "PATCH")
+    .map((c) => {
+      const u = new URL(c.url);
+      const file = u.pathname.split("/").pop();
+      return u.searchParams.has("addParents")
+        ? `move ${file} ${u.searchParams.get("removeParents")}→${u.searchParams.get("addParents")}`
+        : `trash ${file} ${String(c.body)}`;
+    });
+
+Deno.test("move files a no-colour photo into a new colour folder under its BC folder", async () => {
+  const t = setup({ items: LISTED_ITEMS });
+  const res = await t.call({ action: "move", productId: "bc26001", fileId: "plain", color: "navy blue" });
+  assertEquals(res.status, 200);
+  assertEquals(res.body, { fileId: "plain", color: "Navy Blue" });
+  assertEquals(t.created(), ["bcNow/Navy Blue"]);
+  assertEquals(patches(t.google.calls), ["move plain bcNow→folder-1"]);
+});
+
+Deno.test("move between colours reuses the existing colour folder of the photo's own BC folder", async () => {
+  const t = setup({ items: LISTED_ITEMS, folders: { "bcOld/Red": "redOld" } });
+  const res = await t.call({ action: "move", productId: "BC26001", fileId: "pink1", color: "Red" });
+  assertEquals(res.status, 200);
+  assertEquals(t.created(), []);
+  assertEquals(patches(t.google.calls), ["move pink1 pink→redOld"]);
+});
+
+Deno.test("move into the folder the photo is already in changes nothing", async () => {
+  const t = setup({ items: LISTED_ITEMS, folders: { "bcNow/Red": "red" } });
+  const res = await t.call({ action: "move", productId: "BC26001", fileId: "red1", color: "red" });
+  assertEquals(res.status, 200);
+  assertEquals(res.body, { fileId: "red1", color: "Red" });
+  assertEquals(patches(t.google.calls), []);
+  assertEquals(t.created(), []);
+});
+
+Deno.test("move finds a photo past the first LIST_MAX_PHOTOS", async () => {
+  const many = Array.from({ length: 70 }, (_, i) => image(`p${i}`));
+  const t = setup({ items: { catNow: [folder("bc", "BC26001")], bc: many } });
+  const res = await t.call({ action: "move", productId: "BC26001", fileId: "p69", color: "Red" });
+  assertEquals(res.status, 200);
+  assertEquals(patches(t.google.calls), ["move p69 bc→folder-1"]);
+});
+
+Deno.test("move with an unknown, missing or non-string colour is 400 before Drive is touched", async () => {
+  const t = setup({ items: LISTED_ITEMS });
+  const unknown = await t.call({ action: "move", productId: "BC26001", fileId: "plain", color: "Teal" });
+  assertEquals(unknown.status, 400);
+  assertEquals(unknown.body.error, "unknown colour Teal");
+  for (const color of [undefined, null, "", 5]) {
+    assertEquals((await t.call({ action: "move", productId: "BC26001", fileId: "plain", color })).status, 400);
+  }
+  assertEquals(t.google.calls.length, 0);
+});
+
+Deno.test("move and trash refuse a bad fileId", async () => {
+  const t = setup({ items: LISTED_ITEMS });
+  for (const fileId of [undefined, "", "a/b", "x?y", 7]) {
+    assertEquals((await t.call({ action: "move", productId: "BC26001", fileId, color: "Red" })).status, 400);
+    assertEquals((await t.call({ action: "trash", productId: "BC26001", fileId })).status, 400);
+  }
+  assertEquals(t.google.calls.length, 0);
+});
+
+Deno.test("move and trash of a file that is not the product's photo are 404", async () => {
+  const t = setup({ items: LISTED_ITEMS });
+  // other1 belongs to BC26009; notes is not an image; red is a folder.
+  for (const fileId of ["other1", "notes", "red", "nowhere"]) {
+    const moved = await t.call({ action: "move", productId: "BC26001", fileId, color: "Red" });
+    assertEquals(moved.status, 404);
+    assertEquals(moved.body, { code: "not_found", error: `photo ${fileId} is not a photo of BC26001` });
+    assertEquals((await t.call({ action: "trash", productId: "BC26001", fileId })).status, 404);
+  }
+  assertEquals(patches(t.google.calls), []);
+});
+
+Deno.test("move and trash of an unknown product are 404", async () => {
+  const t = setup({ items: LISTED_ITEMS });
+  assertEquals((await t.call({ action: "move", productId: "BC26999", fileId: "plain", color: "Red" })).status, 404);
+  assertEquals((await t.call({ action: "trash", productId: "BC26999", fileId: "plain" })).status, 404);
+});
+
+Deno.test("trash puts the product's photo in the Drive trash", async () => {
+  const t = setup({ items: LISTED_ITEMS });
+  const res = await t.call({ action: "trash", productId: "bc26001", fileId: "red2" });
+  assertEquals(res.status, 200);
+  assertEquals(res.body, { fileId: "red2" });
+  assertEquals(patches(t.google.calls), [`trash red2 {"trashed":true}`]);
+});
+
+Deno.test("a refused move is 502 drive_error", async () => {
+  const t = setup({
+    items: LISTED_ITEMS,
+    fail: (c) => (c.method === "PATCH" ? new Response(JSON.stringify({ error: { message: "no access" } }), { status: 403 }) : null),
+  });
+  const res = await t.call({ action: "move", productId: "BC26001", fileId: "plain", color: "Red" });
+  assertEquals(res.status, 502);
+  assertEquals(res.body.code, "drive_error");
+});
+
+Deno.test("move and trash refuse non-admins", async () => {
+  const t = setup({ items: LISTED_ITEMS });
+  assertEquals((await t.call({ action: "move", productId: "BC26001", fileId: "plain", color: "Red" }, "shopper-jwt")).status, 403);
+  assertEquals((await t.call({ action: "trash", productId: "BC26001", fileId: "plain" }, "shopper-jwt")).status, 403);
+  assertEquals(t.google.calls.length, 0);
+});

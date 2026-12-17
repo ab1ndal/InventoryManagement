@@ -9,9 +9,10 @@ import { errorText, secondaryButton, successText } from "./ui";
 /**
  * "Fill details" for one BC code: opens the desktop product form (category, fabric,
  * prices, description, sizes, colours, stock) and saves it the same way the desktop
- * inventory does. Colours photographed on this screen start as variant rows.
+ * inventory does. Colours photographed on this screen start as variant rows. `onSaved` runs
+ * after a save, so the screen can reload what the form changed.
  */
-export default function FillDetails({ productId, prefillColors = [] }) {
+export default function FillDetails({ productId, prefillColors = [], onSaved }) {
   const [state, setState] = useState({ status: "idle", data: null });
   const [saved, setSaved] = useState(false);
   // Latest variants as stored: a retry after a partial stock failure must diff against
@@ -55,6 +56,7 @@ export default function FillDetails({ productId, prefillColors = [] }) {
       throw err; // The dialog shows the message and stays open with what was entered.
     }
     setSaved(true);
+    onSaved?.();
   };
 
   return (
