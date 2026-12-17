@@ -86,6 +86,61 @@ export async function addVariantStock(
   return { variantid: row.variantid, created: true, stock_before: 0, stock: qty };
 }
 
+/**
+ * Phone stock correction: the count was `from` when the screen loaded and should be `to`. Applied
+ * as the difference through stock_adjust, like the inventory editor, so a sale made meanwhile is
+ * kept. Returns { variantid, stock } with the stock after the change.
+ */
+export async function correctVariantStock(client, { product, variant, from, to }, { source = "from phone" } = {}) {
+  const target = Number(to);
+  if (!Number.isFinite(target) || target < 0) throw new VariantInputError("Stock must be 0 or more");
+  if (product.unit_type !== "meter" && !Number.isInteger(target)) {
+    throw new VariantInputError("Stock must be a whole number of pieces");
+  }
+  const delta = round3(target - Number(from));
+  if (delta === 0) return { variantid: variant.variantid, stock: target };
+  const label = variantLabel(variant.size, variant.color);
+  const { data: after, error } = await client.rpc("stock_adjust", {
+    p_variant: variant.variantid,
+    p_delta: delta,
+    p_reason: "manual_edit",
+    p_ref: product.productid,
+  });
+  if (error) throw new Error(`Could not correct the stock of ${label}: ${error.message}`);
+  const now = Number(after);
+  await logActivityWith(client, {
+    action: "update",
+    entityType: "stock",
+    entityId: product.productid,
+    summary: `${delta > 0 ? "Increased" : "Decreased"} stock of ${label}, product ${product.productid} — ${product.name}: ${round3(now - delta)} → ${now} (${delta > 0 ? "+" : ""}${delta}) (${source})`,
+  });
+  return { variantid: variant.variantid, stock: now };
+}
+
+// Postgres foreign_key_violation: a bill line, cart or order still points at the variant.
+const FOREIGN_KEY_VIOLATION = "23503";
+
+/** Deletes one variant. One in use is refused by the database; the error then says what to do. */
+export async function removeVariant(client, { product, variant }, { source = "from phone" } = {}) {
+  const label = variantLabel(variant.size, variant.color);
+  const { data, error } = await client
+    .from("productsizecolors")
+    .delete()
+    .eq("variantid", variant.variantid)
+    .select("variantid");
+  if (error?.code === FOREIGN_KEY_VIOLATION) {
+    throw new VariantInputError(`${label} is on a bill or order, so it stays. Set its stock to 0 instead.`);
+  }
+  if (error) throw new Error(`Could not remove ${label}: ${error.message}`);
+  if (!data?.length) throw new Error(`Could not remove ${label}: it was not found`);
+  await logActivityWith(client, {
+    action: "delete",
+    entityType: "variant",
+    entityId: product.productid,
+    summary: `Deleted variant ${label} from product ${product.productid} — ${product.name} (${source})`,
+  });
+}
+
 const sameText = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 
 /**

@@ -11,11 +11,14 @@ function StatusIcon({ status }) {
 }
 
 function statusText(it) {
-  if (it.status === "done") return `Added, now ${it.stock} in stock`;
-  if (it.status === "saving") return "Adding…";
-  if (it.status === "failed") return "Not added";
+  const fix = Boolean(it.variant);
+  if (it.status === "done") return `${fix ? "Corrected" : "Added"}, now ${it.stock} in stock`;
+  if (it.status === "saving") return fix ? "Correcting…" : "Adding…";
+  if (it.status === "failed") return fix ? "Not corrected" : "Not added";
   return "Waiting";
 }
+
+const change = (it) => (it.variant ? `${it.from} → ${it.to}` : `+${it.quantity}`);
 
 /** Per colour + size stock status, with one Retry for the lines that failed. */
 export default function StockAddList({ stock, onRetry }) {
@@ -37,7 +40,7 @@ export default function StockAddList({ stock, onRetry }) {
             <StatusIcon status={it.status} />
             <div className="min-w-0 flex-1">
               <p className="text-base">
-                {it.color} {it.size} +{it.quantity} — {statusText(it)}
+                {it.color} {it.size} {change(it)} — {statusText(it)}
               </p>
               {it.error && <p className="text-sm text-red-700">{it.error}</p>}
             </div>

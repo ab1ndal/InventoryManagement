@@ -33,3 +33,14 @@ test("a network failure says to check the internet", async () => {
   supabase.functions.invoke.mockResolvedValue({ data: null, error: { message: "Failed to fetch" } });
   await expect(uploadPhoto(body)).rejects.toMatchObject({ code: "network", message: expect.stringMatching(/internet/) });
 });
+
+test("moves and trashes a Drive photo through inventory-photos", async () => {
+  const { movePhoto, trashPhoto } = jest.requireActual("../uploadClient");
+  supabase.functions.invoke.mockResolvedValueOnce({ data: { fileId: "f", color: "Coffee" }, error: null });
+  await expect(movePhoto({ productId: "BC26380", fileId: "f", color: "coffee" })).resolves.toEqual({ fileId: "f", color: "Coffee" });
+  expect(supabase.functions.invoke).toHaveBeenLastCalledWith("inventory-photos", {
+    body: { action: "move", productId: "BC26380", fileId: "f", color: "coffee" },
+  });
+  supabase.functions.invoke.mockResolvedValueOnce(httpError(502, { error: "403", code: "drive_error" }));
+  await expect(trashPhoto({ productId: "BC26380", fileId: "f" })).rejects.toMatchObject({ code: "drive_error" });
+});

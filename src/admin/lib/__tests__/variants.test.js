@@ -1,4 +1,4 @@
-import { addStockByCode, addVariantStock, VariantInputError } from "../variants";
+import { addStockByCode, addVariantStock, correctVariantStock, removeVariant, VariantInputError } from "../variants";
 import { fakeSupabase } from "../testing/fakeSupabase";
 
 const product = { productid: "BC25001", name: "Kurta" };
@@ -164,5 +164,46 @@ describe("addStockByCode", () => {
     const out = await addStockByCode(c, { code: "BC25385", size: "XL|42", color: "Pink", quantity: 2 }, { dryRun: true });
     expect(out).toMatchObject({ dry_run: true, variantid: "v-xl", stock_before: 0, stock: 2 });
     expect(c.calls.some((x) => x.op !== "select")).toBe(false);
+  });
+});
+
+describe("correctVariantStock", () => {
+  const variant = { variantid: "v-1", size: "M", color: "Red" };
+
+  it("applies the difference from the loaded count and logs it", async () => {
+    const client = fakeSupabase({ "rpc.stock_adjust": { data: 1, error: null } });
+    const out = await correctVariantStock(client, { product, variant, from: 2, to: "1" });
+    expect(out).toEqual({ variantid: "v-1", stock: 1 });
+    expect(client.calls[0]).toMatchObject({ fn: "stock_adjust", args: { p_variant: "v-1", p_delta: -1, p_reason: "manual_edit" } });
+    expect(client.calls[1].row.summary).toBe("Decreased stock of Red / M, product BC25001 — Kurta: 2 → 1 (-1) (from phone)");
+  });
+
+  it("writes nothing when the count is unchanged", async () => {
+    const client = fakeSupabase();
+    await correctVariantStock(client, { product, variant, from: 3, to: "3" });
+    expect(client.calls).toEqual([]);
+  });
+
+  it.each([["-1"], ["1.5"], ["abc"]])("refuses %s before writing", async (to) => {
+    const client = fakeSupabase();
+    await expect(correctVariantStock(client, { product, variant, from: 1, to })).rejects.toThrow(VariantInputError);
+    expect(client.calls).toEqual([]);
+  });
+});
+
+describe("removeVariant", () => {
+  const variant = { variantid: "v-1", size: "M", color: "Red" };
+
+  it("deletes the variant and logs it", async () => {
+    const client = fakeSupabase({ "productsizecolors.delete": { data: [{ variantid: "v-1" }], error: null } });
+    await removeVariant(client, { product, variant });
+    expect(client.calls[0].filters).toEqual([["eq", "variantid", "v-1"]]);
+    expect(client.calls[1].row.summary).toBe("Deleted variant Red / M from product BC25001 — Kurta (from phone)");
+  });
+
+  it("says to set 0 instead when a bill or order uses it", async () => {
+    const client = fakeSupabase({ "productsizecolors.delete": { data: null, error: { code: "23503", message: "fk" } } });
+    await expect(removeVariant(client, { product, variant })).rejects.toThrow("Red / M is on a bill or order, so it stays. Set its stock to 0 instead.");
+    expect(client.calls).toHaveLength(1);
   });
 });
