@@ -28,6 +28,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** What the save button says. */
 function saveLabel(photoCount, stockCount) {
+  if (!photoCount && !stockCount) return "Nothing to save yet";
   if (!stockCount) return `Upload ${plural(photoCount, "photo")}`;
   if (!photoCount) return `Save ${plural(stockCount, "stock change")}`;
   return `Save ${plural(photoCount, "photo")} and ${plural(stockCount, "stock change")}`;

@@ -70,6 +70,7 @@ test("shows the code, each colour's sizes and pieces, and the photos that need a
 
   const unsorted = await screen.findByTestId("unsorted-photos");
   expect(within(unsorted).getAllByTestId("drive-photo")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Nothing to save yet" })).toBeDisabled();
 });
 
 test("a new item says to write the code on the tag", async () => {
