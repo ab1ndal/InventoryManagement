@@ -27,58 +27,50 @@ function codeOrder(id) {
   return m ? [Number(m[1]), Number(m[2])] : [-1, -1];
 }
 
-async function categoryNames(client, ids) {
-  if (ids.length === 0) return {};
-  const { data, error } = await client.from("categories").select("categoryid, name").in("categoryid", ids);
-  if (error) throw error;
-  return Object.fromEntries((data ?? []).map((c) => [c.categoryid, c.name]));
-}
+// PostgREST embed through products' foreign key to categories: the name comes in the same call.
+const WITH_CATEGORY = "categories(name)";
+const withCategoryName = ({ categories, ...row }) => ({ ...row, category_name: categories?.name ?? null });
 
 /**
  * The newest BC codes, newest first, each { productid, categoryid, category_name, producturl }.
  * String order puts BC25999 after BC251000, and products have no created date, so the
  * candidates are the last 30 codes counted down from the year's highest suffix (and last
- * year's, early in a year); a handful of deleted codes still leaves 10.
+ * year's, early in a year); a handful of deleted codes still leaves 10. Both years' highest
+ * suffixes are asked for at once, so Home waits on two round trips, not four.
  */
 export async function listNewestProducts(client, { count = 10, now = new Date() } = {}) {
   const prefix = yearPrefix(now);
+  const lastYear = yearPrefix(new Date(now.getFullYear() - 1, 0, 1));
+  const [top, lastTop] = await Promise.all([maxSuffix(client, prefix), maxSuffix(client, lastYear)]);
   const candidates = [];
-  const top = await maxSuffix(client, prefix);
   for (let s = top; s >= 1 && candidates.length < RECENT_WINDOW; s--) candidates.push(productIdOf(prefix, s));
-  if (candidates.length < RECENT_WINDOW) {
-    const lastYear = yearPrefix(new Date(now.getFullYear() - 1, 0, 1));
-    const lastTop = await maxSuffix(client, lastYear);
-    for (let s = lastTop; s >= 1 && candidates.length < RECENT_WINDOW; s--) candidates.push(productIdOf(lastYear, s));
-  }
+  for (let s = lastTop; s >= 1 && candidates.length < RECENT_WINDOW; s--) candidates.push(productIdOf(lastYear, s));
   if (candidates.length === 0) return [];
 
   const { data, error } = await client
     .from("products_admin")
-    .select("productid, categoryid, producturl")
+    .select(`productid, categoryid, producturl, ${WITH_CATEGORY}`)
     .in("productid", candidates);
   if (error) throw error;
-  const rows = (data ?? [])
+  return (data ?? [])
     .sort((a, b) => {
       const [ya, na] = codeOrder(a.productid);
       const [yb, nb] = codeOrder(b.productid);
       return yb - ya || nb - na;
     })
-    .slice(0, count);
-  const names = await categoryNames(client, [...new Set(rows.map((r) => r.categoryid).filter(Boolean))]);
-  return rows.map((r) => ({ ...r, category_name: names[r.categoryid] ?? null }));
+    .slice(0, count)
+    .map(withCategoryName);
 }
 
 /** One product with its category name, or null when the code does not exist. */
 export async function getProductForPhotos(client, productId) {
   const { data, error } = await client
     .from("products_admin")
-    .select("productid, name, unit_type, categoryid, producturl")
+    .select(`productid, name, unit_type, categoryid, producturl, ${WITH_CATEGORY}`)
     .eq("productid", productId)
     .maybeSingle();
   if (error) throw error;
-  if (!data) return null;
-  const names = await categoryNames(client, data.categoryid ? [data.categoryid] : []);
-  return { ...data, category_name: names[data.categoryid] ?? null };
+  return data ? withCategoryName(data) : null;
 }
 
 // Categories change rarely: one load per app session, started as Home opens, so the Add
