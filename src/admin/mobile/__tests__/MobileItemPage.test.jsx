@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import MobileItemPage, { forgetDrivePhotos } from "../MobileItemPage";
+import MobileItemPage from "../MobileItemPage";
+import { forgetDrivePhotos, prefetchDrivePhotos } from "../drivePhotos";
 import { getProductForPhotos, listColorCodes, listSizeCodes, listVariantStock } from "../mobileData";
 import { addVariantStock, correctVariantStock, removeVariant } from "../../lib/variants";
 import { listDrivePhotos, movePhoto, trashPhoto, uploadPhoto } from "../uploadClient";
@@ -183,4 +184,34 @@ test("when Drive photos cannot load, the page says so and stock still saves", as
   fireEvent.change(within(cardFor("Coffee")).getByLabelText("Pieces of Coffee S|36"), { target: { value: "3" } });
   fireEvent.click(screen.getByRole("button", { name: "Save 1 stock change" }));
   await waitFor(() => expect(correctVariantStock).toHaveBeenCalledTimes(1));
+});
+
+test("an item with photos says Drive photos are loading; one with no Drive link does not", async () => {
+  listDrivePhotos.mockReturnValue(new Promise(() => {})); // Drive still answering
+  getProductForPhotos.mockResolvedValue({ ...product, producturl: "https://drive.google.com/drive/folders/abc" });
+  const { unmount } = renderAt("/admin/m/item/BC26380");
+  expect(await screen.findByText("Loading the photos in Drive…")).toBeInTheDocument();
+  unmount();
+
+  forgetDrivePhotos();
+  getProductForPhotos.mockResolvedValue(product); // producturl null: nothing uploaded yet
+  renderAt("/admin/m/item/BC26380");
+  expect(await screen.findByTestId("item-code")).toBeInTheDocument();
+  expect(screen.queryByText("Loading the photos in Drive…")).not.toBeInTheDocument();
+});
+
+test("the item joins a photo lookup Home already started", async () => {
+  prefetchDrivePhotos(["BC26380"]);
+  renderAt("/admin/m/item/BC26380");
+  expect(await screen.findByTestId("unsorted-photos")).toBeInTheDocument();
+  expect(listDrivePhotos).toHaveBeenCalledTimes(1);
+});
+
+test("after Done the Drive photos are asked for again, not taken from an older lookup", async () => {
+  renderAt("/admin/m/item/BC26380");
+  await waitFor(() => expect(screen.getAllByTestId("colour-card")).toHaveLength(2));
+  fireEvent.change(within(cardFor("Coffee")).getByLabelText("Pieces of Coffee S|36"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save 1 stock change" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+  await waitFor(() => expect(listDrivePhotos).toHaveBeenCalledTimes(2));
 });
