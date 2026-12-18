@@ -25,9 +25,9 @@ jest.mock("../../../lib/supabaseClient", () => ({
   },
 }));
 
-function renderLogin() {
+function renderLogin(state) {
   render(
-    <MemoryRouter initialEntries={["/admin/login"]}>
+    <MemoryRouter initialEntries={[{ pathname: "/admin/login", state }]}>
       <Routes>
         <Route path="/admin/login" element={<LoginPage />} />
         <Route path="/admin/inventory" element={<p>inventory page</p>} />
@@ -96,4 +96,14 @@ test("Google marks the attempt so the guard can refuse a non-admin", async () =>
 test("no sign up link", () => {
   renderLogin();
   expect(screen.queryByText("Sign up")).not.toBeInTheDocument();
+});
+
+test("shows why a Google sign-in failed", () => {
+  sessionStorage.setItem(OAUTH_PENDING_KEY, "1");
+  renderLogin({ toast: "oauth_failed", reason: "Database error saving new user", from: "/admin/inventory" });
+  expect(mockToast).toHaveBeenCalledWith(
+    "Google Login Failed",
+    expect.objectContaining({ description: "Database error saving new user" })
+  );
+  expect(sessionStorage.getItem(OAUTH_PENDING_KEY)).toBeNull();
 });

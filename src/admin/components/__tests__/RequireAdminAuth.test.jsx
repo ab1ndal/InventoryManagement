@@ -1,5 +1,5 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import RequireAdminAuth from "../RequireAdminAuth";
 import { OAUTH_PENDING_KEY } from "../../lib/adminAccess";
 
@@ -151,4 +151,45 @@ test("a nested superadmin page re-reads the role at the next auth event", async 
   mockProfile = { data: { role: "admin", is_active: true }, error: null };
   await act(async () => mockAuthListener("TOKEN_REFRESHED", USER));
   expect(await screen.findByText("unauthorized page")).toBeInTheDocument();
+});
+
+const OAUTH_ERROR = "#error=server_error&error_description=Database+error+saving+new+user";
+
+function LoginState() {
+  return <p>{JSON.stringify(useLocation().state)}</p>;
+}
+
+async function loginStateAfter(entry) {
+  mockSession = null;
+  render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/admin/login" element={<LoginState />} />
+        <Route element={<RequireAdminAuth />}>
+          <Route path="/admin/inventory" element={<p>secret page</p>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>
+  );
+  await act(async () => mockAuthListener("INITIAL_SESSION", null));
+  return JSON.parse((await screen.findByText(/from/)).textContent);
+}
+
+test.each([
+  ["hash", `/admin/inventory${OAUTH_ERROR}`],
+  ["query", `/admin/inventory${OAUTH_ERROR.replace("#", "?")}`],
+])("a failed Google sign-in carries its reason from the %s to the login page", async (_where, entry) => {
+  sessionStorage.setItem(OAUTH_PENDING_KEY, "1");
+  expect(await loginStateAfter(entry)).toEqual({
+    toast: "oauth_failed",
+    reason: "Database error saving new user",
+    from: "/admin/inventory",
+  });
+});
+
+test("error text in a link is ignored when no Google sign-in was started here", async () => {
+  expect(await loginStateAfter(`/admin/inventory${OAUTH_ERROR}`)).toEqual({
+    toast: "not_logged_in",
+    from: "/admin/inventory",
+  });
 });

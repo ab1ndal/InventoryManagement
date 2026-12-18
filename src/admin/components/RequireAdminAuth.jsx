@@ -9,6 +9,7 @@ import {
   OAUTH_PENDING_KEY,
   checkedProfile,
   hasAdminAccess,
+  oauthFailureReason,
   roleAllows,
 } from "../lib/adminAccess";
 
@@ -118,10 +119,14 @@ export default function RequireAdminAuth({ allowedRoles = ADMIN_ROLES }) {
   }
 
   if (!session) {
+    const reason = oauthFailureReason(location);
     return (
       <Navigate
         to="/admin/login"
-        state={{ toast: "not_logged_in", from: location.pathname }}
+        state={{
+          ...(reason ? { toast: "oauth_failed", reason } : { toast: "not_logged_in" }),
+          from: location.pathname,
+        }}
       />
     );
   }

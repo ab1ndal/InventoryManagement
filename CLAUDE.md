@@ -30,6 +30,8 @@ All routes live in `src/App.js`. The structure is:
 3. Allows access only if role is `"admin"` or `"superadmin"`
 4. Listens to `supabase.auth.onAuthStateChange` for real-time session updates
 
+To revoke access, use **Deactivate** in Admin > Users (a superadmin must be changed to Admin first); **Reactivate** restores it. Do not delete the login in Supabase to revoke access.
+
 ### Data Layer
 
 `src/lib/supabaseClient.js` initializes the Supabase client using env vars:
