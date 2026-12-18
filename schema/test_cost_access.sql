@@ -22,7 +22,9 @@ grant select on public.profiles to authenticated;
 grant select on public.mockups_view to authenticated;
 grant insert, update on public.products to authenticated;
 alter table public.profiles disable trigger user;
-insert into public.profiles (id, role) values ('00000000-0000-4000-8000-00000000000a', 'admin');
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-00000000000a', 'a@x.test');
+insert into public.profiles (id, role) values ('00000000-0000-4000-8000-00000000000a', 'admin')
+on conflict (id) do update set role = excluded.role;
 
 -- A customer: sees the product, never its cost, by any route.
 select pg_temp.as_user('00000000-0000-4000-8000-00000000000c');

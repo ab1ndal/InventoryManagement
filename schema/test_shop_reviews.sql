@@ -16,7 +16,9 @@ begin;
 insert into public.products (productid, name, purchaseprice, retailprice) values ('BC2599', 'x', 500, 1000);
 alter table public.profiles disable trigger user;
 -- Live profiles.is_active defaults to false, and is_admin() refuses inactive admins.
-insert into public.profiles (id, email, role, is_active) values ('00000000-0000-4000-8000-00000000000a', 'a@x.test', 'admin', true);
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-00000000000a', 'a@x.test');
+insert into public.profiles (id, email, role, is_active) values ('00000000-0000-4000-8000-00000000000a', 'a@x.test', 'admin', true)
+on conflict (id) do update set role = excluded.role, is_active = excluded.is_active;
 insert into public.shop_reviews (id, source, reviewer_name, city, rating, body, review_date, product_id,
                                  consent_confirmed, status)
 values ('00000000-0000-4000-8000-000000000001', 'customer', 'Priya S.', 'Delhi', 5, 'Lovely', '2026-12-01', 'BC2599', true, 'published'),
@@ -171,7 +173,9 @@ grant select, insert, update, delete on storage.objects to anon, authenticated;
 \ir migration_shop_reviews.sql
 alter table public.profiles disable trigger user;
 -- Live profiles.is_active defaults to false, and is_admin() refuses inactive admins.
-insert into public.profiles (id, email, role, is_active) values ('00000000-0000-4000-8000-00000000000a', 'a@x.test', 'admin', true);
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-00000000000a', 'a@x.test');
+insert into public.profiles (id, email, role, is_active) values ('00000000-0000-4000-8000-00000000000a', 'a@x.test', 'admin', true)
+on conflict (id) do update set role = excluded.role, is_active = excluded.is_active;
 insert into storage.objects (bucket_id, name) values ('other', 'keep.webp');
 
 do $$

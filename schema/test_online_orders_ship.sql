@@ -68,8 +68,10 @@ declare
   r jsonb;
   ok boolean := false;
 begin
+  insert into auth.users (id, email) values (su, 'su@t.in'), (ad, 'ad@t.in'), (off_su, 'off@t.in');
   insert into public.profiles (id, email, role, is_active) values
-    (su, 'su@t.in', 'superadmin', true), (ad, 'ad@t.in', 'admin', true), (off_su, 'off@t.in', 'superadmin', false);
+    (su, 'su@t.in', 'superadmin', true), (ad, 'ad@t.in', 'admin', true), (off_su, 'off@t.in', 'superadmin', false)
+  on conflict (id) do update set role = excluded.role, is_active = excluded.is_active;
   update public.storefront_settings set checkout_live = false where id = 1;
 
   r := public.online_set_checkout_live(true, su);

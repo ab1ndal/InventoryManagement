@@ -22,6 +22,13 @@ export default function LoginPage() {
         description: "Please log in to access the admin portal.",
         icon: "⚠️",
       }));
+    } else if (location.state?.toast === "oauth_failed") {
+      sessionStorage.removeItem(OAUTH_PENDING_KEY);
+      sessionStorage.setItem("toastData", JSON.stringify({
+        title: "Google Login Failed",
+        description: location.state.reason,
+        icon: "⚠️",
+      }));
     }
   }, [location.state]);
 

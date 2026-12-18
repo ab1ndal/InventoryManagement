@@ -4,6 +4,16 @@ export const ADMIN_ROLES = ["admin", "superadmin"];
 // shop customer who wandered to /admin. Only the first should be signed out on refusal.
 export const OAUTH_PENDING_KEY = "adminOAuthPending";
 
+// Supabase sends a failed Google sign-in back to the page that was asked for, with the reason in the
+// URL. Read only when this tab started a sign-in, so a crafted link cannot put words on the login page.
+export function oauthFailureReason({ search, hash }) {
+  if (!sessionStorage.getItem(OAUTH_PENDING_KEY)) return null;
+  return (
+    new URLSearchParams(search).get("error_description") ||
+    new URLSearchParams(hash.replace(/^#/, "")).get("error_description")
+  );
+}
+
 export const NO_ADMIN_ACCESS = "This account does not have admin access.";
 
 let lastCheckedProfile = null;

@@ -32,7 +32,9 @@ create policy admin_only on public.bill_items using (public.is_admin());
 create policy admin_only on public.manual_items using (public.is_admin());
 
 alter table public.profiles disable trigger user;
-insert into public.profiles (id, role, is_active) values ('00000000-0000-4000-8000-0000000000d1', 'admin', true);
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000d1', 'd1@test.invalid');
+insert into public.profiles (id, role, is_active) values ('00000000-0000-4000-8000-0000000000d1', 'admin', true)
+on conflict (id) do update set role = excluded.role, is_active = excluded.is_active;
 
 insert into public.categories (categoryid, name) values ('SA', 'Saree') on conflict do nothing;
 insert into public.products (productid, name, categoryid, fabric, purchaseprice, retailprice)

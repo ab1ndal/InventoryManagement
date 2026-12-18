@@ -10,11 +10,17 @@ $$;
 grant execute on function pg_temp.as_user(text) to authenticated;
 
 begin;
+insert into auth.users (id, email) values
+  ('00000000-0000-4000-8000-00000000000a', 'pa@test.invalid'),
+  ('00000000-0000-4000-8000-00000000000b', 'pb@test.invalid'),
+  ('00000000-0000-4000-8000-00000000000d', 'pd@test.invalid'),
+  ('00000000-0000-4000-8000-00000000000c', 'pc@test.invalid');
 insert into public.profiles (id, email, role, is_active) values
   ('00000000-0000-4000-8000-00000000000a', 'pa@test.invalid', 'admin', true),
   ('00000000-0000-4000-8000-00000000000b', 'pb@test.invalid', 'superadmin', true),
   ('00000000-0000-4000-8000-00000000000d', 'pd@test.invalid', 'admin', false),
-  ('00000000-0000-4000-8000-00000000000c', 'pc@test.invalid', 'user', true);
+  ('00000000-0000-4000-8000-00000000000c', 'pc@test.invalid', 'user', true)
+on conflict (id) do update set role = excluded.role, is_active = excluded.is_active;
 
 do $$
 declare
