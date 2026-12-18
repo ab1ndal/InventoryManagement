@@ -9,7 +9,8 @@ import { getProductForPhotos, listVariantStock } from "./mobileData";
 import { defaultSizeFor } from "../components/ProductEditDialog";
 import ColourCard, { UnsortedPhotos, usePreviews } from "./ColourCard";
 import { buildCards, cardProblem, newExtra, newId, newPhotos, stockChanges } from "./itemCards";
-import { listDrivePhotos, movePhoto, trashPhoto } from "./uploadClient";
+import { movePhoto, trashPhoto } from "./uploadClient";
+import { loadDrivePhotos, rememberDrivePhotos, seenDrivePhotos } from "./drivePhotos";
 import UploadList from "./UploadList";
 import StockAddList from "./StockAddList";
 import { usePhotoUploads } from "./usePhotoUploads";
@@ -18,11 +19,6 @@ import { useColorCodes } from "./useColorCodes";
 import { useSizeCodes } from "./useSizeCodes";
 import FillDetails from "./FillDetails";
 import { card, errorText, mutedText, primaryButton, secondaryButton } from "./ui";
-
-// Drive photos per BC code from earlier visits in this tab: shown at once on a revisit while the
-// fresh list loads (a Drive lookup takes a few seconds).
-const drivePhotosSeen = new Map();
-export const forgetDrivePhotos = () => drivePhotosSeen.clear();
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -55,7 +51,7 @@ function ItemScreen({ productId }) {
   const previews = usePreviews();
   const [state, setState] = useState({ status: "loading", product: null });
   const [variants, setVariants] = useState({ status: "loading", rows: [] });
-  const [drivePhotos, setDrivePhotos] = useState(() => drivePhotosSeen.get(productId) ?? null);
+  const [drivePhotos, setDrivePhotos] = useState(() => seenDrivePhotos(productId));
   const [drive, setDrive] = useState("loading"); // "loading" | "refreshing" (cache shown) | "ready" | "error"
   const [extras, setExtras] = useState([]);
   const [corrections, setCorrections] = useState({});
@@ -66,13 +62,13 @@ function ItemScreen({ productId }) {
 
   useEffect(() => {
     let cancelled = false;
-    const seen = drivePhotosSeen.get(productId);
+    const seen = seenDrivePhotos(productId);
     if (seen) setDrivePhotos(seen);
     setDrive(seen ? "refreshing" : "loading");
-    listDrivePhotos(productId)
-      .then(({ photos }) => {
+    // After a save the list must include the new photos, so it never joins an older lookup.
+    loadDrivePhotos(productId, { fresh: reload > 0 })
+      .then((photos) => {
         if (cancelled) return;
-        drivePhotosSeen.set(productId, photos);
         setDrivePhotos(photos);
         setDrive("ready");
       })
@@ -154,7 +150,7 @@ function ItemScreen({ productId }) {
   const changeDrivePhotos = (change) =>
     setDrivePhotos((prev) => {
       const next = change(prev ?? []);
-      drivePhotosSeen.set(productId, next);
+      rememberDrivePhotos(productId, next);
       return next;
     });
 
@@ -267,7 +263,8 @@ function ItemScreen({ productId }) {
         </>
       ) : (
         <>
-          {drive === "loading" && <p className={mutedText}>Loading the photos in Drive…</p>}
+          {/* No Drive link means nothing uploaded yet (every new item): the lookup still runs, quietly. */}
+          {drive === "loading" && product.producturl && <p className={mutedText}>Loading the photos in Drive…</p>}
           {drive === "error" && (
             <p role="alert" className={errorText}>
               Could not load the photos already in Drive. New photos and stock still save.

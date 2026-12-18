@@ -6,7 +6,11 @@ import { Button } from "../../components/ui/button";
 import { normalizeProductCode } from "../lib/products";
 import { getProductForPhotos, listNewestProducts, loadCategories } from "./mobileData";
 import ProductList from "./ProductList";
+import { prefetchDrivePhotos } from "./drivePhotos";
 import { card, errorText, field, mutedText, primaryButton, secondaryButton } from "./ui";
+
+/** Newest items whose Drive photos start loading while Home is read (each lookup is ~2 s). */
+export const PREFETCH_NEWEST = 5;
 
 const bigButton = "h-auto min-h-16 w-full justify-start gap-3 px-5 py-4 text-lg font-semibold [&_svg:not([class*='size-'])]:size-6";
 
@@ -25,6 +29,7 @@ function AddPhotosForm({ onCancel }) {
     }
     setChecking(true);
     setError(null);
+    prefetchDrivePhotos([productId]); // alongside the code check, not after it
     try {
       const product = await getProductForPhotos(supabase, productId);
       if (!product) {
@@ -78,7 +83,12 @@ function NewestList() {
   useEffect(() => {
     let cancelled = false;
     listNewestProducts(supabase)
-      .then((rows) => !cancelled && setState({ status: "ready", rows }))
+      .then((rows) => {
+        if (cancelled) return;
+        setState({ status: "ready", rows });
+        // A Drive link means photos were uploaded; the rest have none to load.
+        prefetchDrivePhotos(rows.filter((p) => p.producturl).slice(0, PREFETCH_NEWEST).map((p) => p.productid));
+      })
       .catch((err) => {
         console.error("[mobile] newest products failed", { message: err.message });
         if (!cancelled) setState({ status: "error", rows: [] });
