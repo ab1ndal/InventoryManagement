@@ -9,6 +9,7 @@ import {
   SelectContent,
   SelectItem,
 } from "../../../components/ui/select";
+import CustomDropdown from "../../../components/CustomDropdown";
 import { supabase } from "../../../lib/supabaseClient";
 import { useToast } from "../../../components/hooks/use-toast";
 import { v4 as uuidv4 } from "uuid";
@@ -37,10 +38,19 @@ async function getNextManualItemId() {
   return `${prefix}${String(nextSuffix).padStart(3, "0")}`;
 }
 
+// Size and colour are optional here. Items made before these were lists can hold typed text
+// ("Free Size", "Blue, Black"): it stays on offer so editing another field does not lose it.
+function optionsWith(listed, current) {
+  const known = !current || listed.some((o) => o.value === current);
+  return [{ value: "", label: "— none —" }, ...(known ? [] : [{ value: current, label: current }]), ...listed];
+}
+
 export default function ManualItemForm({ onAdd, initialVal, salespersons = [] }) {
   const { toast } = useToast();
   const isEditing = !!initialVal;
   const [categories, setCategories] = useState([]);
+  const [sizes, setSizes] = useState([]);
+  const [colors, setColors] = useState([]);
   const [saving, setSaving] = useState(false);
 
   // Form fields
@@ -73,6 +83,30 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
           if (match) setCategoryId(match.categoryid);
         }
       });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The inventory's own lists, as in AddVariantStock, so one colour is not spelled two ways.
+  useEffect(() => {
+    let stale = false;
+    Promise.all([
+      supabase.from("sizes").select("code, label").order("sort_order"),
+      supabase.from("colors").select("code").order("code"),
+    ]).then(([s, c]) => {
+      if (stale) return;
+      if (s.error || c.error) {
+        toast({
+          title: "Could not load sizes and colours",
+          description: (s.error || c.error).message,
+          variant: "destructive",
+        });
+      }
+      setSizes((s.data || []).map((row) => ({ value: row.code, label: row.label })));
+      setColors((c.data || []).map((row) => ({ value: row.code, label: row.code })));
+    });
+    return () => {
+      stale = true;
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -240,18 +274,20 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
           </div>
           <div className="grid gap-1">
             <Label>Size</Label>
-            <Input
-              placeholder="e.g. L, 42"
+            <CustomDropdown
+              ariaLabel="Size"
               value={size}
-              onChange={(e) => setSize(e.target.value)}
+              onChange={setSize}
+              options={optionsWith(sizes, initialVal?.size)}
             />
           </div>
           <div className="grid gap-1">
             <Label>Color</Label>
-            <Input
-              placeholder="e.g. Navy Blue"
+            <CustomDropdown
+              ariaLabel="Color"
               value={color}
-              onChange={(e) => setColor(e.target.value)}
+              onChange={setColor}
+              options={optionsWith(colors, initialVal?.color)}
             />
           </div>
         </div>
