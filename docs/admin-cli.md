@@ -422,7 +422,7 @@ Customer fields for `create` / `create_if_missing`: `first` (required),
 | `"product": "BC-252051"` (+ `"color"`, `"size"`) | the product's variant; colour/size (case-insensitive) must narrow it to exactly one, else it is refused with the variants listed |
 | `"variantid": "…"` | a variant by id |
 | `"manual_item_id": "BCX26125"` or `"manual_item": { "id": "BCX26125" }` | an existing manual item |
-| `"manual_item": { "create": { "name", "category", "mrp"[, "cost", "size", "color"] } }` | a new manual item, same rules as `manual-item create` (`cost` as Z-code or number; left out = half the MRP rounded to 10) |
+| `"manual_item": { "create": { "name", "category", "mrp"[, "cost", "size", "color"] } }` | a new manual item, same rules as `manual-item create` (`cost` as Z-code or number; left out = half the MRP rounded to 10). `size` and `color` must be on the lists; leave them out when nothing fits, and put a fabric length in `qty` |
 
 | Field | Required | Notes |
 |---|---|---|
@@ -607,7 +607,7 @@ for part of the new bill and the slip shows the difference paid. Add an
     "items": [{ "product": "BC26001", "size": "M|38", "color": "Black", "qty": 1, "reason": "size" }]
   },
   "items": [
-    { "manual_item": { "create": { "name": "3Pc Suit", "category": "S3P", "mrp": 7995, "cost": "ZCHEZ", "size": "38", "color": "Black" } }, "qty": 1, "amount": 5000 }
+    { "manual_item": { "create": { "name": "3Pc Suit", "category": "S3P", "mrp": 7995, "cost": "ZCHEZ", "size": "M|38", "color": "Black" } }, "qty": 1, "amount": 5000 }
   ]
 }
 ```
