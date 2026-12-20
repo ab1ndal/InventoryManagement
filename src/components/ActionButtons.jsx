@@ -1,5 +1,5 @@
 import React from "react";
-import { Pencil, Printer, Trash2 } from "lucide-react";
+import { Pencil, Printer } from "lucide-react";
 import { Button } from "../components/ui/button";
 import {
   Tooltip,
@@ -44,22 +44,5 @@ export const PrintButton = ({ onClick }) => (
       </Button>
     </TooltipTrigger>
     <TooltipContent>Print</TooltipContent>
-  </Tooltip>
-);
-
-// Delete Button
-export const DeleteButton = ({ onClick }) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="text-red-600 hover:bg-red-100"
-        onClick={(e) => safeClick(e, onClick)}
-      >
-        <Trash2 className="h-4 w-4" />
-      </Button>
-    </TooltipTrigger>
-    <TooltipContent>Delete</TooltipContent>
   </Tooltip>
 );
