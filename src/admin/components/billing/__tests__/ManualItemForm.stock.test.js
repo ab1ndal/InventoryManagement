@@ -99,3 +99,27 @@ test("editing an older item keeps its typed size and colour", async () => {
   await waitFor(() => expect(onAdd).toHaveBeenCalled());
   expect(mockDb.updates[0].row).toMatchObject({ size: "XL", color: "Blue, Black" });
 });
+
+test("fabric by the metre has no size box", async () => {
+  render(<ManualItemForm onAdd={() => {}} />);
+  await screen.findByRole("option", { name: "Cotton fabric" });
+  expect(screen.getByRole("button", { name: "Size" })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "FAB-COT" } });
+  expect(screen.queryByRole("button", { name: "Size" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Color" })).toBeInTheDocument();
+});
+
+test("a size picked before switching to Meter is not saved", async () => {
+  const onAdd = jest.fn();
+  render(<ManualItemForm onAdd={onAdd} />);
+  await screen.findByRole("option", { name: "Cotton fabric" });
+  fireEvent.change(screen.getByPlaceholderText("Item name"), { target: { value: "Kurta Fabric" } });
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "ACC" } });
+  fireEvent.change(screen.getByPlaceholderText("e.g. ZABCD"), { target: { value: "ZEZ" } });
+  await pick("Size", "S / 36");
+  fireEvent.click(screen.getByRole("button", { name: "Meter" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add Item" }));
+  await waitFor(() => expect(onAdd).toHaveBeenCalled());
+  expect(mockDb.inserts[0].row).toMatchObject({ size: null });
+  expect(onAdd.mock.calls[0][0]).toMatchObject({ size: null, unit_type: "meter" });
+});
