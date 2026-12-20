@@ -109,3 +109,28 @@ describe("createManualItem", () => {
     await expect(createManualItem(client, input, { now: oct2026 })).rejects.toThrow(/Unknown category "ACC"/);
   });
 });
+
+describe("createManualItem size and colour", () => {
+  const input = { name: "Safa", categoryid: "GSFa", mrp: 1395 };
+  const client = () =>
+    fakeSupabase({
+      "categories.select": { data: { categoryid: "GSFa" }, error: null },
+      "sizes.select": { data: [{ code: "FREE-SIZE" }, { code: "L|40" }], error: null },
+      "colors.select": { data: [{ code: "Maroon" }, { code: "Mehendi Green" }], error: null },
+      "rpc.get_max_manual_item_suffix": { data: 26001, error: null },
+    });
+  const dryRun = (extra) => createManualItem(client(), { ...input, ...extra }, { dryRun: true, now: oct2026 });
+
+  it("saves the list's own spelling", async () => {
+    const { would_insert: row } = await dryRun({ size: "free-size", color: "maroon" });
+    expect(row).toMatchObject({ size: "FREE-SIZE", color: "Maroon" });
+  });
+
+  it("refuses an unlisted value in the dry run and names the near colour", async () => {
+    await expect(dryRun({ color: "Mehandi Green" })).rejects.toThrow(
+      'Colour "Mehandi Green" is not on the list. Did you mean Mehendi Green?',
+    );
+    await expect(dryRun({ color: "Maroon, Red" })).rejects.toThrow(ManualItemInputError);
+    await expect(dryRun({ size: "5 m" })).rejects.toThrow('Size "5 m" is not on the list');
+  });
+});

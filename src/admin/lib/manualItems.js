@@ -4,6 +4,7 @@
 // (src/admin/components/billing/ManualItemForm.js). Functions take the
 // Supabase client as a parameter; imports carry .js extensions for Node ESM.
 import { decodeZCodeToPrice, encodePriceToZCode } from "../../utility/zCode.js";
+import { similarColors } from "./similarColors.js";
 
 export class ManualItemInputError extends Error {
   constructor(message) {
@@ -59,10 +60,27 @@ export function defaultManualItemCost(mrp) {
   return Math.round(Number(mrp) / 2 / 10) * 10;
 }
 
+// The database refuses a size or colour that is not on its list. Checked here too, so a dry run
+// says so before a bill is half made. Returns the list's own spelling.
+async function listedCode(client, table, label, value) {
+  const typed = blankToNull(value);
+  if (typed === null) return null;
+  const { data, error } = await client.from(table).select("code");
+  if (error) throw error;
+  const codes = data.map((row) => row.code);
+  const wanted = String(typed).trim().toLowerCase();
+  const match = codes.find((code) => code.toLowerCase() === wanted);
+  if (match) return match;
+  const near = table === "colors" ? similarColors(typed, codes) : [];
+  throw new ManualItemInputError(
+    `${label} "${typed}" is not on the list${near.length > 0 ? `. Did you mean ${near.join(", ")}?` : ""}`,
+  );
+}
+
 /**
  * Create a manual item. Category must exist; cost is a Z-code (as on price
  * tags, e.g. "ZAAGB") or a plain number, and must decode to > 0, as the form
- * requires. No cost → defaultManualItemCost(mrp). stock, when given, is what
+ * requires. Size and colour, when given, must be on their lists. No cost → defaultManualItemCost(mrp). stock, when given, is what
  * exists (a bill line's quantity: 3.5 for 3.5 m of fabric); left out, the
  * column default 1. With dryRun, returns { dry_run, would_insert } and writes
  * nothing.
@@ -105,12 +123,15 @@ export async function createManualItem(
     throw new ManualItemInputError(`Unknown category "${categoryid}" (see: category list)`);
   }
 
+  const size = await listedCode(client, "sizes", "Size", input.size);
+  const color = await listedCode(client, "colors", "Colour", input.color);
+
   const row = {
     manual_item_id: await nextManualItemId(client, now()),
     name,
     categoryid,
-    size: blankToNull(input.size),
-    color: blankToNull(input.color),
+    size,
+    color,
     purchase_price: purchasePrice,
     mrp,
     ...(stock !== null ? { stock } : {}),
