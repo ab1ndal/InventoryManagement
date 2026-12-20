@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useLayoutEffect } from "react";
 import { SITE_URL } from "../../seoRender/html";
 
 const SITE_NAME = "Bindal's Creation";
@@ -27,6 +27,13 @@ export default function Seo({
   const rawImage = image || DEFAULT_OG_IMAGE;
   const ogImage = rawImage.startsWith("http") ? rawImage : `${origin}${rawImage}`;
   const url = canonicalUrl();
+
+  // The server's head tags describe the page until a <Seo> replaces them; leaving both would double
+  // them. Not removed before that: a page still loading, or whose read failed, has no <Seo>, and with
+  // no title or canonical Google files every such product as a copy of one of them.
+  useLayoutEffect(() => {
+    document.head.querySelectorAll("[data-ssr]").forEach((tag) => tag.remove());
+  }, []);
 
   return (
     <>

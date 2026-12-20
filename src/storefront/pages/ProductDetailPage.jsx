@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -40,6 +40,7 @@ import { productImageAlt, productMetaDescription } from "../lib/seoText";
 import { categoryGroup } from "../lib/similarProducts";
 import { isSoldOut } from "../lib/stock";
 import { parseProductParam, productPath } from "../lib/productPath";
+import { serverPageContent } from "../lib/serverPage";
 import { trackEvent } from "../lib/analytics";
 import { viewItemPayload } from "../lib/ecommerceEvents";
 import usePhotoViewTracking from "../hooks/usePhotoViewTracking";
@@ -223,6 +224,21 @@ function ProductGallery({ paths, name, active, onSelect, onEnlarge }) {
   );
 }
 
+// What the server sent for this product, so a failed read still shows what it is.
+function ServerProductContent({ path }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const content = serverPageContent(path);
+    ref.current.replaceChildren(...(content ? [content] : []));
+  }, [path]);
+  return (
+    <div
+      ref={ref}
+      className="pb-16 font-sans text-sm text-storefront-charcoal space-y-3 [&_h1]:font-display [&_h1]:text-2xl [&_h1]:my-3 [&_h2]:font-display [&_h2]:text-xl [&_h2]:mt-8 [&_li]:my-2 [&_p]:my-3"
+    />
+  );
+}
+
 function ProductNotFound() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 min-h-svh text-center">
@@ -253,7 +269,7 @@ function ProductDetail({ publicId, param }) {
   const productid = product?.productid;
   const canonicalPath = product ? productPath(product) : null;
   const navigate = useNavigate();
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
   // The address last replaced, so each canonical address is written at most
   // once even if the param has not caught up by the next render.
   const replacedTo = useRef(null);
@@ -335,6 +351,7 @@ function ProductDetail({ publicId, param }) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-svh">
         <LoadError message="Couldn't load this product." onRetry={retry} />
+        <ServerProductContent path={pathname} />
       </div>
     );
   }
