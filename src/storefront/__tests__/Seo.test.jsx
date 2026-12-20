@@ -23,6 +23,18 @@ describe("Seo", () => {
     expect(canonical()).toBe("https://www.bindalscreations.com/shop");
   });
 
+  it("takes over from the server's head tags", () => {
+    document.head.insertAdjacentHTML(
+      "beforeend",
+      '<title data-ssr>Server title</title><link data-ssr rel="canonical" href="https://www.bindalscreations.com/server"/>'
+    );
+    window.history.pushState({}, "", "/shop");
+    render(<Seo title="Shop" />);
+    expect(document.head.querySelectorAll("[data-ssr]")).toHaveLength(0);
+    expect(document.title).toBe("Shop — Bindal's Creation");
+    expect(canonical()).toBe("https://www.bindalscreations.com/shop");
+  });
+
   it("gives a noindex page no canonical", () => {
     window.history.pushState({}, "", "/cart");
     render(<Seo title="Your cart" noindex />);

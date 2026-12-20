@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { flyToCart } from "../lib/flyToCart";
 import { DELIVERY_ESTIMATE } from "../lib/deliveryEstimate";
 import { productPath } from "../lib/productPath";
+import { captureServerPage } from "../lib/serverPage";
 
 const mockNavigate = jest.fn();
 jest.mock("../hooks/useTrustStats", () => ({ useTrustStats: () => ({ orders: 500, customers: 450, designs: 850, since_year: 2017 }) }));
@@ -552,6 +553,53 @@ describe("ProductDetailPage — address", () => {
     expect(document.querySelector('meta[name="robots"][content="noindex"]')).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(retry).toHaveBeenCalled();
+  });
+
+  // Without these, every product whose read fails while Google renders it looks like the same page.
+  describe("when the server sent this product but the app cannot read it", () => {
+    const PATH = "/product/silk-lehenga-k7x2m";
+    const failed = { product: null, variants: [], loading: false, error: { message: "fetch failed" }, notFound: false, retry: jest.fn() };
+    const serverTags = () => document.head.querySelectorAll("[data-ssr]").length;
+
+    beforeEach(() => {
+      document.head.insertAdjacentHTML(
+        "beforeend",
+        `<title data-ssr>Silk Lehenga</title><link data-ssr rel="canonical" href="https://www.bindalscreations.com${PATH}"/>`
+      );
+      document.body.insertAdjacentHTML(
+        "afterbegin",
+        "<div data-ssr-body><header>Menu</header><main><h1>Silk Lehenga from the server</h1></main></div>"
+      );
+      window.history.pushState({}, "", PATH);
+      captureServerPage();
+      document.querySelector("[data-ssr-body]").remove();
+    });
+    afterEach(() => {
+      document.head.querySelectorAll("[data-ssr]").forEach((tag) => tag.remove());
+      window.history.pushState({}, "", "/");
+      captureServerPage();
+    });
+
+    it("keeps the server's head tags and product text beside the retry", () => {
+      useProduct.mockReturnValue(failed);
+      renderRoute(PATH);
+      expect(serverTags()).toBe(2);
+      expect(screen.getByRole("heading", { name: "Silk Lehenga from the server" })).toBeInTheDocument();
+      expect(screen.queryByText("Menu")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    });
+
+    it("keeps the server's head tags while the product loads", () => {
+      useProduct.mockReturnValue({ product: null, variants: [], loading: true, error: null, notFound: false });
+      renderRoute(PATH);
+      expect(serverTags()).toBe(2);
+    });
+
+    it("does not show one product's server text on another product", () => {
+      useProduct.mockReturnValue(failed);
+      renderRoute("/product/red-saree-m3n4p");
+      expect(screen.queryByText("Silk Lehenga from the server")).not.toBeInTheDocument();
+    });
   });
 
   it("puts the product address, not the internal code, in the WhatsApp page link", async () => {

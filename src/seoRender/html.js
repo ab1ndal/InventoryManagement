@@ -13,14 +13,14 @@ export const esc = (value) =>
 const jsonLdTag = (data) =>
   `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
 
-// Not data-ssr: the app removes those on start, and these must outlast that for it to use the download.
+// Not data-ssr: the app removes those once a page's <Seo> mounts, and these must outlast that for it to use the download.
 const preloadTag = ({ href, media }) =>
   `<link rel="preload" as="image" href="${esc(href)}"${media ? ` media="${esc(media)}"` : ""} fetchpriority="high"/>`;
 
 function headTags({ title, description, canonical, image, type, noindex }) {
   const fullTitle = title ? `${title} — ${SITE_NAME}` : SITE_NAME;
   const ogImage = image || `${SITE_URL}/logo512.png`;
-  // data-ssr: the app removes these on start, because its own <Seo> takes over from there.
+  // data-ssr: the app's own <Seo> removes these when it takes over.
   const tags = [
     `<title data-ssr>${esc(fullTitle)}</title>`,
     description && `<meta data-ssr name="description" content="${esc(description)}"/>`,
