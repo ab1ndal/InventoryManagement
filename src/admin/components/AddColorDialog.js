@@ -10,6 +10,7 @@ import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { supabase } from "../../lib/supabaseClient";
 import { useToast } from "../../components/hooks/use-toast";
+import { similarColors } from "../lib/similarColors";
 
 // Deliberate add-new flow for color codes (mirrors AddSizeDialog / AddFabricDialog).
 // Product edit only captures the color NAME; family (filter group) assignment is
@@ -30,16 +31,23 @@ export default function AddColorDialog({
     if (open) setCode(initialCode || "");
   }, [open, initialCode]);
 
-  const handleAdd = async () => {
-    const trimmed = code.trim();
-    if (!trimmed) return;
+  const trimmed = code.trim();
+  const existing = existingColors.find(
+    (c) => c.code.toLowerCase() === trimmed.toLowerCase()
+  );
+  const suggestions = existing
+    ? []
+    : similarColors(trimmed, existingColors.map((c) => c.code));
 
-    const existing = existingColors.find(
-      (c) => c.code.toLowerCase() === trimmed.toLowerCase()
-    );
+  const selectExisting = (existingCode) => {
+    onAdded(existingCode);
+    onClose();
+  };
+
+  const handleAdd = async () => {
+    if (!trimmed) return;
     if (existing) {
-      onAdded(existing.code);
-      onClose();
+      selectExisting(existing.code);
       return;
     }
 
@@ -79,10 +87,32 @@ export default function AddColorDialog({
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  handleAdd();
+                  // With a likely match on screen, adding takes a deliberate tap.
+                  if (suggestions.length === 0) handleAdd();
                 }
               }}
             />
+            {suggestions.length > 0 && (
+              <div role="status" className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-3">
+                <p className="text-sm font-medium text-amber-900">
+                  Did you mean? Tap to use it.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {suggestions.map((s) => (
+                    <Button
+                      key={s}
+                      type="button"
+                      variant="outline"
+                      className="h-10 bg-white"
+                      disabled={saving}
+                      onClick={() => selectExisting(s)}
+                    >
+                      {s}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
             <p className="mt-1.5 text-xs text-muted-foreground">
               Assign a filter family later in the color-family manager.
             </p>
@@ -93,10 +123,11 @@ export default function AddColorDialog({
             </Button>
             <Button
               type="button"
+              variant={suggestions.length > 0 ? "outline" : "default"}
               onClick={handleAdd}
-              disabled={saving || !code.trim()}
+              disabled={saving || !trimmed}
             >
-              {saving ? "Adding…" : "Add Color"}
+              {saving ? "Adding…" : suggestions.length > 0 ? "No, add as new" : "Add Color"}
             </Button>
           </div>
         </div>
