@@ -12,10 +12,36 @@
 // the bottom quarter clear.
 
 // Upright phones get the portrait file; everything else, landscape phones
-// included, gets the wide banner. The server's preload uses the same queries
-// (src/seoRender/pages.js), so each device downloads exactly one file.
+// included, gets the wide banner.
 export const HERO_PORTRAIT_MEDIA = "(max-width: 767px) and (orientation: portrait)";
-export const HERO_WIDE_MEDIA = "(min-width: 768px), (orientation: landscape)";
+
+// The <source> list for one slide, best first; a browser downloads only the first it can use. The AVIF
+// copies are about half the size and come from scripts/encode-hero-avif.sh. The .webp files are for
+// browsers without AVIF. Phones get one 828px file, about twice their width: on 3x screens the extra
+// pixels cost download time and are hard to see in a photo.
+export function heroSources({ url, mobileUrl }) {
+  const wide = url.replace(/\.webp$/, "");
+  const portrait = mobileUrl.replace(/\.webp$/, "");
+  return [
+    { media: HERO_PORTRAIT_MEDIA, type: "image/avif", srcSet: `${portrait}-828.avif` },
+    { media: HERO_PORTRAIT_MEDIA, srcSet: mobileUrl },
+    { type: "image/avif", srcSet: `${wide}-1440.avif 1440w, ${wide}-2560.avif 2560w`, sizes: "100vw" },
+  ];
+}
+
+// Upright phones: the hero fills what is left of the first screen after the
+// header (promo line 32px, logo row 57px, search row 46px) and the category
+// band (118px), less 72px so the first row of the trust band below (the
+// order, customer and design counts) shows before any scroll. 125vw is the
+// portrait banner's own 4:5 shape, so tall phones never stretch it. Browsers
+// without svh drop the height and keep the 4:5 aspect ratio.
+// Wide layout: the banner's 2.6:1 shape, capped so the counts row still shows
+// under the 150px desktop header; landscape phones (`short:`) have no room for
+// it and keep only the header above the hero.
+export const HERO_SECTION_SIZE =
+  "aspect-[4/5] h-[clamp(330px,calc(100svh-325px),125vw)] " +
+  "banner:h-auto banner:aspect-[2.6/1] banner:min-h-[340px] banner:max-h-[min(740px,calc(100svh-235px))] " +
+  "short:min-h-0 short:max-h-[calc(100svh-150px)]";
 
 export const HERO_SLIDES = [
   {

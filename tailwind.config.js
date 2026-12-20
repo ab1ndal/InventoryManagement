@@ -5,7 +5,7 @@ module.exports = {
       // Order matters: later screens win, so `short:` overrides `banner:`.
       screens: {
         // Home hero's wide layout: tablets, desktops and landscape phones. Must match
-        // HERO_WIDE_MEDIA in src/storefront/lib/heroSlides.js.
+        // the opposite of HERO_PORTRAIT_MEDIA in src/storefront/lib/heroSlides.js.
         banner: { raw: "(min-width: 768px), (orientation: landscape)" },
         // Landscape phones: too short for sticky chrome to leave room for the page.
         short: { raw: "(max-height: 500px)" },

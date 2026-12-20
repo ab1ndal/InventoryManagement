@@ -1,4 +1,4 @@
-import { HERO_SLIDES } from "../lib/heroSlides";
+import { HERO_SLIDES, heroSources } from "../lib/heroSlides";
 
 describe("hero slides config", () => {
   it("has 3 to 6 slides with unique ids", () => {
@@ -34,8 +34,7 @@ describe("hero slides config", () => {
     const fs = require("fs");
     const path = require("path");
     HERO_SLIDES.flatMap((s) => s.images)
-      .flatMap((img) => [img.url, img.mobileUrl])
-      .filter(Boolean)
+      .flatMap((img) => [img.url, ...heroSources(img).flatMap((s) => s.srcSet.split(", ").map((f) => f.split(" ")[0]))])
       .forEach((url) => {
         expect(fs.existsSync(path.join(__dirname, "../../../public", url))).toBe(true);
       });
