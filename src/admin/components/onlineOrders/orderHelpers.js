@@ -163,12 +163,6 @@ export function typedCarrier(o) {
   return o.courier_name && o.courier_name !== MANUAL_COURIER_NAMES[o.courier] ? o.courier_name : "";
 }
 
-export function hasProblem(o, jobs = []) {
-  return Boolean(
-    o.problem || o.process_error || o.status === "rto" || jobs.some((j) => j.status === "failed")
-  );
-}
-
 // Failed jobs are not on list rows, so a row can only see these two.
 export function needsAttention(o) {
   return Boolean(o.problem || o.process_error);
