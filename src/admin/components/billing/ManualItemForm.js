@@ -69,6 +69,9 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
   );
   const [salespersonId, setSalespersonId] = useState(initialVal?.salesperson_id || null);
   const [unitType, setUnitType] = useState(initialVal?.unit_type || "piece");
+  // Fabric sold by the metre has a length, which is the quantity, and no size.
+  const isMeter = unitType === "meter";
+  const savedSize = isMeter ? null : size || null;
 
   useEffect(() => {
     supabase
@@ -138,7 +141,7 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
           .update({
             name: name.trim(),
             categoryid: categoryId || null,
-            size: size || null,
+            size: savedSize,
             color: color || null,
             purchase_price: purchasePrice,
             mrp: Number(mrp) || 0,
@@ -151,7 +154,7 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
           manual_item_id: manualItemId,
           name: name.trim(),
           categoryid: categoryId || null,
-          size: size || null,
+          size: savedSize,
           color: color || null,
           purchase_price: purchasePrice,
           mrp: Number(mrp) || 0,
@@ -173,7 +176,7 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
         categoryid: categoryId || null,
         category: categoryId || null,
         manual_category: categoryId || null,
-        size: size || null,
+        size: savedSize,
         color: color || null,
         quantity: Number(qty) || 1,
         mrp: Number(mrp) || 0,
@@ -272,15 +275,17 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
               ))}
             </select>
           </div>
-          <div className="grid gap-1">
-            <Label>Size</Label>
-            <CustomDropdown
-              ariaLabel="Size"
-              value={size}
-              onChange={setSize}
-              options={optionsWith(sizes, initialVal?.size)}
-            />
-          </div>
+          {!isMeter && (
+            <div className="grid gap-1">
+              <Label>Size</Label>
+              <CustomDropdown
+                ariaLabel="Size"
+                value={size}
+                onChange={setSize}
+                options={optionsWith(sizes, initialVal?.size)}
+              />
+            </div>
+          )}
           <div className="grid gap-1">
             <Label>Color</Label>
             <CustomDropdown
