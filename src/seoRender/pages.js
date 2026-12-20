@@ -1,7 +1,7 @@
 // What each public URL means to a crawler: title, text, links and structured data.
 // Content comes from the same modules the React pages use, so the two cannot drift apart.
 
-import { COLLECTIONS, WEDDING_FUNCTION_SLUGS, getCollection, segmentsFilter } from "../storefront/lib/collections";
+import { COLLECTIONS, WEDDING_FUNCTION_SLUGS, getCollection, segmentsFilter, collectionDescription } from "../storefront/lib/collections";
 import { HERO_SLIDES, HERO_PORTRAIT_MEDIA, HERO_WIDE_MEDIA } from "../storefront/lib/heroSlides";
 import {
   CATEGORY_RAILS,
@@ -477,18 +477,28 @@ async function colorCodesForCollection(collection, rest) {
 const newestFirstInApp = (collection) =>
   !collection.productIds && !collection.segments && !WEDDING_FUNCTION_SLUGS.includes(collection.slug);
 
+// Only for descriptions that show a price.
+async function lowestPrice(collection, rest) {
+  if (!collection.description.includes("{from}")) return null;
+  const rows = await rest(
+    `products?${collectionQuery(collection, `,${IN_STOCK_EMBED}`)}&${IN_STOCK_COLUMN}=gt.0&order=retailprice.asc&limit=1`
+  );
+  return rows[0]?.retailprice ?? null;
+}
+
 async function collectionPage(slug, rest) {
   const collection = getCollection(slug);
   if (!collection) return NOT_FOUND;
   const path = `/collections/${slug}`;
   const colorCodes = await colorCodesForCollection(collection, rest);
-  const products = await rest(
-    `products?${collectionQuery(collection, "", colorCodes)}&order=added_seq.desc&limit=${LISTED_PRODUCTS}`
-  );
+  const [products, fromPrice] = await Promise.all([
+    rest(`products?${collectionQuery(collection, "", colorCodes)}&order=added_seq.desc&limit=${LISTED_PRODUCTS}`),
+    lowestPrice(collection, rest),
+  ]);
   return {
     status: 200,
     title: collection.seoTitle,
-    description: collection.description,
+    description: collectionDescription(collection, fromPrice),
     canonical: path,
     // Curated and wedding pages order their grid differently from this list (see CollectionPage).
     preloadImages: newestFirstInApp(collection) ? gridPreloads(products, colorCodes) : [],

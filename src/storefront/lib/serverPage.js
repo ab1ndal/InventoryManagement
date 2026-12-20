@@ -6,7 +6,13 @@ let captured = null;
 // Call before React renders into #root.
 export function captureServerPage() {
   const main = document.querySelector("[data-ssr-body] main");
-  captured = main && { path: window.location.pathname, main: main.cloneNode(true) };
+  const description = document.head.querySelector('meta[data-ssr][name="description"]')?.content;
+  captured = main && { path: window.location.pathname, main: main.cloneNode(true), description };
+}
+
+// The server's meta description for this address: it can hold a live price the app has not read.
+export function serverDescription(path) {
+  return (captured?.path === path && captured.description) || null;
 }
 
 // A fresh copy of the server's main content, or null when this address did not come from the server.

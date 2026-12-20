@@ -43,7 +43,7 @@ jest.mock("../lib/collections", () => {
   return {
     ...actual,
     getCollection: (slug) =>
-      slug === "kids" ? { slug: "kids", title: "Kids", categoryIds: [] } : actual.getCollection(slug),
+      slug === "kids" ? { slug: "kids", title: "Kids", description: "Kids wear", categoryIds: [] } : actual.getCollection(slug),
   };
 });
 
