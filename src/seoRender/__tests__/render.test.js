@@ -74,6 +74,35 @@ describe("describePage", () => {
     }
   });
 
+  test("a page whose first read is known starts it before the app downloads", async () => {
+    const early = async (path) => (await describePage(path, rest())).earlyRead;
+    expect((await early(P)).query).toContain("public_id=eq.k7x2m");
+    expect((await early("collections/sarees")).query).toContain("categoryid=in.");
+    expect((await early("shop")).query).not.toContain("categoryid=in.");
+    // Filtered by colour, or ordered in the browser.
+    expect(await early("collections/haldi")).toBeNull();
+    expect(await early("collections/shaadi")).toBeNull();
+
+    const html = renderHtml(shell, await describePage(P, rest()), "anon-key");
+    const script = html.match(/<script>(try\{if\(!Object[\s\S]*?)<\/script>/)[1];
+    expect(html.indexOf(script)).toBeLessThan(html.indexOf("<title"));
+    const run = (storage) => {
+      const win = {};
+      const fetch = jest.fn(() => Promise.resolve({ status: 200 }));
+      // eslint-disable-next-line no-new-func
+      new Function("window", "localStorage", "fetch", "AbortSignal", script)(win, storage, fetch, { timeout: () => null });
+      return { win, fetch };
+    };
+    const anonymous = run({});
+    const url = `/sb-rest/${(await early(P)).query}`;
+    expect(anonymous.fetch).toHaveBeenCalledWith(
+      url,
+      expect.objectContaining({ headers: { Accept: "application/vnd.pgrst.object+json", apikey: "anon-key" } })
+    );
+    expect(Object.keys(anonymous.win.__earlyReads)).toEqual([url]);
+    expect(run({ "sb-ref-auth-token": "x" }).fetch).not.toHaveBeenCalled();
+  });
+
   test("curated and wedding grids, which the app orders differently, preload nothing", async () => {
     for (const slug of ["diwali", "mehendi"]) {
       const page = await describePage(`collections/${slug}`, rest());

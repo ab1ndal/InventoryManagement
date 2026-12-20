@@ -52,6 +52,9 @@ function stockBadge(variants) {
 export default function ProductCard({ product, priority = false, photoColors = null, list = null, position = 0 }) {
   const [images, setImages] = useState([]); // storage object paths
   const [index, setIndex] = useState(0);
+  // The other photos sit beside the first, close enough for the browser to download them all for
+  // every card on the page, so they wait until the shopper touches or points at this card.
+  const [touched, setTouched] = useState(false);
   const touchX = useRef(null);
   const { has, toggle } = useWishlist();
   const wishlisted = has(product.productid);
@@ -88,6 +91,7 @@ export default function ProductCard({ product, priority = false, photoColors = n
   }, []);
 
   const onTouchStart = (e) => {
+    setTouched(true);
     touchX.current = e.touches[0].clientX;
   };
   const onTouchEnd = (e) => {
@@ -110,6 +114,8 @@ export default function ProductCard({ product, priority = false, photoColors = n
       {/* Image / carousel */}
       <div
         className="relative aspect-[3/4] overflow-hidden bg-storefront-cream"
+        onPointerEnter={() => setTouched(true)}
+        onFocus={() => setTouched(true)}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
       >
@@ -122,13 +128,15 @@ export default function ProductCard({ product, priority = false, photoColors = n
           >
             {images.map((path, i) => (
               <div key={path} className="w-full h-full flex-shrink-0">
-                <BlurFillImage
-                  path={path}
-                  alt={productImageAlt(displayName, imageColor(path), i + 1, count)}
-                  width={600}
-                  eager={priority && i === 0}
-                  fit="auto"
-                />
+                {(i === 0 || touched) && (
+                  <BlurFillImage
+                    path={path}
+                    alt={productImageAlt(displayName, imageColor(path), i + 1, count)}
+                    width={600}
+                    eager={priority && i === 0}
+                    fit="auto"
+                  />
+                )}
               </div>
             ))}
           </div>

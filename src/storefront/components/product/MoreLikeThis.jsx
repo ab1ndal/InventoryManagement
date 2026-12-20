@@ -4,6 +4,8 @@ import { ArrowRight } from "lucide-react";
 import { supabase } from "lib/supabaseClient";
 import ProductCard from "../ProductCard";
 import useItemListView from "../../hooks/useItemListView";
+import { CARD_COLUMNS } from "../../lib/earlyReads";
+import { primeProductImages } from "../../lib/productImage";
 import { categoryGroup, rankSimilar } from "../../lib/similarProducts";
 
 const LIST = { id: "more_like_this", name: "More like this" };
@@ -26,9 +28,7 @@ export default function MoreLikeThis({ product, colours }) {
     let active = true;
     supabase
       .from("products")
-      .select(
-        "productid, public_id, name:display_title, retailprice, producturl, fabric, categoryid, categories(name), productsizecolors(stock, color)"
-      )
+      .select(CARD_COLUMNS)
       .in("categoryid", group?.categoryIds ?? [categoryid])
       .neq("productid", productid)
       .order("added_seq", { ascending: false })
@@ -39,7 +39,9 @@ export default function MoreLikeThis({ product, colours }) {
           console.error("More like this: failed to load products", { categoryid, error });
           return;
         }
-        setProducts(rankSimilar(product, colours, data ?? []));
+        const similar = rankSimilar(product, colours, data ?? []);
+        primeProductImages(similar);
+        setProducts(similar);
       });
     return () => {
       active = false;

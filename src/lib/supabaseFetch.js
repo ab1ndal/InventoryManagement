@@ -49,6 +49,20 @@ export function toProxyUrl(url, { isProd, origin }) {
   return url;
 }
 
+// The server's HTML starts a page's first read before the app has downloaded (src/seoRender/html.js)
+// and leaves the pending response here, keyed by path and query. Each is used once, and only while it
+// is recent: a later visit to the same list must read the stock again.
+const EARLY_READ_MAX_AGE_MS = 30000;
+
+function takeEarlyRead(target, origin) {
+  const reads = typeof window !== "undefined" && window.__earlyReads;
+  const key = target.slice(origin.length);
+  if (!reads || !reads[key]) return null;
+  const response = reads[key];
+  delete reads[key];
+  return performance.now() < EARLY_READ_MAX_AGE_MS ? response : null;
+}
+
 // Build the fetch implementation handed to createClient's `global.fetch`.
 export function makeSupabaseFetch({
   isProd,
@@ -78,6 +92,12 @@ export function makeSupabaseFetch({
     // be slow). A caller-supplied AbortSignal is respected as-is.
     const guarded = (isRestRead || isAuth) && !init.signal;
     if (!guarded) return baseFetch(target, init);
+
+    if (isRestRead) {
+      // A failed early read is not an error yet: the normal request below still runs.
+      const early = await Promise.resolve(takeEarlyRead(target, origin)).catch(() => null);
+      if (early) return early;
+    }
 
     const maxAttempts = isRestRead ? retries + 1 : 1;
     let lastErr;

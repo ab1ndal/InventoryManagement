@@ -3,11 +3,13 @@
 // then still get the product instead of the same error text on every address.
 let captured = null;
 
+// Kept as text: copied <img> elements download their photos at once, hidden or not, and compete with
+// the page's own.
 // Call before React renders into #root.
 export function captureServerPage() {
   const main = document.querySelector("[data-ssr-body] main");
   const description = document.head.querySelector('meta[data-ssr][name="description"]')?.content;
-  captured = main && { path: window.location.pathname, main: main.cloneNode(true), description };
+  captured = main && { path: window.location.pathname, html: main.innerHTML, description };
 }
 
 // The server's meta description for this address: it can hold a live price the app has not read.
@@ -19,6 +21,6 @@ export function serverDescription(path) {
 export function serverPageContent(path) {
   if (!captured || captured.path !== path) return null;
   const content = document.createElement("div");
-  content.append(...captured.main.cloneNode(true).childNodes);
+  content.innerHTML = captured.html;
   return content;
 }

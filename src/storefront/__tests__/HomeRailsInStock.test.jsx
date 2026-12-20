@@ -23,7 +23,7 @@ const pool = [
 
 describe("home rails show only in-stock pieces", () => {
   it("select an inner variant embed that the stock filter applies to", () => {
-    expect(RAIL_PRODUCT_COLUMNS).toContain("productsizecolors(stock)");
+    expect(RAIL_PRODUCT_COLUMNS).toContain("productsizecolors(stock, color)");
     expect(RAIL_PRODUCT_COLUMNS).toContain(IN_STOCK_EMBED);
     expect(POOL_COLUMNS).toContain(IN_STOCK_EMBED);
     expect(IN_STOCK_EMBED).toBe("in_stock:productsizecolors!inner(productid)");
