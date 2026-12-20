@@ -1,10 +1,10 @@
 // Search-facing wording shared by the app and the server's HTML, so the two always match.
 // Pure, and free of app imports, because the server renderer loads it too.
 
-// Ordered by what the shop stocks most, not by what has a photo yet: photos are still being added.
-export const HOME_TITLE = "Indian Ethnic Wear for Women, Men & Kids in Ghaziabad";
+// Names what Google already shows the home page for (Search Console, 2026-12-19). "Handpicked" is the owner's wording.
+export const HOME_TITLE = "Handpicked Sarees, Lehengas & Jodhpuri Suits";
 export const HOME_DESCRIPTION =
-  "Sarees, lehengas, suits, gowns and kurtis for women; kurta pajamas, sherwanis and shirts for men; kids' wear too. Custom tailoring in Ghaziabad.";
+  "Indian ethnic wear for women, men and kids, each design chosen by us. Shop online or visit our family-run store in Ghaziabad. Custom tailoring too.";
 export const SHOP_TITLE = "Shop Indian Ethnic Wear";
 export const SHOP_DESCRIPTION =
   "Browse sarees, lehengas, suits, gowns and kurtis for women, plus kurta pajamas, sherwanis, shirts and Nehru jackets for men, from Bindal's Creation, Ghaziabad.";

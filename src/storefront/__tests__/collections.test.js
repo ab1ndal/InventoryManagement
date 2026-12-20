@@ -71,8 +71,8 @@ describe("collections config", () => {
     expect(getCollection("jodhpuri-suits").categoryIds).toEqual(["SJ-2P", "SJ-3P"]);
     expect(getCollection("nehru-jackets").categoryIds).toEqual(["NHJ"]);
     expect(getCollection("coat-pant-suits").categoryIds).toEqual(["S2P", "S3P", "S5P"]);
-    ["jodhpuri-suits", "nehru-jackets", "coat-pant-suits"].map(getCollection).forEach((c) => {
-      expect(c.seoTitle).toMatch(/in Ghaziabad$/);
+    ["jodhpuri-suits", "nehru-jackets", "coat-pant-suits", "japanese-suits"].map(getCollection).forEach((c) => {
+      expect(c.seoTitle).toMatch(/for Men/);
       expect(c.subtitle).toBeTruthy();
       expect(c.colors).toBeUndefined();
     });
@@ -82,6 +82,20 @@ describe("collections config", () => {
       expect(getCollection("men").categoryIds).toContain(id);
       expect(categoryGroup(id).slug).toBe("men");
     });
+  });
+
+  it("limits the Japanese page to men's suits in that fabric", () => {
+    const { segmentsFilter } = require("../lib/collections");
+    expect(segmentsFilter(getCollection("japanese-suits").segments)).toBe(
+      "and(categoryid.in.(S2P,S3P,S5P,SJ-2P,SJ-3P),fabric.eq.Japanese)"
+    );
+  });
+
+  it("puts the lowest price in a description, and leaves it out when unknown", () => {
+    const { collectionDescription } = require("../lib/collections");
+    const jodhpuri = getCollection("jodhpuri-suits");
+    expect(collectionDescription(jodhpuri, 2995)).toContain("suits for men from ₹2,995. Shop");
+    expect(collectionDescription(jodhpuri)).toContain("suits for men. Shop");
   });
 
   it("ends with the eight wedding function pages, in function order, titles only", () => {

@@ -20,6 +20,7 @@ const DIWALI_PRODUCT_IDS = [
   "BC25018", "BC25779",
 ];
 
+// `{from}` in a description becomes the lowest price in stock (see collectionDescription).
 export const COLLECTIONS = [
   {
     slug: "diwali",
@@ -43,8 +44,8 @@ export const COLLECTIONS = [
     slug: "men",
     title: "Men",
     subtitle: "Sherwanis, kurtas, jackets, suits and shirts",
-    seoTitle: "Men's Ethnic Wear in Ghaziabad",
-    description: "Kurta pajamas, shirts, Nehru jackets, sherwanis, blazers and Jodhpuri suits for men from Bindal's Creation, Ghaziabad. Shop online or visit our store.",
+    seoTitle: "Handpicked Sherwanis, Jodhpuri Suits & Kurtas for Men",
+    description: "Each design chosen by us: sherwanis, Jodhpuri suits, kurta pajamas, Nehru jackets and shirts for men{from}. Shop online or visit us in Ghaziabad.",
     categoryIds: ["SW", "KP", "SK", "NHJ", "IW", "SJ-2P", "SJ-3P", "S2P", "S3P", "S5P", "BLZ", "SHT", "T-SHT", "FRMP", "PNT"],
   },
   // Every child category, so kids' products show here as their photos are
@@ -73,15 +74,24 @@ export const COLLECTIONS = [
     categoryIds: ["CRD", "KUR", "SHT", "T-SHT", "TOP"],
   },
   // Men's home rails. Both are also in Men, which stays first above.
-  { slug: "sherwani", title: "Sherwani", subtitle: "Sherwanis for weddings and celebrations", seoTitle: "Wedding Sherwanis in Ghaziabad", description: "Sherwanis for weddings and celebrations from Bindal's Creation, Ghaziabad. Shop online or visit our store. Our in-house tailors can also make one for you.", categoryIds: ["SW"] },
+  { slug: "sherwani", title: "Sherwani", subtitle: "Sherwanis for weddings and celebrations", seoTitle: "Wedding Sherwanis, Handpicked for Groom & Family", description: "Each design chosen by us. Sherwanis for the groom and family{from}, or have one made by our in-house tailors. Shop online or visit us in Ghaziabad.", categoryIds: ["SW"] },
   { slug: "kurta-pajama", title: "Kurta Pajama", subtitle: "Kurta pajama sets for festive days", seoTitle: "Men's Kurta Pajama in Ghaziabad", description: "Kurta pajama sets for festive days from Bindal's Creation, Ghaziabad. Shop online or visit our store at Sihani Gate Market.", categoryIds: ["KP"] },
   // Men's search pages for the non-brand searches Google already shows the
   // shop for (Search Console, 2026-12-05): Jodhpuri suits, Nehru jackets
   // (sadri, jawahar) and coat pant suits (names owner OK 2026-12-06). After
   // Men, which stays the "More like this" group for every category it holds.
-  { slug: "jodhpuri-suits", title: "Jodhpuri Suits", subtitle: "Bandhgala suits in 2 and 3 piece sets", seoTitle: "Jodhpuri Suits in Ghaziabad", description: "Jodhpuri (bandhgala) suits for men in 2 and 3 piece sets from Bindal's Creation, Ghaziabad. Shop online or visit our store at Sihani Gate Market.", categoryIds: ["SJ-2P", "SJ-3P"] },
-  { slug: "nehru-jackets", title: "Nehru Jackets", subtitle: "Sadri and Jawahar jackets for men", seoTitle: "Nehru Jackets in Ghaziabad", description: "Nehru jackets (sadri and Jawahar jackets) for men from Bindal's Creation, Ghaziabad. Shop online or visit our store at Sihani Gate Market.", categoryIds: ["NHJ"] },
-  { slug: "coat-pant-suits", title: "Coat Pant Suits", subtitle: "2, 3 and 5 piece suits for men", seoTitle: "Coat Pant & 3 Piece Suits in Ghaziabad", description: "Coat pant suits for men in 2, 3 and 5 piece sets from Bindal's Creation, Ghaziabad. Shop online or visit our store at Sihani Gate Market.", categoryIds: ["S2P", "S3P", "S5P"] },
+  { slug: "jodhpuri-suits", title: "Jodhpuri Suits", subtitle: "Bandhgala suits in 2 and 3 piece sets", seoTitle: "Handpicked Jodhpuri Suits for Men, 2 & 3 Piece", description: "Each design chosen by us. 2 and 3 piece Jodhpuri (bandhgala) suits for men{from}. Shop online or visit us in Ghaziabad.", categoryIds: ["SJ-2P", "SJ-3P"] },
+  { slug: "nehru-jackets", title: "Nehru Jackets", subtitle: "Sadri and Jawahar jackets for men", seoTitle: "Nehru Jackets for Men: Velvet, 4 Pocket & More", description: "Each design chosen by us. Nehru jackets (sadri, Jawahar jackets) for men{from}. Shop online or visit us in Ghaziabad.", categoryIds: ["NHJ"] },
+  { slug: "coat-pant-suits", title: "Coat Pant Suits", subtitle: "2, 3 and 5 piece suits for men", seoTitle: "Coat Pant for Men: 2, 3 & 5 Piece Suits", description: "Each design chosen by us. Coat pant suits for men in 2, 3 and 5 piece sets{from}. Shop online or visit us in Ghaziabad.", categoryIds: ["S2P", "S3P", "S5P"] },
+  // "Japanese" is the fabric. New suits in it join by themselves once they have a photo.
+  {
+    slug: "japanese-suits",
+    title: "Japanese Suits",
+    subtitle: "Japanese fabric coat pant and Jodhpuri suits",
+    seoTitle: "Japanese Suits & Coat Pant for Men: 2 & 3 Piece",
+    description: "Each design chosen by us. Japanese fabric coat pant and Jodhpuri suits for men{from}. Shop online or visit us in Ghaziabad.",
+    segments: [{ categoryIds: ["S2P", "S3P", "S5P", "SJ-2P", "SJ-3P"], fabric: "Japanese" }],
+  },
   // Owner ask (2026-10-22): every product stocked in 3XL and up, across all
   // categories. Codes from the `sizes` table, which stops at 7XL|54 today;
   // 8XL-10XL follow its +2in bust pattern so they match once created with
@@ -194,13 +204,20 @@ export const WEDDING_FUNCTION_SLUGS = [
 // PostgREST `or` filter body (no outer parentheses) matching any segment.
 export function segmentsFilter(segments) {
   return segments
-    .map(({ categoryIds, minPrice, maxPrice }) => {
+    .map(({ categoryIds, minPrice, maxPrice, fabric }) => {
       const parts = [`categoryid.in.(${categoryIds.join(",")})`];
       if (minPrice != null) parts.push(`retailprice.gte.${minPrice}`);
       if (maxPrice != null) parts.push(`retailprice.lt.${maxPrice}`);
+      if (fabric) parts.push(`fabric.eq.${fabric}`);
       return parts.length > 1 ? `and(${parts.join(",")})` : parts[0];
     })
     .join(",");
+}
+
+// Meta description. Without a known price the sentence simply leaves it out.
+export function collectionDescription(collection, lowestPrice) {
+  const from = lowestPrice ? ` from ₹${Number(lowestPrice).toLocaleString("en-IN")}` : "";
+  return collection.description.replace("{from}", from);
 }
 
 export function getCollection(slug) {

@@ -4,7 +4,8 @@ import { supabase } from "lib/supabaseClient";
 import Seo from "../components/Seo";
 import LoadError from "../components/shop/LoadError";
 import WeddingFunctionLinks from "../components/WeddingFunctionLinks";
-import { WEDDING_FUNCTION_SLUGS, getCollection, segmentsFilter } from "../lib/collections";
+import { WEDDING_FUNCTION_SLUGS, collectionDescription, getCollection, segmentsFilter } from "../lib/collections";
+import { serverDescription } from "../lib/serverPage";
 import { MAX_SCOPED_PRODUCT_IDS } from "../hooks/useShopFilters";
 import { featuredOrder } from "../hooks/sortOptions";
 import ShopPage from "./ShopPage";
@@ -12,6 +13,10 @@ import ShopPage from "./ShopPage";
 // PostgREST's response cap: the whole segment is fetched so the Featured pick
 // sees every product, and a full response means it was likely cut.
 const SEGMENT_ROW_LIMIT = 1000;
+
+// Google reads the app's tag, so it repeats the server's wording, price included.
+const seoDescription = (collection) =>
+  serverDescription(`/collections/${collection.slug}`) ?? collectionDescription(collection);
 
 export default function CollectionPage() {
   const { slug } = useParams();
@@ -42,7 +47,7 @@ function CollectionBody({ slug, collection }) {
         key={slug}
         title={collection.title}
         seoTitle={collection.seoTitle}
-        seoDescription={collection.description}
+        seoDescription={seoDescription(collection)}
         scopeCategoryIds={collection.productIds ? null : collection.categoryIds}
         scopeProductIds={collection.productIds || null}
         scopeSizes={collection.sizes || null}
@@ -95,12 +100,12 @@ function SegmentCollection({ collection }) {
     };
   }, [collection, attempt]);
 
-  if (productIds === undefined) return <Seo title={collection.seoTitle} description={collection.description} />;
+  if (productIds === undefined) return <Seo title={collection.seoTitle} description={seoDescription(collection)} />;
   // A failed query must not read as an empty collection.
   if (productIds === null) {
     return (
       <div className="min-h-screen bg-storefront-cream">
-        <Seo title={collection.seoTitle} description={collection.description} />
+        <Seo title={collection.seoTitle} description={seoDescription(collection)} />
         <div className="border-b border-storefront-border">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
             <h1 className="font-display font-semibold text-3xl sm:text-4xl text-storefront-charcoal leading-none">
@@ -117,7 +122,7 @@ function SegmentCollection({ collection }) {
     <ShopPage
       title={collection.title}
       seoTitle={collection.seoTitle}
-      seoDescription={collection.description}
+      seoDescription={seoDescription(collection)}
       scopeProductIds={productIds}
       listId={`collection_${collection.slug}`}
     />
@@ -146,7 +151,7 @@ function EmptyCollection({ collection }) {
 
   return (
     <div className="min-h-screen bg-storefront-cream">
-      <Seo title={collection.seoTitle} description={collection.description} />
+      <Seo title={collection.seoTitle} description={seoDescription(collection)} />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 text-center">
         <h1 className="font-display font-semibold text-4xl sm:text-5xl text-storefront-charcoal leading-tight mb-3">

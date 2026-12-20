@@ -3,7 +3,7 @@ import path from "path";
 import { CACHE_DEGRADED, CACHE_RENDERED, renderResponse } from "../handler";
 import { renderHtml } from "../html";
 import { describePage } from "../pages";
-import { COLLECTIONS } from "../../storefront/lib/collections";
+import { COLLECTIONS, collectionDescription } from "../../storefront/lib/collections";
 import { HERO_SLIDES, HERO_PORTRAIT_MEDIA, HERO_WIDE_MEDIA } from "../../storefront/lib/heroSlides";
 import { CATEGORY_RAILS, POOL_PAGE, planHomeRails, railHref } from "../../storefront/lib/homeRails";
 import { istDayKey } from "../../storefront/lib/productOrder";
@@ -259,8 +259,12 @@ describe("describePage", () => {
     const titles = COLLECTIONS.map((c) => c.seoTitle);
     expect(new Set(titles).size).toBe(COLLECTIONS.length);
     COLLECTIONS.forEach((c) => {
-      expect(c.description.length).toBeGreaterThanOrEqual(80);
-      expect(c.description.length).toBeLessThanOrEqual(160);
+      [undefined, 12995].forEach((price) => {
+        const text = collectionDescription(c, price);
+        expect(text).not.toContain("{");
+        expect(text.length).toBeGreaterThanOrEqual(80);
+        expect(text.length).toBeLessThanOrEqual(160);
+      });
     });
     const page = await describePage("collections/lehengas", rest());
     expect(page.title).toBe("Bridal & Festive Lehengas in Ghaziabad");
@@ -390,9 +394,9 @@ describe("describePage", () => {
   });
 
   test.each([
-    ["jodhpuri-suits", "SJ-2P,SJ-3P", "Jodhpuri Suits", "Jodhpuri Suits in Ghaziabad"],
-    ["nehru-jackets", "NHJ", "Nehru Jackets", "Nehru Jackets in Ghaziabad"],
-    ["coat-pant-suits", "S2P,S3P,S5P", "Coat Pant Suits", "Coat Pant & 3 Piece Suits in Ghaziabad"],
+    ["jodhpuri-suits", "SJ-2P,SJ-3P", "Jodhpuri Suits", "Handpicked Jodhpuri Suits for Men, 2 & 3 Piece"],
+    ["nehru-jackets", "NHJ", "Nehru Jackets", "Nehru Jackets for Men: Velvet, 4 Pocket & More"],
+    ["coat-pant-suits", "S2P,S3P,S5P", "Coat Pant Suits", "Coat Pant for Men: 2, 3 & 5 Piece Suits"],
   ])("the men's %s page is rendered for crawlers", async (slug, categories, h1, title) => {
     const q = rest();
     const page = await describePage(`collections/${slug}`, q);
@@ -402,6 +406,16 @@ describe("describePage", () => {
     expect(page.canonical).toBe(`/collections/${slug}`);
     expect(page.bodyHtml).toContain(`<h1>${h1}</h1>`);
     expect(page.bodyHtml).toContain('href="/product/silk-saree-k7x2m"');
+  });
+
+  test("a collection description carries the lowest price in stock", async () => {
+    const q = jest.fn((query) => Promise.resolve(query.includes("order=retailprice.asc") ? [{ retailprice: 2995 }] : [product]));
+    const page = await describePage("collections/jodhpuri-suits", q);
+    expect(page.description).toContain("suits for men from ₹2,995.");
+    const priceQuery = q.mock.calls.map(([query]) => query).find((query) => query.includes("retailprice.asc"));
+    expect(priceQuery).toContain("in_stock.stock=gt.0");
+    const soldOut = jest.fn((query) => Promise.resolve(query.includes("order=retailprice.asc") ? [] : [product]));
+    expect((await describePage("collections/jodhpuri-suits", soldOut)).description).toContain("suits for men. Shop");
   });
 
   test("a price-banded collection queries each category with its own price band", async () => {
