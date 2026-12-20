@@ -66,9 +66,14 @@ describe("HeroSlider", () => {
   /* eslint-disable testing-library/no-container, testing-library/no-node-access */
   it("serves the portrait file to upright phones and the wide banner to everything else", () => {
     const { container } = renderSlider();
-    const source = container.querySelector('picture source[srcset="/hero/A-mobile.webp"]');
-    expect(source).toHaveAttribute("media", HERO_PORTRAIT_MEDIA);
-    expect(source.parentElement.querySelector("img")).toHaveAttribute("src", "/hero/A-desktop.webp");
+    const picture = container.querySelector("picture");
+    const sources = [...picture.querySelectorAll("source")].map((s) => [s.media, s.type, s.srcset]);
+    expect(sources).toEqual([
+      [HERO_PORTRAIT_MEDIA, "image/avif", "/hero/A-mobile-828.avif"],
+      [HERO_PORTRAIT_MEDIA, "", "/hero/A-mobile.webp"],
+      ["", "image/avif", "/hero/A-desktop-1440.avif 1440w, /hero/A-desktop-2560.avif 2560w"],
+    ]);
+    expect(picture.querySelector("img")).toHaveAttribute("src", "/hero/A-desktop.webp");
   });
 
   it("asks for only the first slide's image, at high priority, until that image is done", () => {

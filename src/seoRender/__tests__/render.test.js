@@ -4,7 +4,7 @@ import { CACHE_DEGRADED, CACHE_RENDERED, renderResponse } from "../handler";
 import { renderHtml } from "../html";
 import { describePage } from "../pages";
 import { COLLECTIONS, collectionDescription } from "../../storefront/lib/collections";
-import { HERO_SLIDES, HERO_PORTRAIT_MEDIA, HERO_WIDE_MEDIA } from "../../storefront/lib/heroSlides";
+import { HERO_SLIDES } from "../../storefront/lib/heroSlides";
 import { CATEGORY_RAILS, POOL_PAGE, planHomeRails, railHref } from "../../storefront/lib/homeRails";
 import { istDayKey } from "../../storefront/lib/productOrder";
 import { CATEGORY_LINKS } from "../../storefront/lib/siteConfig";
@@ -32,12 +32,13 @@ const rest = (rows = [product]) => jest.fn(() => Promise.resolve(rows));
 const ld = (page, type) => page.jsonLd.find((j) => j["@type"] === type);
 
 describe("describePage", () => {
-  test("the home page preloads the first hero slide, one file per device, matching the app's breakpoint", async () => {
+  test("the home page draws the first banner itself, only where the app will replace it, with no separate preload", async () => {
     const html = renderHtml(shell, await describePage("", rest()));
-    const { url, mobileUrl } = HERO_SLIDES[0].images[0];
-    expect(html).toContain(`<link rel="preload" as="image" href="${mobileUrl}" media="${HERO_PORTRAIT_MEDIA}" fetchpriority="high"/>`);
-    expect(html).toContain(`<link rel="preload" as="image" href="${url}" media="${HERO_WIDE_MEDIA}" fetchpriority="high"/>`);
-    expect(html.match(/rel="preload" as="image"/g)).toHaveLength(2);
+    expect(html).toContain('<div id="root"><div data-ssr-hero');
+    expect(html).toContain(`<img src="${HERO_SLIDES[0].images[0].url}"`);
+    expect(html).toContain("html:not(.js) [data-ssr-hero]{display:none}");
+    expect(html).not.toContain('rel="preload" as="image"');
+    expect(renderHtml(shell, await describePage("about", rest()))).not.toContain("<div data-ssr-hero");
   });
 
   test("a product preloads its first photo and its text copies stay lazy, so one file is downloaded", async () => {

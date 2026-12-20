@@ -2,7 +2,6 @@
 // Content comes from the same modules the React pages use, so the two cannot drift apart.
 
 import { COLLECTIONS, WEDDING_FUNCTION_SLUGS, getCollection, segmentsFilter, collectionDescription } from "../storefront/lib/collections";
-import { HERO_SLIDES, HERO_PORTRAIT_MEDIA, HERO_WIDE_MEDIA } from "../storefront/lib/heroSlides";
 import {
   CATEGORY_RAILS,
   IN_STOCK_COLUMN,
@@ -34,6 +33,7 @@ import {
   productMetaDescription,
 } from "../storefront/lib/seoText";
 import { categoryGroup, rankSimilar } from "../storefront/lib/similarProducts";
+import { homeHeroHtml } from "./homeHero";
 import { ABOUT } from "../storefront/pages/aboutContent";
 import { CUSTOMIZE } from "../storefront/pages/customizeContent";
 import { FAQ_ITEMS } from "../storefront/pages/faqContent";
@@ -345,16 +345,6 @@ const GONE = {
   bodyHtml: frame(`<h1>Page no longer available</h1>${BROWSE_HTML}`),
 };
 
-// The first hero slide is the largest thing on the home page, and the app only asks for it after its
-// code has run. The media queries are the ones HeroSlider's <picture> uses, so each device fetches one file.
-function heroPreloads() {
-  const { url, mobileUrl } = HERO_SLIDES[0].images[0];
-  return [
-    { href: mobileUrl, media: HERO_PORTRAIT_MEDIA },
-    { href: url, media: HERO_WIDE_MEDIA },
-  ];
-}
-
 // The same rails the app shows, picked by the same planHomeRails for the same day.
 async function homePage(rest) {
   const inStock = `&${IN_STOCK_COLUMN}=gt.0`;
@@ -387,8 +377,7 @@ async function homePage(rest) {
     title: HOME_TITLE,
     description: HOME_DESCRIPTION,
     canonical: "/",
-    preloadImages: heroPreloads(),
-    bodyHtml: frame(
+    bodyHtml: homeHeroHtml() + frame(
       `<h1>Bindal's Creation: handpicked Indian ethnic wear and custom tailoring</h1>` +
         `<p>${esc(ABOUT.lede)}</p><ul>${collections}</ul>${rails}`
     ),

@@ -53,7 +53,7 @@ const HIDE_WHEN_JS =
   `<script>document.documentElement.classList.add("js");` +
   `addEventListener("error",function(e){var s=e.target;` +
   `if(s&&s.tagName==="SCRIPT"&&s.src.indexOf("/static/js/main.")>-1)document.documentElement.classList.remove("js")},true)</script>` +
-  `<style>.js [data-ssr-body]{display:none}</style>`;
+  `<style>.js [data-ssr-body]{display:none}html:not(.js) [data-ssr-hero]{display:none}</style>`;
 
 // Starts the page's first database read while the app's script downloads; the app picks the answer up
 // in src/lib/supabaseFetch.js. Skipped for a signed-in shopper, whose reads carry their own login. The

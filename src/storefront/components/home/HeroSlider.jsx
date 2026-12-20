@@ -1,26 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
-import { HERO_SLIDES, HERO_PORTRAIT_MEDIA } from "../../lib/heroSlides";
+import { HERO_SLIDES, HERO_SECTION_SIZE, heroSources } from "../../lib/heroSlides";
 
 const SWIPE_THRESHOLD_PX = 40;
 // The next slide's image waits for the first one, so the first (the LCP) has
 // the connection to itself. This only matters if it never reports back.
 const FIRST_IMAGE_WAIT_MS = 8000;
-
-// Upright phones: the hero fills what is left of the first screen after the
-// header (promo line 32px, logo row 57px, search row 46px) and the category
-// band (118px), less 72px so the first row of the trust band below (the
-// order, customer and design counts) shows before any scroll. 125vw is the
-// portrait banner's own 4:5 shape, so tall phones never stretch it. Browsers
-// without svh drop the height and keep the 4:5 aspect ratio.
-// Wide layout: the banner's 2.6:1 shape, capped so the counts row still shows
-// under the 150px desktop header; landscape phones (`short:`) have no room for
-// it and keep only the header above the hero.
-const SECTION_SIZE =
-  "aspect-[4/5] h-[clamp(330px,calc(100svh-325px),125vw)] " +
-  "banner:h-auto banner:aspect-[2.6/1] banner:min-h-[340px] banner:max-h-[min(740px,calc(100svh-235px))] " +
-  "short:min-h-0 short:max-h-[calc(100svh-150px)]";
 
 // Wide screens have room for a second, quieter link: to the shop's address and hours.
 // Landscape phones (`short:`) do not.
@@ -38,8 +24,8 @@ function VisitStore() {
 }
 
 function Slide({ slide, index, count, active, loadImage, onImageDone }) {
-  const { url, mobileUrl } = slide.images[0];
-  // Matches the preload in the server's home page (src/seoRender/pages.js).
+  const [image] = slide.images;
+  // The server draws this first slide too (src/seoRender/homeHero.js); a test keeps the two the same.
   const priority = index === 0;
   return (
     <div
@@ -54,9 +40,11 @@ function Slide({ slide, index, count, active, loadImage, onImageDone }) {
     >
       {loadImage ? (
         <picture>
-          {mobileUrl && <source media={HERO_PORTRAIT_MEDIA} srcSet={mobileUrl} />}
+          {heroSources(image).map((source) => (
+            <source key={source.srcSet} {...source} />
+          ))}
           <img
-            src={url}
+            src={image.url}
             alt=""
             decoding={priority ? "sync" : "async"}
             fetchPriority={priority ? "high" : undefined}
@@ -154,7 +142,7 @@ export default function HeroSlider({ slides = HERO_SLIDES }) {
     <section
       aria-roledescription="carousel"
       aria-label="Featured collections"
-      className={`relative w-full overflow-hidden bg-storefront-charcoal ${SECTION_SIZE}`}
+      className={`relative w-full overflow-hidden bg-storefront-charcoal ${HERO_SECTION_SIZE}`}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
