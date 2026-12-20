@@ -608,7 +608,7 @@ export default function ProductEditDialog({
                       variantid: crypto.randomUUID(),
                       size: defaultSizeFor(categories, form.getValues("categoryid")),
                       color: "",
-                      stock: 0,
+                      stock: 1, // as on the phone's colour cards
                     })
                   }
                 >

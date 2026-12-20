@@ -59,6 +59,14 @@ function ItemScreen({ productId }) {
   const [variantActions, setVariantActions] = useState({}); // colour → { busy, error }
   // Bumped after a save, so stock and Drive photos load again.
   const [reload, setReload] = useState(0);
+  // Bumped on coming back to this screen: stock and details may have changed on the computer.
+  const [shown, setShown] = useState(0);
+
+  useEffect(() => {
+    const onShow = () => document.visibilityState === "visible" && setShown((n) => n + 1);
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +97,7 @@ function ItemScreen({ productId }) {
     return () => {
       cancelled = true;
     };
-  }, [productId, reload]);
+  }, [productId, reload, shown]);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,12 +105,13 @@ function ItemScreen({ productId }) {
       .then((product) => !cancelled && setState({ status: product ? "ready" : "missing", product }))
       .catch((err) => {
         console.error("[mobile] product load failed", { productId, message: err.message });
-        if (!cancelled) setState({ status: "error", product: null });
+        // A failed re-read keeps the screen, and whatever was typed on it.
+        if (!cancelled) setState((s) => (s.product ? s : { status: "error", product: null }));
       });
     return () => {
       cancelled = true;
     };
-  }, [productId]);
+  }, [productId, reload, shown]);
 
   if (state.status === "loading") return <p className={mutedText}>Loading…</p>;
   if (state.status !== "ready") {
@@ -265,6 +274,11 @@ function ItemScreen({ productId }) {
         <>
           {/* No Drive link means nothing uploaded yet (every new item): the lookup still runs, quietly. */}
           {drive === "loading" && product.producturl && <p className={mutedText}>Loading the photos in Drive…</p>}
+          {drive === "ready" && product.producturl && drivePhotos?.length === 0 && (
+            <p className={mutedText}>
+              These photos were added outside the phone app, so they cannot be shown here. Tap Open folder to see them.
+            </p>
+          )}
           {drive === "error" && (
             <p role="alert" className={errorText}>
               Could not load the photos already in Drive. New photos and stock still save.

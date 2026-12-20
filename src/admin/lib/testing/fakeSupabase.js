@@ -28,6 +28,11 @@ export function fakeSupabase(results = {}) {
         call.row = row;
         return builder;
       },
+      upsert: (row) => {
+        call.op = "upsert";
+        call.row = row;
+        return builder;
+      },
       delete: () => {
         call.op = "delete";
         return builder;

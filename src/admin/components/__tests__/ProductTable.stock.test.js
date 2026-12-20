@@ -150,9 +150,9 @@ test("a new variant is inserted with its initial stock", async () => {
   const batches = mockOps.filter(
     (o) => o.table === "productsizecolors" && o.method === "upsert"
   );
-  expect(batches).toHaveLength(2);
-  batches[0].payload.forEach((r) => expect(r).not.toHaveProperty("stock"));
-  expect(batches[1].payload).toEqual([
+  // Sizes already stored and not edited are left alone.
+  expect(batches).toHaveLength(1);
+  expect(batches[0].payload).toEqual([
     { variantid: "new-uuid", productid: "BC25001", size: "FREE", color: "GREEN", stock: 4 },
   ]);
   expect(mockRpcs).toEqual([]);
