@@ -1,14 +1,20 @@
 // Finds colours already in the list that a newly typed name probably means, so one colour does
-// not enter the list under two spellings ("Mehandi Green", "Mehndi", "Red and Yellow").
+// not enter the list under two spellings ("Mehandi Green", "Mehndi", "Yellow-Red").
+// The first colour is the main one, so "Black Red" and "Red Black" are different colours.
 import { editDistance } from "./products.js";
 
 const MAX_SUGGESTIONS = 3;
 
-const wordsOf = (name) =>
-  String(name ?? "")
+const SHADES = new Set(["light", "dark", "bright", "deep", "pale"]);
+
+function wordsOf(name) {
+  const words = String(name ?? "")
     .toLowerCase()
     .split(/[^a-z]+/)
     .filter((w) => w && w !== "and");
+  // "Grey Light" is "Light Grey": a shade word at the end names no second colour.
+  return SHADES.has(words[words.length - 1]) ? [words.pop(), ...words] : words;
+}
 
 const letters = (word) => [...word].sort().join("");
 
@@ -22,24 +28,20 @@ function wordGap(a, b) {
   return editDistance(a, b) <= (shortest >= 6 ? 2 : 1) ? 1 : null;
 }
 
-// Pairs every typed word with its own word of the listed colour, in any order. Returns the number
-// of misspelled words, or null when a typed word has no partner.
+// Number of misspelled words when the names match word for word, or null when they do not. A
+// single typed word may match any word of the listed colour.
 function misspellings(typed, listed) {
-  const left = [...listed];
-  let total = 0;
-  for (const word of typed) {
-    const gaps = left.map((other) => wordGap(word, other));
-    const best = gaps.includes(0) ? gaps.indexOf(0) : gaps.indexOf(1);
-    if (best === -1) return null;
-    total += gaps[best];
-    left.splice(best, 1);
+  if (typed.length === 1) {
+    const gaps = listed.map((word) => wordGap(typed[0], word)).filter((gap) => gap !== null);
+    return gaps.length > 0 ? Math.min(...gaps) : null;
   }
-  return total;
+  const gaps = typed.map((word, i) => wordGap(word, listed[i]));
+  return gaps.includes(null) ? null : gaps.reduce((sum, gap) => sum + gap, 0);
 }
 
 /**
- * Up to three codes from `codes` that `name` probably means, best first: the same words in any
- * order or with small misspellings. A single typed word also finds the colours that contain it
+ * Up to three codes from `codes` that `name` probably means, best first: the same words in the
+ * same order, allowing small misspellings. A single typed word also finds the colours that contain it
  * ("Mehndi" → "Mehendi Green"), shortest first.
  */
 export function similarColors(name, codes) {

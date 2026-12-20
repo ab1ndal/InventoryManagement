@@ -1,21 +1,20 @@
 import { similarColors } from "../similarColors";
 
 const codes = [
-  "Black", "Blue", "Cream", "Green", "Grey", "Lavender", "Light Mehendi Green", "Maroon",
+  "Black", "Blue", "Cream", "Green", "Grey", "Lavender", "Light Green Mehendi", "Maroon",
   "Mehendi Green", "Navy Blue", "Off White", "Pink", "Pink Golden", "Red", "Yellow Red",
 ];
 
 test.each([
   ["Mehandi Green", "Mehendi Green"],
   ["Mehndi Green", "Mehendi Green"],
-  ["green mehendi", "Mehendi Green"],
   ["Mehndi", "Mehendi Green"],
   ["Craem", "Cream"],
   ["Mahroon", "Maroon"],
   ["Levender", "Lavender"],
   ["Yellow-Red", "Yellow Red"],
-  ["Red and Yellow", "Yellow Red"],
-  ["Golden Pink", "Pink Golden"],
+  ["Yellow and Red", "Yellow Red"],
+  ["Green Mehendi Light", "Light Green Mehendi"],
   ["Offwhite", "Off White"],
   ["Navy", "Navy Blue"],
 ])("%s suggests %s first", (typed, expected) => {
@@ -24,6 +23,13 @@ test.each([
 
 test.each(["Copper", "Dark Teal", "Rose Gold", "Cream and Black", "", "  - "])(
   "%p is a new colour: nothing to suggest",
+  (typed) => {
+    expect(similarColors(typed, codes)).toEqual([]);
+  }
+);
+
+test.each(["Red Yellow", "Golden Pink"])(
+  "%s is not its reverse: the first colour is the main one",
   (typed) => {
     expect(similarColors(typed, codes)).toEqual([]);
   }
