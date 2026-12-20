@@ -12,7 +12,7 @@ export default function MobileSearchPage() {
   const [query, setQuery] = useState("");
   const [state, setState] = useState({ status: "idle", rows: [] });
 
-  // Warm the category/colour lists while the person starts typing; a failure here is
+  // Warm the category list while the person starts typing; a failure here is
   // retried by the search itself, which reports it.
   useEffect(() => {
     loadSearchLookups(supabase).catch(() => {});

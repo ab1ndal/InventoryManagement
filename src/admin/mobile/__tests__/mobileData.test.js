@@ -1,4 +1,4 @@
-import { listNewestProducts, getProductForPhotos, listSizeCodes } from "../mobileData";
+import { listNewestProducts, getProductForPhotos, listSizeCodes, listVariantStock } from "../mobileData";
 import { fakeSupabase } from "../../lib/testing/fakeSupabase";
 
 const now = new Date(2026, 11, 3);
@@ -69,8 +69,6 @@ describe("searchProducts", () => {
   test("each word must match code, name, fabric, detail, category or colour; newest first", async () => {
     const client = fakeSupabase({
       "categories.select": { data: [{ categoryid: "SA", name: "Saree" }, { categoryid: "KU", name: "Kurti" }], error: null },
-      "colors.select": { data: [{ code: "Baby Pink" }, { code: "Red" }], error: null },
-      "productsizecolors.select": { data: [{ productid: "BC26001" }, { productid: "BC26001" }, { productid: "BC25999" }], error: null },
       "products_admin.select": {
         data: [
           { productid: "BC25999", categoryid: "SA", producturl: null, name: "Silk - Saree" },
@@ -84,18 +82,20 @@ describe("searchProducts", () => {
       ["BC26001", "Saree"],
       ["BC25999", "Saree"],
     ]);
-    const ors = client.calls.find((c) => c.table === "products_admin").filters.filter((f) => f[0] === "or");
-    expect(ors[0][1]).toBe(
-      "productid.ilike.*pink*,name.ilike.*pink*,fabric.ilike.*pink*,title_detail.ilike.*pink*,productid.in.(BC26001,BC25999)"
-    );
-    expect(ors[1][1]).toBe(
-      "productid.ilike.*saree*,name.ilike.*saree*,fabric.ilike.*saree*,title_detail.ilike.*saree*,categoryid.in.(SA)"
-    );
-    // Only "pink" names a colour, so variants are asked once; lists load once across searches.
-    expect(client.calls.filter((c) => c.table === "productsizecolors")).toHaveLength(1);
+    const { filters } = client.calls.find((c) => c.table === "products_admin");
+    const ors = filters.filter((f) => f[0] === "or").map((f) => f[1]);
+    expect(ors).toEqual([
+      "productid.ilike.*pink*,name.ilike.*pink*,fabric.ilike.*pink*,title_detail.ilike.*pink*,colour0.not.is.null",
+      "productid.ilike.*saree*,name.ilike.*saree*,fabric.ilike.*saree*,title_detail.ilike.*saree*,colour1.not.is.null,categoryid.in.(SA)",
+    ]);
+    expect(filters.filter((f) => f[0] === "ilike")).toEqual([
+      ["ilike", "colour0.color", "%pink%"],
+      ["ilike", "colour1.color", "%saree%"],
+    ]);
+    // Variants are never read on their own: that read stops at 1000 rows and loses products.
+    expect(client.calls.some((c) => c.table === "productsizecolors")).toBe(false);
     await searchProducts(client, "368");
     expect(client.calls.filter((c) => c.table === "categories")).toHaveLength(1);
-    expect(client.calls.filter((c) => c.table === "productsizecolors")).toHaveLength(1);
   });
 
   test("blank search asks nothing", async () => {
@@ -109,4 +109,19 @@ test("size codes come in the shop's size order", async () => {
   const client = fakeSupabase({ "sizes.select": { data: [{ code: "S" }, { code: "M" }], error: null } });
   expect(await listSizeCodes(client)).toEqual(["S", "M"]);
   expect(client.calls.find((c) => c.table === "sizes")).toBeTruthy();
+});
+
+test("a product's stock lists each colour's sizes in size order", async () => {
+  const v = (color, size) => ({ variantid: `${color}-${size}`, color, size, stock: "1.000" });
+  const client = fakeSupabase({
+    "productsizecolors.select": {
+      data: [v("Red", "M|38"), v("Coffee", "L|40"), v("Coffee", "2XL|44"), v("Coffee", "S|36"), v("Red", "S|36"), v("Coffee", "XL|42"), v("Coffee", "M|38")],
+      error: null,
+    },
+  });
+  const rows = await listVariantStock(client, "BC26380");
+  expect(rows.map((r) => `${r.color} ${r.size}`)).toEqual([
+    "Coffee S|36", "Coffee M|38", "Coffee L|40", "Coffee XL|42", "Coffee 2XL|44", "Red S|36", "Red M|38",
+  ]);
+  expect(rows[0].stock).toBe(1);
 });

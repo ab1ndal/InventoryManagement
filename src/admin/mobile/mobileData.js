@@ -1,4 +1,5 @@
 import { listCategories } from "../lib/products";
+import { compareColors, compareSizes } from "../../utility/sortVariants";
 
 // Reads for the phone "Add item" screens. Functions take the Supabase client.
 // Products are read through products_admin: the storefront RLS on `products` hides
@@ -93,15 +94,16 @@ export function resetCategories() {
   categoriesPromise = null;
 }
 
-/** A product's variants, [{ variantid, color, size, stock }] with stock as a number. */
+/** A product's variants by colour, then in size order (S, M, L): [{ variantid, color, size, stock }], stock a number. */
 export async function listVariantStock(client, productId) {
   const { data, error } = await client
     .from("productsizecolors")
     .select("variantid, color, size, stock")
-    .eq("productid", productId)
-    .order("color");
+    .eq("productid", productId);
   if (error) throw error;
-  return (data ?? []).map((v) => ({ ...v, stock: Number(v.stock ?? 0) }));
+  return (data ?? [])
+    .map((v) => ({ ...v, stock: Number(v.stock ?? 0) }))
+    .sort((a, b) => compareColors(a.color, b.color) || compareSizes(a.size, b.size));
 }
 
 /** Colour codes from the colours table, alphabetical. */
@@ -162,23 +164,19 @@ export function searchWords(query) {
     .slice(0, 4);
 }
 
-// Categories and colour codes are short lists that rarely change: load them once per
-// page load so a search is one round trip (two when a word names a colour), not four.
+// Categories are a short list that rarely changes: load them once per page load so a
+// search is one round trip.
 let lookupsPromise = null;
 
 export function loadSearchLookups(client) {
   if (!lookupsPromise) {
-    lookupsPromise = Promise.all([
-      client.from("categories").select("categoryid, name"),
-      client.from("colors").select("code"),
-    ]).then(([cats, colors]) => {
-      if (cats.error) throw cats.error;
-      if (colors.error) throw colors.error;
-      return {
-        categories: cats.data ?? [],
-        colors: (colors.data ?? []).map((c) => String(c.code).toLowerCase()),
-      };
-    });
+    lookupsPromise = client
+      .from("categories")
+      .select("categoryid, name")
+      .then(({ data, error }) => {
+        if (error) throw error;
+        return { categories: data ?? [] };
+      });
     // A failed load is retried by the next search instead of being cached.
     lookupsPromise.catch(() => {
       lookupsPromise = null;
@@ -200,34 +198,30 @@ export function resetSearchLookups() {
 export async function searchProducts(client, query) {
   const words = searchWords(query);
   if (words.length === 0) return [];
-  const { categories, colors } = await loadSearchLookups(client);
+  const { categories } = await loadSearchLookups(client);
 
-  // Variant colours live on productsizecolors: only ask when the word names a colour.
-  const perWord = await Promise.all(
-    words.map(async (w) => {
-      const categoryIds = categories.filter((c) => c.name.toLowerCase().includes(w)).map((c) => c.categoryid);
-      let colorProductIds = [];
-      if (colors.some((c) => c.includes(w))) {
-        const { data, error } = await client.from("productsizecolors").select("productid").ilike("color", `%${w}%`);
-        if (error) throw error;
-        colorProductIds = [...new Set((data ?? []).map((r) => r.productid))];
-      }
-      return { w, categoryIds, colorProductIds };
-    })
-  );
-
+  // Variant colours are matched inside the query, one embed per word. Reading the matching
+  // variants first would stop at PostgREST's 1000 rows (over 1000 are some kind of blue) and
+  // silently lose products.
+  const colourEmbeds = words.map((_, i) => `colour${i}:productsizecolors()`);
   let q = client
     .from("products_admin")
-    .select("productid, categoryid, producturl, name")
+    .select(["productid", "categoryid", "producturl", "name", ...colourEmbeds].join(", "))
     .order("productid", { ascending: false })
     .limit(SEARCH_FETCHED);
   // One or() per word; PostgREST ANDs them, so every word must match somewhere.
-  for (const { w, categoryIds, colorProductIds } of perWord) {
-    const parts = [`productid.ilike.*${w}*`, `name.ilike.*${w}*`, `fabric.ilike.*${w}*`, `title_detail.ilike.*${w}*`];
+  words.forEach((w, i) => {
+    const categoryIds = categories.filter((c) => c.name.toLowerCase().includes(w)).map((c) => c.categoryid);
+    const parts = [
+      `productid.ilike.*${w}*`,
+      `name.ilike.*${w}*`,
+      `fabric.ilike.*${w}*`,
+      `title_detail.ilike.*${w}*`,
+      `colour${i}.not.is.null`,
+    ];
     if (categoryIds.length) parts.push(`categoryid.in.(${categoryIds.join(",")})`);
-    if (colorProductIds.length) parts.push(`productid.in.(${colorProductIds.join(",")})`);
-    q = q.or(parts.join(","));
-  }
+    q = q.ilike(`colour${i}.color`, `%${w}%`).or(parts.join(","));
+  });
   const { data, error } = await q;
   if (error) throw error;
 
