@@ -4,6 +4,7 @@
 --   scripts/test-db.sh up
 --   scripts/test-db.sh sql schema/migration_product_titles.sql schema/migration_cost_admin_views.sql \
 --     schema/manual_items.sql schema/migration_dashboard_period.sql schema/test_dashboard_period.sql
+-- On live, dashboard_period also needs a superadmin (migration_superadmin_database_rules.sql).
 begin;
 set local client_min_messages = warning;
 
@@ -33,7 +34,7 @@ create policy admin_only on public.manual_items using (public.is_admin());
 
 alter table public.profiles disable trigger user;
 insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000d1', 'd1@test.invalid');
-insert into public.profiles (id, role, is_active) values ('00000000-0000-4000-8000-0000000000d1', 'admin', true)
+insert into public.profiles (id, role, is_active) values ('00000000-0000-4000-8000-0000000000d1', 'superadmin', true)
 on conflict (id) do update set role = excluded.role, is_active = excluded.is_active;
 
 insert into public.categories (categoryid, name) values ('SA', 'Saree') on conflict do nothing;

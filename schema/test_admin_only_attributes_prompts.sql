@@ -76,7 +76,6 @@ select set_config('request.jwt.claims',
   json_build_object('sub', (select id from public.profiles where role = 'admin' and is_active limit 1), 'role', 'authenticated')::text, true);
 set local role authenticated;
 insert into t_results select 'admin reads prompts', exists (select 1 from public.prompts);
-select pg_temp.t_run_all('admin', 'works');
 reset role;
 
 -- An active superadmin.
@@ -84,6 +83,8 @@ select set_config('request.jwt.claims',
   json_build_object('sub', (select id from public.profiles where role = 'superadmin' and is_active limit 1), 'role', 'authenticated')::text, true);
 set local role authenticated;
 insert into t_results select 'superadmin reads prompts', exists (select 1 from public.prompts);
+-- Admins may add attributes but not edit them: see test_superadmin_database_rules.sql.
+select pg_temp.t_run_all('superadmin', 'works');
 reset role;
 
 select count(*) filter (where ok) as passed,
