@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "lib/supabaseClient";
 import { RAIL_PRODUCT_COLUMNS } from "../components/home/ProductRail";
 import { IN_STOCK_COLUMN, POOL_COLUMNS, POOL_PAGE, planHomeRails } from "../lib/homeRails";
+import { primeProductImages } from "../lib/productImage";
 import { istDayKey } from "../lib/productOrder";
 
 // Every in-stock product's id, category and price, page by page.
@@ -34,6 +35,7 @@ export default function useHomeRails() {
         ? await supabase.from("products").select(RAIL_PRODUCT_COLUMNS).gt(IN_STOCK_COLUMN, 0).in("productid", ids)
         : { data: [] };
       if (error) throw new Error(`home rail products failed: ${error.message}`);
+      primeProductImages(data);
       const byId = new Map(data.map((p) => [p.productid, p]));
       // A piece that sold out between the two reads drops out of its rail.
       const pick = (list) => list.map((id) => byId.get(id)).filter(Boolean);

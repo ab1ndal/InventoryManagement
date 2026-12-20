@@ -55,7 +55,22 @@ const HIDE_WHEN_JS =
   `if(s&&s.tagName==="SCRIPT"&&s.src.indexOf("/static/js/main.")>-1)document.documentElement.classList.remove("js")},true)</script>` +
   `<style>.js [data-ssr-body]{display:none}</style>`;
 
-export function renderHtml(shell, page) {
+// Starts the page's first database read while the app's script downloads; the app picks the answer up
+// in src/lib/supabaseFetch.js. Skipped for a signed-in shopper, whose reads carry their own login. The
+// time limit matters: a request that never ends would otherwise hold the page on its loading state.
+const EARLY_READ_TIMEOUT_MS = 8000;
+function earlyReadTag(read, anonKey) {
+  if (!read || !anonKey) return "";
+  const json = (value) => JSON.stringify(value).replace(/</g, "\\u003c");
+  return (
+    `<script>try{if(!Object.keys(localStorage).some(function(k){return/-auth-token$/.test(k)})){` +
+    `var u=${json(`/sb-rest/${read.query}`)},r=fetch(u,{headers:${json({ ...read.headers, apikey: anonKey })},` +
+    `signal:AbortSignal.timeout(${EARLY_READ_TIMEOUT_MS})}).then(function(a){if(a.status>=500)throw a.status;return a});` +
+    `r.catch(function(){});(window.__earlyReads={})[u]=r}}catch(e){}</script>`
+  );
+}
+
+export function renderHtml(shell, page, anonKey) {
   if (!shell.includes(ROOT_DIV) || !shell.includes("<head>") || !shell.includes("</head>")) {
     throw new Error("shell is missing the root div or head");
   }
@@ -66,7 +81,7 @@ export function renderHtml(shell, page) {
     (page.jsonLd || []).map(jsonLdTag).join("");
   // Function replacers: page text may hold "$&", which a plain string replacement would expand.
   return stripped
-    .replace("<head>", () => `<head>${HIDE_WHEN_JS}`)
+    .replace("<head>", () => `<head>${HIDE_WHEN_JS}${earlyReadTag(page.earlyRead, anonKey)}`)
     .replace("</head>", () => `${head}</head>`)
     .replace(ROOT_DIV, () => `<div id="root">${page.bodyHtml || ""}</div>`);
 }

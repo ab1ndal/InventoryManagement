@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "lib/supabaseClient";
+import { PRODUCT_COLUMNS } from "../lib/earlyReads";
 import { primeProductImages } from "../lib/productImage";
 
 // What `.single()` reports when no row matches: the product does not exist, or row security hides
@@ -30,9 +31,7 @@ export function useProduct(publicId) {
       // a second query keyed by the internal id would add a round trip.
       const { data, error } = await supabase
         .from("products")
-        .select(
-          "productid, public_id, name:display_title, description, categoryid, fabric, retailprice, producturl, unit_type, categories(name), productsizecolors(variantid, size, color, stock), productimages(imageurl, displayorder, productcolor)"
-        )
+        .select(PRODUCT_COLUMNS)
         .eq("public_id", publicId)
         .order("size", { referencedTable: "productsizecolors" })
         .order("color", { referencedTable: "productsizecolors" })

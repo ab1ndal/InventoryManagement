@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import ProductCard from "../components/ProductCard";
 import { productPath } from "../lib/productPath";
@@ -87,6 +87,7 @@ describe("ProductCard", () => {
     mockImagePaths.mockResolvedValue(["a.png", "b.png"]);
     renderCard(base);
     expect(await screen.findByAltText("Silk Saree, view 1")).toBeInTheDocument();
+    fireEvent.pointerEnter(screen.getAllByRole("img")[0]);
     expect(screen.getByAltText("Silk Saree, view 2")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Silk Saree")).not.toBeInTheDocument());
     expect(screen.getByRole("link", { name: /silk saree/i })).toBeInTheDocument();
@@ -96,6 +97,7 @@ describe("ProductCard", () => {
     mockImagePaths.mockResolvedValue(["green.png", "yellow.png"]);
     const { unmount } = renderCard(base, ["Yellow", "Haldi Orange"]);
     expect(await screen.findByAltText("Silk Saree in Yellow, view 1")).toBeInTheDocument();
+    fireEvent.pointerEnter(screen.getAllByRole("img")[0]);
     expect(screen.getByAltText("Silk Saree in Green, view 2")).toBeInTheDocument();
     unmount();
 
@@ -107,6 +109,14 @@ describe("ProductCard", () => {
     mockImagePaths.mockResolvedValue(["green.png", "yellow.png"]);
     renderCard(base);
     expect(await screen.findByAltText("Silk Saree in Green, view 1")).toBeInTheDocument();
+  });
+
+  it("loads only the first photo until the shopper touches the card", async () => {
+    mockImagePaths.mockResolvedValue(["green.png", "yellow.png"]);
+    const { container } = renderCard(base);
+    await waitFor(() => expect(container.querySelectorAll("img")).toHaveLength(1));
+    fireEvent.touchStart(container.querySelector("img"), { touches: [{ clientX: 0 }] });
+    expect(container.querySelectorAll("img")).toHaveLength(2);
   });
 
   it("uses the de-hyphenated name in the wishlist button label", () => {

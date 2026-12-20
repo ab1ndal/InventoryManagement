@@ -26,6 +26,7 @@ jest.mock("../hooks/useProduct", () => ({ useProduct: jest.fn() }));
 jest.mock("../hooks/useVariantAvailability", () => ({ useVariantAvailability: jest.fn() }));
 jest.mock("../lib/productImage", () => ({
   getProductImagePaths: jest.fn(),
+  primeProductImages: jest.fn(),
   imageUrl: (path) => path,
   imageColor: (path) => ({ "green.png": "Green", "peach.png": "Peach" })[path] ?? null,
 }));

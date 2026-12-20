@@ -21,13 +21,13 @@ function searchString(query = {}) {
 }
 
 // Always answers with the working app: visitors must not lose the storefront because of SEO.
-export async function renderResponse({ path, query, shell, rest, log }) {
+export async function renderResponse({ path, query, shell, rest, anonKey, log }) {
   try {
     const page = await describePage(path, rest, searchString(query));
     return {
       status: page.status,
       cacheControl: SETTLED_STATUSES.has(page.status) ? CACHE_RENDERED : CACHE_DEGRADED,
-      html: renderHtml(shell, page),
+      html: renderHtml(shell, page, anonKey),
       location: page.location,
     };
   } catch (err) {

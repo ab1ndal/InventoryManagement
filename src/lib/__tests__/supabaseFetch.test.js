@@ -133,3 +133,39 @@ describe("makeSupabaseFetch", () => {
     expect(spy.mock.calls[0][1].signal).toBe(ac.signal);
   });
 });
+
+describe("reads the server's HTML already started", () => {
+  const PATH = "/sb-rest/products?select=x";
+  const early = { status: 200, early: true };
+  let spy, f;
+  beforeEach(() => {
+    spy = jest.fn(() => Promise.resolve({ status: 200 }));
+    f = makeSupabaseFetch({ isProd: true, origin: ORIGIN, fetchImpl: spy });
+    jest.spyOn(performance, "now").mockReturnValue(2000);
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    delete window.__earlyReads;
+  });
+
+  test("uses the pending answer once, then asks again", async () => {
+    window.__earlyReads = { [PATH]: Promise.resolve(early) };
+    expect(await f(`${REST}/products?select=x`)).toBe(early);
+    expect(spy).not.toHaveBeenCalled();
+    expect(await f(`${REST}/products?select=x`)).not.toBe(early);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  test("asks normally when the early read failed", async () => {
+    window.__earlyReads = { [PATH]: Promise.reject(new Error("boom")) };
+    expect((await f(`${REST}/products?select=x`)).status).toBe(200);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  test("ignores a different query and an answer that is no longer recent", async () => {
+    window.__earlyReads = { [PATH]: Promise.resolve(early) };
+    expect(await f(`${REST}/products?select=y`)).not.toBe(early);
+    performance.now.mockReturnValue(60000);
+    expect(await f(`${REST}/products?select=x`)).not.toBe(early);
+  });
+});

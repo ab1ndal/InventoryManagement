@@ -16,6 +16,7 @@ export default async function handler(req, res) {
     query,
     shell,
     rest: restClient(process.env.REACT_APP_SUPABASE_URL, process.env.REACT_APP_SUPABASE_ANON_KEY),
+    anonKey: process.env.REACT_APP_SUPABASE_ANON_KEY,
     log: (event, fields) => console.error(JSON.stringify({ level: "error", event, ...fields })),
   });
   res.setHeader("Content-Type", "text/html; charset=utf-8");

@@ -17,6 +17,8 @@ import { chooseFit } from "../lib/imageFit";
 // are shown whole over the blur instead (2026-12-06). The photo stays hidden
 // until it loads, so the switch is never seen. The lightbox still shows the
 // full uncropped image.
+//
+// `eager` photos are on the first screen, so they show at once instead of fading in.
 export default function BlurFillImage({
   path,
   alt,
@@ -62,7 +64,7 @@ export default function BlurFillImage({
         onLoad={onLoad}
         className={`relative w-full h-full ${
           cover ? "object-cover object-top" : "object-contain"
-        } transition-opacity duration-500 ${
+        } ${eager ? "" : "transition-opacity duration-500"} ${
           loaded ? "opacity-100" : "opacity-0"
         }`}
       />

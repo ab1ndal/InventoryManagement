@@ -12,6 +12,7 @@ import {
   planHomeRails,
   railHref,
 } from "../storefront/lib/homeRails";
+import { gridRead, productRead } from "../storefront/lib/earlyReads";
 import { istDayKey } from "../storefront/lib/productOrder";
 import {
   CATEGORY_LINKS,
@@ -414,6 +415,7 @@ async function shopPage(rest) {
     description: SHOP_DESCRIPTION,
     canonical: "/shop",
     preloadImages: gridPreloads(products),
+    earlyRead: gridRead(),
     bodyHtml: frame(`<h1>Shop</h1>${productList(products)}`),
     jsonLd: [itemList(products)],
   };
@@ -502,6 +504,10 @@ async function collectionPage(slug, rest) {
     canonical: path,
     // Curated and wedding pages order their grid differently from this list (see CollectionPage).
     preloadImages: newestFirstInApp(collection) ? gridPreloads(products, colorCodes) : [],
+    // Size and colour pages read their filter options first, so their list request is not known here.
+    earlyRead: newestFirstInApp(collection) && collection.categoryIds && !collection.colors && !collection.sizes
+      ? gridRead(collection.categoryIds)
+      : null,
     bodyHtml: frame(`<h1>${esc(collection.title)}</h1>${productList(products, colorCodes)}`),
     jsonLd: [
       breadcrumbs(["Home", "/"], ["Collections", "/collections"], [collection.title, path]),
@@ -569,6 +575,7 @@ async function productPage(param, search, rest) {
     type: "product",
     image,
     preloadImages: image ? [{ href: image }] : [],
+    earlyRead: productRead(product.public_id),
     bodyHtml: frame(
       link(group ? `/collections/${group.slug}` : "/shop", group ? group.title : "Shop") +
         `<h1>${esc(product.name)}</h1>` +

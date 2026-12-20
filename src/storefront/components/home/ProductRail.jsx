@@ -3,12 +3,13 @@ import { Link } from "react-router-dom";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import ProductCard from "../ProductCard";
 import useItemListView from "../../hooks/useItemListView";
+import { CARD_COLUMNS } from "../../lib/earlyReads";
 import { IN_STOCK_COLUMN, IN_STOCK_EMBED, RAIL_SIZE } from "../../lib/homeRails";
 
 // Columns used by ProductCard, plus the in-stock embed; shared by every home rail query,
 // which must also filter `.gt(IN_STOCK_COLUMN, 0)`.
 export const RAIL_PRODUCT_COLUMNS =
-  `productid, public_id, name:display_title, retailprice, producturl, fabric, categoryid, categories(name), productsizecolors(stock), ${IN_STOCK_EMBED}`;
+  `${CARD_COLUMNS}, ${IN_STOCK_EMBED}`;
 export { IN_STOCK_COLUMN, RAIL_SIZE };
 
 const ITEM_CLASS = "w-44 flex-shrink-0 sm:w-56";

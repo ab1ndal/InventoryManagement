@@ -13,10 +13,9 @@ import {
   orderByCount,
 } from "./shopAvailability";
 import { fetchFilterOptions } from "./filterOptionsCache";
+import { CARD_COLUMNS, GRID_PAGE_SIZE } from "../lib/earlyReads";
 import { primeProductImages } from "../lib/productImage";
 import { readFilters, readSort, writeFilters, writeSort } from "./shopUrlState";
-
-const PAGE_SIZE = 24;
 
 // A product-id scope (curated collection) is loaded whole: its filter options
 // are computed client-side from every scoped variant, and the curated sort
@@ -311,10 +310,8 @@ export default function useShopFilters({
       // truncated, and paging it would overflow the GET URL. Colour and size
       // apply to the same embedded row, so they must co-occur on one variant.
       // The plain `productsizecolors(stock)` embed stays unfiltered because the
-      // Sold-out badge needs every variant's stock. Photos (and the variant colours that order them) come
-      // embedded so the cards skip a second round trip before their images can load.
-      let select =
-        "productid, public_id, name:display_title, retailprice, producturl, fabric, categoryid, categories(name), productsizecolors(stock, color), productimages(imageurl, displayorder, productcolor)";
+      // Sold-out badge needs every variant's stock.
+      let select = CARD_COLUMNS;
       if (currentFilters.colors.length > 0 || currentFilters.sizes.length > 0)
         select += ", match:productsizecolors!inner(productid)";
 
@@ -351,7 +348,7 @@ export default function useShopFilters({
         const { column, ascending } = sortOrderClause(currentSort);
         query = query
           .order(column, { ascending })
-          .range(currentOffset, currentOffset + PAGE_SIZE - 1);
+          .range(currentOffset, currentOffset + GRID_PAGE_SIZE - 1);
       }
 
       const { data, count, error: queryError } = await query;
@@ -387,12 +384,12 @@ export default function useShopFilters({
       let fetched = rows;
       if (curated) fetched = sortByCuratedOrder(rows, scopeProductIds);
       if (featured) fetched = featuredOrder(rows);
-      if (curated || featured) fetched = fetched.slice(currentOffset, currentOffset + PAGE_SIZE);
+      if (curated || featured) fetched = fetched.slice(currentOffset, currentOffset + GRID_PAGE_SIZE);
       setError(null);
       setProducts((prev) => (append ? [...prev, ...fetched] : fetched));
       setTotalCount(count || 0);
       setHasMore(
-        curated || featured ? currentOffset + PAGE_SIZE < rows.length : fetched.length === PAGE_SIZE
+        curated || featured ? currentOffset + GRID_PAGE_SIZE < rows.length : fetched.length === GRID_PAGE_SIZE
       );
     } finally {
       // A superseded query leaves the loading flags to the current one.
@@ -421,7 +418,7 @@ export default function useShopFilters({
   }, [filters, runQuery, sortBy]);
 
   const fetchNextPage = useCallback(() => {
-    const next = offset + PAGE_SIZE;
+    const next = offset + GRID_PAGE_SIZE;
     setOffset(next);
     runQuery(filters, next, true, sortBy);
   }, [filters, offset, runQuery, sortBy]);
