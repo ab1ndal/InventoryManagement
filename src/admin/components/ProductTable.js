@@ -265,6 +265,30 @@ const ProductTable = forwardRef(
       loadPage();
     }, [currentPage, filteredProductIds, fetchPaginatedProducts]);
 
+    // Stock also changes on the phone, in billing and online, so coming back to this tab reads the
+    // rows again. Never under an open form: its stock changes are worked out from these rows.
+    useEffect(() => {
+      const formOpen = () => document.querySelector('[role="dialog"]') !== null;
+      const refresh = async () => {
+        if (document.visibilityState !== "visible" || !idsLoaded.current || formOpen()) return;
+        try {
+          const [ids, page] = await Promise.all([
+            fetchMatchingProductIds(),
+            fetchPaginatedProducts(filteredProductIds, currentPage),
+          ]);
+          if (formOpen()) return;
+          setProducts(page.products);
+          setVariants(page.variants);
+          const known = new Set(filteredProductIds);
+          if (ids.length !== known.size || ids.some((id) => !known.has(id))) setFilteredProductIds(ids);
+        } catch (err) {
+          console.error("[ProductTable] refresh failed:", err.message);
+        }
+      };
+      document.addEventListener("visibilitychange", refresh);
+      return () => document.removeEventListener("visibilitychange", refresh);
+    }, [currentPage, filteredProductIds, fetchMatchingProductIds, fetchPaginatedProducts]);
+
     useEffect(() => {
       setInputPage((currentPage + 1).toString());
     }, [currentPage]);
@@ -282,7 +306,7 @@ const ProductTable = forwardRef(
 
     const handleProductSave = async (updatedProduct, deletedVariants = []) => {
       try {
-        const { productData, upserts } = await saveProductEdit(supabase, {
+        const { productData, upserts, photoError } = await saveProductEdit(supabase, {
           updatedProduct,
           deletedVariants,
           oldProduct: products.find((p) => p.productid === updatedProduct.productid),
@@ -304,7 +328,7 @@ const ProductTable = forwardRef(
         if (onProductUpdate) await onProductUpdate();
         toast({
           title: "Product Updated",
-          description: `Saved changes to ${productData.name}`,
+          description: photoError ?? `Saved changes to ${productData.name}`,
         });
       } catch (error) {
         console.error("Product update error:", error);

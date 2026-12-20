@@ -5,6 +5,16 @@
 import { logActivityWith } from "./activity.js";
 import { variantLabel, productEditSummary } from "../../utility/activitySummary.js";
 import { variantChanges } from "../../utility/variantDiff.js";
+import { moveRenamedColourPhotos, renamedColours } from "./renamedColourPhotos.js";
+
+// Only what the person changed is written. The form may have been opened long ago, and writing
+// back everything it loaded would undo edits made since, such as the Drive link the phone adds.
+function changedFields(fields, oldProduct) {
+  if (!oldProduct) return fields;
+  return Object.fromEntries(
+    Object.entries(fields).filter(([key, value]) => String(value ?? "") !== String(oldProduct[key] ?? ""))
+  );
+}
 
 /**
  * Writes `updatedProduct` (ProductEditDialog's output: product fields plus
@@ -14,7 +24,8 @@ import { variantChanges } from "../../utility/variantDiff.js";
  * decide what changed. `onStockApplied(variantid, delta)` runs after each
  * stock_adjust succeeds, so the caller can record it at once and a retry after
  * a later failure does not apply that delta twice. Throws on the first failed
- * write. Returns `{ productData, upserts }` for the caller's own state.
+ * write. Returns `{ productData, upserts, photoError }` for the caller's own state: `photoError`
+ * is set when everything saved but a renamed colour's Drive photos could not follow it.
  */
 export async function saveProductEdit(
   client,
@@ -30,9 +41,8 @@ export async function saveProductEdit(
   const log = (entry) => logActivityWith(client, entry);
   const { variants: updatedVariants = [], ...productData } = updatedProduct;
 
-  const { error: productError } = await client
-    .from("products")
-    .update({
+  const fields = changedFields(
+    {
       name: productData.name,
       categoryid: productData.categoryid,
       fabric: productData.fabric,
@@ -42,15 +52,23 @@ export async function saveProductEdit(
       description: productData.description,
       producturl: productData.producturl,
       unit_type: productData.unit_type,
-      // A hand edit marks the copy as the shop's own, so the AI
-      // description batch skips this product from now on.
-      ...((oldProduct?.description ?? "") !== (productData.description ?? "") && {
-        description_source: "manual",
-      }),
-    })
-    .eq("productid", productData.productid);
-
-  if (productError) throw new Error(productError.message);
+    },
+    oldProduct
+  );
+  if (Object.keys(fields).length > 0) {
+    const { error: productError } = await client
+      .from("products")
+      .update({
+        ...fields,
+        // A hand edit marks the copy as the shop's own, so the AI
+        // description batch skips this product from now on.
+        ...((oldProduct?.description ?? "") !== (productData.description ?? "") && {
+          description_source: "manual",
+        }),
+      })
+      .eq("productid", productData.productid);
+    if (productError) throw new Error(productError.message);
+  }
 
   const changed = productEditSummary(oldProduct, productData, categories);
   if (changed) {
@@ -80,7 +98,7 @@ export async function saveProductEdit(
   const loadedVariant = (u) =>
     u.variantid ? loadedVariants.find((v) => v.variantid === u.variantid) : undefined;
   const existingUpserts = upserts
-    .filter((u) => loadedVariant(u))
+    .filter((u) => loadedVariant(u) && variantChanges(loadedVariant(u), u).sizeOrColorChanged)
     .map(({ stock, ...rest }) => rest);
   const newUpserts = upserts.filter((u) => !loadedVariant(u));
   const stockAdjustments = upserts
@@ -164,5 +182,18 @@ export async function saveProductEdit(
       });
     });
 
-  return { productData, upserts };
+  let photoError = null;
+  const renames = renamedColours(loadedVariants, upserts);
+  if (renames.length > 0) {
+    try {
+      await moveRenamedColourPhotos(client, productData.productid, renames);
+    } catch (error) {
+      console.error("[productEdit] photos did not follow the renamed colour", {
+        productId: productData.productid, renames, message: error.message,
+      });
+      photoError = `Photos are still filed under ${renames.map((r) => r.from).join(", ")}. Change their colour on the phone.`;
+    }
+  }
+
+  return { productData, upserts, photoError };
 }

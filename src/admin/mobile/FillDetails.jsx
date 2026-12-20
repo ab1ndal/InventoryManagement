@@ -15,12 +15,14 @@ import { errorText, secondaryButton, successText } from "./ui";
 export default function FillDetails({ productId, prefillColors = [], onSaved }) {
   const [state, setState] = useState({ status: "idle", data: null });
   const [saved, setSaved] = useState(false);
+  const [photoError, setPhotoError] = useState(null);
   // Latest variants as stored: a retry after a partial stock failure must diff against
   // what already went through, not what the form was opened with.
   const variantsRef = useRef([]);
 
   const open = async () => {
     setSaved(false);
+    setPhotoError(null);
     setState({ status: "loading", data: null });
     try {
       const data = await getProductForEdit(supabase, productId);
@@ -39,7 +41,7 @@ export default function FillDetails({ productId, prefillColors = [], onSaved }) 
   const save = async (updatedProduct, deletedVariants) => {
     const { data } = state;
     try {
-      await saveProductEdit(supabase, {
+      const result = await saveProductEdit(supabase, {
         updatedProduct,
         deletedVariants,
         oldProduct: data.product,
@@ -51,6 +53,7 @@ export default function FillDetails({ productId, prefillColors = [], onSaved }) 
           );
         },
       });
+      setPhotoError(result?.photoError ?? null);
     } catch (err) {
       console.error("[mobile] product save failed", { productId, message: err.message });
       throw err; // The dialog shows the message and stays open with what was entered.
@@ -73,6 +76,11 @@ export default function FillDetails({ productId, prefillColors = [], onSaved }) 
       {saved && (
         <p role="status" className={successText}>
           Details saved for {productId}.
+        </p>
+      )}
+      {photoError && (
+        <p role="alert" className={errorText}>
+          {photoError}
         </p>
       )}
       {state.status === "error" && (
