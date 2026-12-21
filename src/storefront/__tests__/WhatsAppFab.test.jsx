@@ -43,6 +43,11 @@ describe("WhatsAppFab", () => {
     expect(fab()).not.toBeInTheDocument();
   });
 
+  it("hides below lg while the home shop counts sit in its corner", () => {
+    renderAt("/");
+    expect(fab()).toHaveClass("[@media(max-width:1023px)]:[[data-trust-counts]_&]:hidden");
+  });
+
   it("is absent while the cart drawer is open", () => {
     renderAt("/collections/sarees", true);
     expect(fab()).not.toBeInTheDocument();

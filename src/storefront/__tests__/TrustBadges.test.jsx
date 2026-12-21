@@ -86,6 +86,40 @@ describe("TrustBadges", () => {
   });
 });
 
+describe("home counts and the WhatsApp button", () => {
+  let observed;
+  beforeEach(() => {
+    observed = null;
+    global.IntersectionObserver = jest.fn((callback, options) => ({
+      observe: (el) => (observed = { el, callback, options }),
+      disconnect: jest.fn(),
+    }));
+  });
+  afterEach(() => {
+    delete global.IntersectionObserver;
+  });
+
+  it("flags the body while the counts sit in the bottom quarter, so the button steps aside", () => {
+    const { unmount } = render(<TrustBadges variant="home" />);
+    expect(observed.el).toBe(screen.getByRole("list", { name: "Our shop in numbers" }));
+    expect(observed.options.rootMargin).toBe("-75% 0px 0px 0px");
+
+    observed.callback([{ isIntersecting: true }]);
+    expect(document.body.dataset.trustCounts).toBe("");
+    observed.callback([{ isIntersecting: false }]);
+    expect(document.body.dataset.trustCounts).toBeUndefined();
+
+    observed.callback([{ isIntersecting: true }]);
+    unmount();
+    expect(document.body.dataset.trustCounts).toBeUndefined();
+  });
+
+  it("product badges never flag the body", () => {
+    render(<TrustBadges variant="product" />);
+    expect(observed).toBeNull();
+  });
+});
+
 describe("trust highlights (announcement bar and product page line)", () => {
   const labels = (stats) => trustHighlights(stats).map((h) => h.label);
 
