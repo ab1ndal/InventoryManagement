@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   CalendarCheck,
   MapPin,
@@ -118,14 +118,38 @@ export const COMPACT_SETS = {
 // 2xl, where the centred 80rem column ends well left of it.
 const BAND_GUTTER = "px-4 sm:px-6 lg:pl-8 lg:pr-24 2xl:pr-8";
 
+// On phones and tablets the counts row lands at the first screen's bottom edge, right under the
+// fixed WhatsApp button, which hid the third count. While the row is in the bottom quarter of the
+// screen (where the button sits), this flag tells the button to step aside.
+function useFlagCountsAtBottom(ref) {
+  useEffect(() => {
+    const target = ref.current;
+    if (!target || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) document.body.dataset.trustCounts = "";
+        else delete document.body.dataset.trustCounts;
+      },
+      { rootMargin: "-75% 0px 0px 0px" }
+    );
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+      delete document.body.dataset.trustCounts;
+    };
+  }, [ref]);
+}
+
 function HomeBand({ badges, ready }) {
+  const countsRef = useRef(null);
+  useFlagCountsAtBottom(countsRef);
   return (
     <section aria-labelledby="trust-band-heading" className="border-t-2 border-storefront-gold bg-storefront-charcoal text-storefront-cream">
       <h2 id="trust-band-heading" className="sr-only">
         About Bindal's Creation
       </h2>
       <div className={`border-b border-white/15 ${BAND_GUTTER}`}>
-        <ul data-trust-stats aria-label="Our shop in numbers" className={`mx-auto grid max-w-7xl grid-cols-3 divide-x divide-white/15 py-3 sm:py-4 ${countsShown(ready)}`}>
+        <ul ref={countsRef} data-trust-stats aria-label="Our shop in numbers" className={`mx-auto grid max-w-7xl grid-cols-3 divide-x divide-white/15 py-3 sm:py-4 ${countsShown(ready)}`}>
           {HOME_COUNTS.map((id) => {
             const { value, noun, sub } = badges[id];
             // Phones: the number alone on top, so "450+ customers" never breaks mid-label.
