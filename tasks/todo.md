@@ -16,7 +16,7 @@ reference facts still needed.
   audits/2026-12-12-trust-research/), behaviour data review ~2026-12-26.
   Cashfree support replied 2026-12-12: confirms auto refund of duplicate/late payments, refund total capped,
   no off switch. Gap B (#291) already handles all of it; no code change. Notes in api-notes-cashfree-gmail.md.
-  Known nits: WhatsApp FAB covers 3rd trust count + "7-day returns" chip on 360px phones; footer/top-bar contrast
+  Known nits (FAB overlap FIXED #340 2026-12-20): footer/top-bar contrast
   and 10-11px text (impeccable detect). impeccable sends usage telemetry; owner to decide `telemetry off`.
 
 2026-12-06 late: MERGED + live (regress.sh 12/12 no diff): #273 checkout labels/autofill, #274 dead-end pages
