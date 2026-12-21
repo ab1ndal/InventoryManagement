@@ -3,7 +3,14 @@
 Pruned 2026-10-29. Finished work lives in git history / PRs; this file keeps only what is open plus the
 reference facts still needed.
 
-## ▶ PICKUP (updated 2026-12-12; resume here)
+## ▶ PICKUP (updated 2026-12-20; resume here)
+
+2026-12-20: LIVE #331-#340 (phone search/size order, colour + manual-item clean-up with FKs, metre items no size,
+  WhatsApp button steps aside from home counts on phones #340; regress 12/12 before+after). Pooja's Admin invite
+  claimed (Google sign-in). Merged branches cleaned (local + remote). Kept on purpose: feat/feed-ai-text (#193 closed,
+  AI feed text not wanted), fix/auto-refund-retry (local only, no PR, 12-12; probably superseded by gap B #291, check before deleting), feat/whatsapp-shop-alert
+  (#229 open, worktree ../retail-inventory-wa).
+  NEXT: smaller main script (222 KB, speed); behaviour data ~12-26; GSC duplicate recheck ~12-29; Staff role waits owner.
 
 2026-12-12: LIVE #288-#297 (refund rules, behaviour events, trust badges + projection, gap B, exchange, cancel
   credit, dry-run commit fix) and #299 hero fits first screen + "Call the shop" (regress before/after no diff).
