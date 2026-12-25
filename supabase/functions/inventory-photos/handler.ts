@@ -13,9 +13,14 @@
  *   → 200 {photos: [{fileId, color, thumbnail}], truncated}
  *
  * Lists the photos already in Drive for a BC code, so the phone can show them and start a colour
- * card per colour folder. The BC folder is found by name, not through the category: drive.file
- * only sees folders this app made, so the name is exact, and a product whose category changed
- * still finds its older folder. Photos directly in the BC folder have color null. `thumbnail` is a
+ * card per colour folder. The app's own BC folders are found by name, not through the category:
+ * drive.file only sees folders this app made, so the name is exact, and a product whose category
+ * changed still finds its older folder. Photos directly in the BC folder have color null.
+ *
+ * With the service account set (deps.linked), the folder producturl links to counts too, so
+ * folders staff made by hand in Drive show up. Hand-made names are free text: a subfolder there is
+ * a colour only when the product has that colour, and a product with one colour gets it for every
+ * photo without one. Only images are listed; videos stay in Drive. `thumbnail` is a
  * data: URL of a small preview (Drive's thumbnailLink needs the shop account's token), or null
  * when Drive has none yet or it could not be fetched.
  *
@@ -29,14 +34,15 @@
  *   {action: "trash", productId, fileId}
  *   → 200 {fileId}
  *
- * Puts one of the product's photos in the Drive trash (restorable there for 30 days).
+ * Puts one of the product's photos in the Drive trash (restorable there for 30 days). Google lets
+ * only a file's owner trash it, so a photo added by hand in Drive answers 409 hand_added.
  *
  * Move and trash only touch a photo the list would find for that product (directly in a BC folder
  * or in a colour folder under it, all of them, not only the first LIST_MAX_PHOTOS); any other
  * fileId is 404, so a request cannot move or trash an unrelated Drive file.
  *
  * Errors {error, code}: 400 bad_request, 401 unauthorized, 403 forbidden, 404 not_found,
- * 503 drive_not_configured, 502 drive_error (Google's message), 500 internal.
+ * 409 hand_added, 503 drive_not_configured, 502 drive_error (Google's message), 500 internal.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -66,11 +72,15 @@ export type PhotosDb = {
   colorCode(color: string): Promise<string | null>;
   /** Sets producturl only while it is still null. */
   setProducturlIfNull(productId: string, url: string): Promise<void>;
+  /** The colour of each of the product's variants (repeats allowed). */
+  variantColors(productId: string): Promise<string[]>;
 };
 
 export type Deps = {
   db: PhotosDb;
   drive: DriveClient | null;
+  /** The service account that also sees hand-made folders; null when its key is not set. */
+  linked: DriveClient | null;
   verifyJwt: VerifyJwt;
   isAdmin: (userId: string) => Promise<boolean>;
   publicKeys: string[];
@@ -85,6 +95,7 @@ class BadRequest extends HttpError {
 }
 
 class NotFound extends Error {}
+class HandAdded extends Error {}
 
 export const folderUrl = (id: string) => `https://drive.google.com/drive/folders/${id}`;
 
@@ -105,69 +116,104 @@ function toBase64(bytes: Uint8Array): string {
 
 const isImage = (item: DriveItem) => item.mimeType.startsWith("image/");
 
-/** The folder id in a Drive folder link, or null. */
+const FOLDER_LINK_RE = /^https:\/\/drive\.google\.com\/(?:drive\/folders\/|open\?id=)([A-Za-z0-9_-]+)(?:[?&].*)?$/;
+
+/** The folder id in a Drive folder link (.../drive/folders/<id> or .../open?id=<id>), or null. */
 export function folderIdFromUrl(url: string | null): string | null {
-  return url ? (/^https:\/\/drive\.google\.com\/drive\/folders\/([A-Za-z0-9_-]+)$/.exec(url)?.[1] ?? null) : null;
+  return url ? (FOLDER_LINK_RE.exec(url)?.[1] ?? null) : null;
 }
 
-/** A photo of the product: `parent` is the folder it sits in, `bcFolder` the BC folder above it. */
-type FoundPhoto = { item: DriveItem; color: string | null; parent: string; bcFolder: string };
+type Drives = { drive: DriveClient; linked: DriveClient | null; db: PhotosDb };
 
 /**
- * Every photo of a product in Drive: images directly in a BC folder (color null) first, then
- * images in a colour folder directly under one, grouped by colour folder, oldest first.
+ * A photo of the product: `parent` is the folder it sits in, `bcFolder` the BC folder above it,
+ * `handMade` whether that BC folder was made by hand in Drive (the app's own client cannot see it).
  */
-async function findPhotos(drive: DriveClient, product: ProductRow): Promise<FoundPhoto[]> {
-  const productId = product.productid;
-  // producturl is usually this app's BC folder (the first upload sets it), so its listing starts
-  // alongside the name search instead of after it. The search still decides which folders count:
-  // an old link to someone else's folder is never listed into the answer, and a second BC folder
-  // (made after a category change) is still found.
-  const hinted = folderIdFromUrl(product.producturl);
-  // Older products carry links this app cannot list; that early listing is then dropped.
-  const early = hinted
-    ? drive.listChildren([hinted]).catch((err) => {
-      logEvent("warn", "inventory_photos_link_unlisted", { productId, error: errorMessage(err) });
+type FoundPhoto = { item: DriveItem; color: string | null; parent: string; bcFolder: string; handMade: boolean };
+
+/** The linked folder's children, or null when it cannot be listed or is another product's folder. */
+async function linkedChildren(reader: DriveClient, productId: string, folderId: string): Promise<DriveItem[] | null> {
+  try {
+    const [name, children] = await Promise.all([reader.fileName(folderId), reader.listChildren([folderId])]);
+    // A wrong link must not let this product's screen show or move another product's photos.
+    const code = /BC\d{5,}/i.exec(name)?.[0].toUpperCase();
+    if (code && code !== productId) {
+      logEvent("warn", "inventory_photos_link_other_product", { productId, folder: name });
       return null;
-    })
-    : Promise.resolve(null);
-  const [named, hintedChildren] = await Promise.all([drive.findFoldersNamed(productId), early]);
-  const folderIds = named.map((f) => f.id);
-  const reuse = hintedChildren !== null && folderIds.includes(hinted as string);
-  const rest = reuse ? folderIds.filter((id) => id !== hinted) : folderIds;
-  const level1 = [...(reuse ? hintedChildren : []), ...await drive.listChildren(rest)];
+    }
+    return children;
+  } catch (err) {
+    // Older products carry links to deleted folders or ones this app cannot see.
+    logEvent("warn", "inventory_photos_link_unlisted", { productId, error: errorMessage(err) });
+    return null;
+  }
+}
+
+/**
+ * Every photo of a product in Drive: images directly in a BC folder first, then images in a
+ * colour folder directly under one, grouped by colour folder, oldest first.
+ */
+async function findPhotos({ drive, linked, db }: Drives, product: ProductRow): Promise<FoundPhoto[]> {
+  const productId = product.productid;
+  // The service account sees the app's folders too, and photos dropped into them by hand.
+  const reader = linked ?? drive;
+  // producturl is the product's BC folder, so its listing starts alongside the name search
+  // instead of after it. Without the service account the search alone decides which folders count.
+  const hinted = folderIdFromUrl(product.producturl);
+  const [named, hintedChildren] = await Promise.all([
+    drive.findFoldersNamed(productId),
+    hinted ? linkedChildren(reader, productId, hinted) : null,
+  ]);
+  const appMade = new Set(named.map((f) => f.id));
+  const useHinted = hintedChildren !== null && (linked !== null || appMade.has(hinted as string));
+  const rest = [...appMade].filter((id) => !useHinted || id !== hinted);
+  const folderIds = useHinted ? [hinted as string, ...rest] : rest;
+  const level1 = [...(useHinted ? hintedChildren : []), ...await reader.listChildren(rest)];
   const bcOf = (item: DriveItem) => item.parents.find((p) => folderIds.includes(p)) ?? "";
 
+  const handFolder = useHinted && !appMade.has(hinted as string);
+  const ownColours = handFolder ? [...new Set(await db.variantColors(productId))] : [];
+  const onlyColour = ownColours.length === 1 ? ownColours[0] : null;
+  const handColour = (name: string) =>
+    ownColours.find((c) => c.toLowerCase() === name.trim().toLowerCase()) ?? onlyColour;
+
   // All colour folders in one listing.
-  const colourOf = new Map(
-    level1.filter((c) => c.mimeType === FOLDER_MIME).map((c) => [c.id, { name: c.name, bcFolder: bcOf(c) }]),
-  );
-  const level2 = await drive.listChildren([...colourOf.keys()]);
+  const colourOf = new Map<string, { color: string | null; bcFolder: string; handMade: boolean }>();
+  for (const f of level1.filter((c) => c.mimeType === FOLDER_MIME)) {
+    const bcFolder = bcOf(f);
+    const handMade = !appMade.has(bcFolder);
+    // Some hand-made folders hold other products' folders.
+    if (handMade && PRODUCT_ID_RE.test(f.name.trim().toUpperCase())) continue;
+    colourOf.set(f.id, { color: handMade ? handColour(f.name) : f.name, bcFolder, handMade });
+  }
+  const level2 = await reader.listChildren([...colourOf.keys()]);
   const colourOrder = [...colourOf.keys()];
   const parentIn = (item: DriveItem) => item.parents.find((p) => colourOf.has(p)) ?? "";
 
   return [
     ...level1.filter(isImage).map((item) => {
       const bcFolder = bcOf(item);
-      return { item, color: null, parent: bcFolder, bcFolder };
+      const handMade = !appMade.has(bcFolder);
+      return { item, color: handMade ? onlyColour : null, parent: bcFolder, bcFolder, handMade };
     }),
     ...level2
       .filter(isImage)
       .map((item, i) => ({ item, i, parent: parentIn(item) }))
       .sort((a, b) => colourOrder.indexOf(a.parent) - colourOrder.indexOf(b.parent) || a.i - b.i)
-      .map(({ item, parent }) => {
+      .flatMap(({ item, parent }) => {
         const colour = colourOf.get(parent);
-        return { item, color: colour?.name ?? null, parent, bcFolder: colour?.bcFolder ?? "" };
+        return colour ? [{ item, parent, ...colour }] : [];
       }),
   ];
 }
 
 async function listPhotos(
-  drive: DriveClient,
+  drives: Drives,
   product: ProductRow,
 ): Promise<{ photos: ListedPhoto[]; truncated: boolean }> {
   const productId = product.productid;
-  const found = await findPhotos(drive, product);
+  const reader = drives.linked ?? drives.drive;
+  const found = await findPhotos(drives, product);
   const shown = found.slice(0, LIST_MAX_PHOTOS);
   const photos: ListedPhoto[] = new Array(shown.length);
   let next = 0;
@@ -178,7 +224,7 @@ async function listPhotos(
       let thumbnail: string | null = null;
       if (item.thumbnailLink) {
         try {
-          const t = await drive.thumbnail(item.thumbnailLink, THUMB_SIZE);
+          const t = await reader.thumbnail(item.thumbnailLink, THUMB_SIZE);
           thumbnail = `data:${t.contentType};base64,${toBase64(t.bytes)}`;
         } catch (err) {
           // One missing preview must not hide the rest: the phone shows a placeholder.
@@ -193,10 +239,22 @@ async function listPhotos(
 }
 
 /** The product's photo with this id, searching all of them (not only the listed first 60). */
-async function ownedPhoto(drive: DriveClient, product: ProductRow, fileId: string): Promise<FoundPhoto> {
-  const photo = (await findPhotos(drive, product)).find((p) => p.item.id === fileId);
+async function ownedPhoto(drives: Drives, product: ProductRow, fileId: string): Promise<FoundPhoto> {
+  const photo = (await findPhotos(drives, product)).find((p) => p.item.id === fileId);
   if (!photo) throw new NotFound(`photo ${fileId} is not a photo of ${product.productid}`);
   return photo;
+}
+
+/** Trashes as the shop account, which can only touch files this app uploaded. */
+async function trashPhoto(drive: DriveClient, fileId: string): Promise<void> {
+  try {
+    await drive.trashFile(fileId);
+  } catch (err) {
+    const unseen = err instanceof DriveError &&
+      (err.status === 404 || (err.status === 403 && /has not granted the app/i.test(err.message)));
+    if (unseen) throw new HandAdded(`photo ${fileId} was added in Drive by hand; delete it there`);
+    throw err;
+  }
 }
 
 function requireFileId(raw: unknown): string {
@@ -237,6 +295,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     await requireAdmin(req, deps.verifyJwt, deps.isAdmin, deps.publicKeys);
     if (!deps.drive) return fail(503, "drive_not_configured", "Google Drive is not set up yet");
     const drive = deps.drive;
+    const drives: Drives = { drive, linked: deps.linked, db: deps.db };
 
     let body: Record<string, unknown>;
     try {
@@ -256,7 +315,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (body.action === "list") {
       const product = await deps.db.product(productId);
       if (!product) throw new NotFound(`product ${productId} not found`);
-      const listed = await listPhotos(drive, product);
+      const listed = await listPhotos(drives, product);
       logEvent("info", "inventory_photos_listed", { productId, count: listed.photos.length, truncated: listed.truncated });
       return json(200, listed, cors);
     }
@@ -268,9 +327,11 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       if (color === null) throw new BadRequest(`unknown colour ${colorIn}`);
       const product = await deps.db.product(productId);
       if (!product) throw new NotFound(`product ${productId} not found`);
-      const photo = await ownedPhoto(drive, product, fileId);
-      const target = await drive.findOrCreateFolder(color, photo.bcFolder);
-      if (target !== photo.parent) await drive.moveFile(fileId, photo.parent, target);
+      const photo = await ownedPhoto(drives, product, fileId);
+      const mover = drives.linked ?? drive;
+      // A folder made by the shop account stays visible to later uploads.
+      const target = await (photo.handMade ? mover : drive).findOrCreateFolder(color, photo.bcFolder);
+      if (target !== photo.parent) await mover.moveFile(fileId, photo.parent, target);
       logEvent("info", "inventory_photo_moved", { productId, fileId, color });
       return json(200, { fileId, color }, cors);
     }
@@ -278,8 +339,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       const fileId = requireFileId(body.fileId);
       const product = await deps.db.product(productId);
       if (!product) throw new NotFound(`product ${productId} not found`);
-      await ownedPhoto(drive, product, fileId);
-      await drive.trashFile(fileId);
+      await ownedPhoto(drives, product, fileId);
+      await trashPhoto(drive, fileId);
       logEvent("info", "inventory_photo_trashed", { productId, fileId });
       return json(200, { fileId }, cors);
     }
@@ -317,6 +378,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     return json(200, { fileId, folderUrl: productUrl, producturlKept }, cors);
   } catch (err) {
     if (err instanceof NotFound) return fail(404, "not_found", err.message);
+    if (err instanceof HandAdded) return fail(409, "hand_added", err.message);
     if (err instanceof HttpError) {
       const code = err.status === 400 ? "bad_request" : err.status === 401 ? "unauthorized" : "forbidden";
       return fail(err.status, code, err.message);
@@ -354,6 +416,11 @@ export function supabasePhotosDb(client: SupabaseClient): PhotosDb {
       const { data, error } = await client.from("colors").select("code").ilike("code", pattern).limit(1);
       if (error) throw fail("colors lookup", error.message);
       return data && data.length > 0 ? String(data[0].code) : null;
+    },
+    async variantColors(productId) {
+      const { data, error } = await client.from("productsizecolors").select("color").eq("productid", productId);
+      if (error) throw fail("productsizecolors lookup", error.message);
+      return (data ?? []).map((v) => v.color).filter((c): c is string => typeof c === "string" && c !== "");
     },
     async setProducturlIfNull(productId, url) {
       const { error } = await client

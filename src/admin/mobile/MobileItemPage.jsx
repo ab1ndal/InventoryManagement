@@ -276,7 +276,7 @@ function ItemScreen({ productId }) {
           {drive === "loading" && product.producturl && <p className={mutedText}>Loading the photos in Drive…</p>}
           {drive === "ready" && product.producturl && drivePhotos?.length === 0 && (
             <p className={mutedText}>
-              These photos were added outside the phone app, so they cannot be shown here. Tap Open folder to see them.
+              No photos to show here. Tap Open folder to see what is in Drive.
             </p>
           )}
           {drive === "error" && (

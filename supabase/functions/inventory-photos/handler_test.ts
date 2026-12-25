@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
-import { type Deps, handler, MAX_BYTES, type PhotosDb, type ProductRow, sanitizeFileName } from "./handler.ts";
+import { type Deps, folderIdFromUrl, handler, MAX_BYTES, type PhotosDb, type ProductRow, sanitizeFileName } from "./handler.ts";
 import { createDrive, TOKEN_URL } from "../_shared/googleDrive.ts";
 import { type Call, fakeGoogle, THUMB_HOST } from "../_shared/googleDrive_fakes.ts";
 import { type DriveItem, FOLDER_MIME } from "../_shared/googleDrive.ts";
@@ -34,6 +34,10 @@ class FakeDb implements PhotosDb {
     if (p && p.producturl === null) p.producturl = url;
     return Promise.resolve();
   }
+  variants = new Map<string, string[]>();
+  variantColors(productId: string) {
+    return Promise.resolve(this.variants.get(productId) ?? []);
+  }
 }
 
 function setup(
@@ -42,6 +46,8 @@ function setup(
     folders?: Record<string, string>;
     items?: Record<string, DriveItem[]>;
     fail?: (c: Call) => Response | null;
+    /** What the service account sees; left out = no service account key. */
+    linkedItems?: Record<string, DriveItem[]>;
   } = {},
 ) {
   const db = new FakeDb();
@@ -49,9 +55,14 @@ function setup(
   const drive = opts.configured === false
     ? null
     : createDrive({ clientId: "cid", clientSecret: "s", refreshToken: "r", rootId: "root", fetch: google.fetch });
+  const linkedGoogle = fakeGoogle({ items: opts.linkedItems });
+  const linked = opts.linkedItems
+    ? createDrive({ clientId: "sa", clientSecret: "s", refreshToken: "r", rootId: "root", fetch: linkedGoogle.fetch })
+    : null;
   const deps: Deps = {
     db,
     drive,
+    linked,
     verifyJwt: (jwt) => Promise.resolve(TOKENS[jwt] ? { id: TOKENS[jwt] } : null),
     isAdmin: (id) => Promise.resolve(id === ADMIN),
     publicKeys: ["anon-key"],
@@ -83,7 +94,7 @@ function setup(
         const m = JSON.parse(String(c.body));
         return `${m.parents[0]}/${m.name}`;
       });
-  return { db, google, call, body, created };
+  return { db, google, linkedGoogle, call, body, created };
 }
 
 Deno.test("refuses a missing token, a non-admin and the anon key", async () => {
@@ -425,4 +436,109 @@ Deno.test("move and trash refuse non-admins", async () => {
   assertEquals((await t.call({ action: "move", productId: "BC26001", fileId: "plain", color: "Red" }, "shopper-jwt")).status, 403);
   assertEquals((await t.call({ action: "trash", productId: "BC26001", fileId: "plain" }, "shopper-jwt")).status, 403);
   assertEquals(t.google.calls.length, 0);
+});
+
+// BC26002 links to a folder made by hand in Drive: only the service account sees it.
+const HAND_LINK = "https://drive.google.com/drive/folders/hand?usp=drive_link";
+const HAND_ITEMS: Record<string, DriveItem[]> = {
+  women: [folder("hand", "Bc26002")],
+  hand: [
+    image("loose"),
+    { ...image("clip"), mimeType: "video/mp4" },
+    folder("handRed", "red"),
+    folder("handSet", "new set"),
+    folder("nested", "BC26009"),
+  ],
+  handRed: [image("r1")],
+  handSet: [image("s1")],
+  nested: [image("someoneElses")],
+};
+function handSetup(variants: string[], opts: Parameters<typeof setup>[0] = {}) {
+  const t = setup({ linkedItems: HAND_ITEMS, ...opts });
+  t.db.products.get("BC26002")!.producturl = HAND_LINK;
+  t.db.variants.set("BC26002", variants);
+  return t;
+}
+const colours = (photos: { fileId: string; color: string | null }[]) => photos.map((p) => `${p.color}:${p.fileId}`);
+
+Deno.test("list shows the photos of a hand-made linked folder; videos and nested products are left out", async () => {
+  const t = handSetup(["Red", "Navy Blue"]);
+  const res = await t.call({ action: "list", productId: "BC26002" });
+  assertEquals(res.status, 200);
+  // A subfolder counts as a colour only when the product has that colour.
+  assertEquals(colours(res.body.photos), ["null:loose", "Red:r1", "null:s1"]);
+  assertEquals(res.body.photos[0].thumbnail, dataUrl("loose=s300"));
+  assertEquals(patches(t.linkedGoogle.calls), []);
+});
+
+Deno.test("hand-added photos of a product with one colour are shown under that colour", async () => {
+  const t = handSetup(["Red", "Red"]);
+  const res = await t.call({ action: "list", productId: "BC26002" });
+  assertEquals(colours(res.body.photos), ["Red:loose", "Red:r1", "Red:s1"]);
+});
+
+Deno.test("photos of the app's own folder and of the linked folder are listed together", async () => {
+  const app = { cat: [folder("app", "BC26002")], app: [image("fromPhone")] };
+  const t = handSetup(["Red", "Navy Blue"], { items: app, linkedItems: { ...HAND_ITEMS, ...app } });
+  const res = await t.call({ action: "list", productId: "BC26002" });
+  assertEquals(colours(res.body.photos).sort(), ["Red:r1", "null:fromPhone", "null:loose", "null:s1"]);
+});
+
+Deno.test("a photo dropped by hand into the app's own folder is listed", async () => {
+  const t = setup({
+    items: { cat: [folder("app", "BC26002")], app: [image("fromPhone")] },
+    linkedItems: { cat: [folder("app", "BC26002")], app: [image("fromPhone"), image("dropped")] },
+  });
+  t.db.products.get("BC26002")!.producturl = "https://drive.google.com/drive/folders/app";
+  const res = await t.call({ action: "list", productId: "BC26002" });
+  assertEquals(colours(res.body.photos), ["null:fromPhone", "null:dropped"]);
+});
+
+Deno.test("a link to another product's folder is not used", async () => {
+  const t = handSetup(["Red"], { linkedItems: { ...HAND_ITEMS, women: [folder("hand", "BC26001")] } });
+  assertEquals((await t.call({ action: "list", productId: "BC26002" })).body.photos, []);
+  const moved = await t.call({ action: "move", productId: "BC26002", fileId: "loose", color: "Red" });
+  assertEquals(moved.status, 404);
+});
+
+Deno.test("a linked folder that is gone leaves the app's own photos", async () => {
+  const app = { cat: [folder("app", "BC26002")], app: [image("fromPhone")] };
+  const t = setup({ items: app, linkedItems: app });
+  t.db.products.get("BC26002")!.producturl = HAND_LINK;
+  const res = await t.call({ action: "list", productId: "BC26002" });
+  assertEquals(res.status, 200);
+  assertEquals(colours(res.body.photos), ["null:fromPhone"]);
+});
+
+Deno.test("move of a hand-added photo makes the colour folder inside the linked folder", async () => {
+  const t = handSetup(["Red", "Navy Blue"]);
+  const res = await t.call({ action: "move", productId: "BC26002", fileId: "loose", color: "Navy Blue" });
+  assertEquals(res.status, 200);
+  assertEquals(t.linkedGoogle.folders, { "hand/Navy Blue": "folder-1" });
+  assertEquals(patches(t.linkedGoogle.calls), ["move loose hand→folder-1"]);
+  assertEquals(patches(t.google.calls), []);
+  assertEquals(t.created(), []);
+});
+
+Deno.test("trash of a hand-added photo is 409 hand_added: only its owner can delete it", async () => {
+  for (const [status, message] of [[404, "File not found: loose."], [403, "The user has not granted the app 1 write access to the file loose."]] as const) {
+    const t = handSetup(["Red"], {
+      fail: (c) => (c.method === "PATCH" ? new Response(JSON.stringify({ error: { message } }), { status }) : null),
+    });
+    const res = await t.call({ action: "trash", productId: "BC26002", fileId: "loose" });
+    assertEquals(res.status, 409);
+    assertEquals(res.body.code, "hand_added");
+    assertEquals(patches(t.linkedGoogle.calls), []);
+  }
+});
+
+Deno.test("folderIdFromUrl reads both folder link styles and refuses anything else", () => {
+  for (const url of [
+    "https://drive.google.com/drive/folders/ab_1-2",
+    "https://drive.google.com/drive/folders/ab_1-2?usp=drive_link",
+    "https://drive.google.com/open?id=ab_1-2&usp=drive_fs",
+  ]) assertEquals(folderIdFromUrl(url), "ab_1-2");
+  for (const url of [null, "", "https://drive.google.com/file/d/ab/view", "https://evil.test/drive/folders/ab"]) {
+    assertEquals(folderIdFromUrl(url), null);
+  }
 });

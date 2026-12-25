@@ -9,6 +9,7 @@ const MESSAGES = {
   not_found: "This BC code is not in the system",
   drive_not_configured: "Photo upload isn't set up yet — ask Abhinav",
   drive_error: "Google Drive had a problem saving this photo. Try again.",
+  hand_added: "This photo was added in Google Drive. Tap Open folder and delete it there.",
   network: "Could not reach the server. Check the internet and try again.",
 };
 
