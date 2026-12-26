@@ -230,7 +230,9 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   // A new bill whose insert succeeded but whose later steps failed and left it in place.
   // Another click would insert a second bill and move stock again, so the form locks.
   const newBillRef = useRef(null); // { id, number }
-  const [unfinishedBill, setUnfinishedBill] = useState(null); // { number, step }
+  const [unfinishedBill, setUnfinishedBill] = useState(null); // { number, step } or { number, photos: true }
+  const slipPhotosRef = useRef(null);
+  const [waitingPhotoCount, setWaitingPhotoCount] = useState(0);
   const [discountWarningAcked, setDiscountWarningAcked] = useState(false);
   const invoiceRef = useRef(null);
   const [customerName, setCustomerName] = useState("");
@@ -391,6 +393,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       editKeyRef.current = null;
       setExcessPrompt(null);
       setUnfinishedBill(null);
+      setWaitingPhotoCount(0);
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -787,6 +790,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     appliedStoreCredit,
     exchangeCredit?.amount ?? null,
     addPaymentAmount,
+    waitingPhotoCount,
     // A new bill fills in Walk-In by itself once the list arrives, so that is not an edit.
     billId ? salesLocationId : null,
   ]);
@@ -804,8 +808,17 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     }
   }, [open, billId, billLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const closeForm = () => {
+    onOpenChange?.(false);
+    // The bill list hears of a save only now: onSubmit closes this form, and it was kept open for its photos.
+    if (unfinishedBill?.photos) onSubmit?.();
+  };
+
   const requestClose = () => {
-    if (cleanSnapshotRef.current !== null && cleanSnapshotRef.current !== formSnapshot) {
+    // Everything is saved once the last photo is, though the form still differs from how it opened.
+    if (unfinishedBill?.photos && waitingPhotoCount === 0) {
+      closeForm();
+    } else if (cleanSnapshotRef.current !== null && cleanSnapshotRef.current !== formSnapshot) {
       setDiscardOpen(true);
     } else {
       onOpenChange?.(false);
@@ -982,6 +995,34 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     return signedData?.signedUrl ?? null;
   };
 
+  // Closes the form once the bill's photos are saved too. If any failed the form stays open with them,
+  // because closing would lose them.
+  const closeAfterPhotos = async (savedBillId, number) => {
+    const unsaved = (await slipPhotosRef.current?.saveWaiting(savedBillId)) ?? 0;
+    if (unsaved > 0) {
+      setEffectiveBillId(savedBillId);
+      setUnfinishedBill({ number, photos: true });
+      return;
+    }
+    onOpenChange?.(false);
+    onSubmit?.();
+  };
+
+  // A draft row has no place for these, so staff must hear that they will need entering again.
+  const warnNotKeptOnDraft = () => {
+    const lost = [
+      appliedVoucher && `voucher #${appliedVoucher.voucher_id}`,
+      !appliedVoucher && voucherCode.trim() && `voucher code ${voucherCode.trim()}`,
+      selectedCustomerId && Number(appliedStoreCredit) !== Number(customerStoreCreditBalance) && "the store credit amount you set",
+      exchangeCredit && "the exchange credit",
+    ].filter(Boolean);
+    if (!lost.length) return;
+    toast.warning("Not kept on the draft", {
+      description: `Add again when you finish this bill: ${lost.join(", ")}.`,
+      duration: 20000,
+    });
+  };
+
   // BILL-01 + STOCK-01: New draft save | BILL-02 + STOCK-02: Draft update (Plan 03)
   // Errors that stop a save also show in a red box by the Save buttons, so they
   // do not vanish like a toast. Cleared on the next save attempt or when the
@@ -1055,7 +1096,14 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     return stockErrors.length > 0 ? stockErrors.join("\n") : null;
   };
 
-  const shownError = unfinishedBill
+  const shownError = unfinishedBill?.photos
+    ? waitingPhotoCount > 0
+      ? {
+          title: "Bill saved, but not every photo",
+          description: `Bill ${unfinishedBill.number} is saved. Do not enter it again. ${waitingPhotoCount} bill photo${waitingPhotoCount === 1 ? "" : "s"} did not upload: press Retry beside it under Bill Photo before closing.`,
+        }
+      : { title: "All saved", description: `Bill ${unfinishedBill.number} and its photos are saved. You can close this window.` }
+    : unfinishedBill
     ? {
         title: "Bill not finished",
         description: `Bill ${unfinishedBill.number} was saved but not finished. Do not enter it again. Close this window, and tell the owner which step failed: ${unfinishedBill.step}.`,
@@ -1191,8 +1239,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           toast.success(`Give the customer ${billMoney(edited.excess.amount)} back — recorded as a refund on the bill`);
         }
         logActivity({ action: "update", entityType: "bill", entityId: effectiveBillNumber || billId, summary: `Edited draft bill #${effectiveBillNumber || "(no number)"} for ${customerName || "walk-in"} — ${money(totalsToUse.grandTotal)}, ${items.length} items` });
-        onOpenChange?.(false);
-        onSubmit?.();
+        if (!isFinalizedBill && billPaymentStatus === "draft") warnNotKeptOnDraft();
+        await closeAfterPhotos(billId, effectiveBillNumber || `#${billId}`);
         return;
       }
 
@@ -1274,7 +1322,13 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         const { error: spErr } = await supabase
           .from("bill_salespersons")
           .insert(spPayload);
-        if (spErr) console.error("Failed to save salespersons:", spErr.message);
+        if (spErr) {
+          console.error("Failed to save salespersons:", spErr.message);
+          toast.error("Salespeople not saved on the draft", {
+            description: "The rest of the bill is saved. Open the draft and choose them again.",
+            duration: 20000,
+          });
+        }
       }
 
       // Step E - Decrement stock for inventory items (skipped for backdated bills)
@@ -1298,8 +1352,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         });
       }
       logActivity({ action: "create", entityType: "bill", entityId: bill.bill_number || bill.billid, summary: `Created draft bill #${bill.bill_number || "(no number)"} for ${customerName || "walk-in"} — ${money(computed.grandTotal)}, ${items.length} items` });
-      onOpenChange?.(false);
-      onSubmit?.();
+      warnNotKeptOnDraft();
+      await closeAfterPhotos(bill.billid, bill.bill_number || `#${bill.billid}`);
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -1619,8 +1673,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         logActivity({ action: "create", entityType: "bill", entityId: pdfBillNumber || activeBillId, summary: `Finalized bill #${pdfBillNumber || "(no number)"} for ${customerName || "walk-in"} — ${money(balanceAdjustedComputed.grandTotal)}, ${items.length} items` });
       }
       setConfirmOpen(false);
-      onOpenChange?.(false);
-      onSubmit?.();
+      await closeAfterPhotos(activeBillId, pdfBillNumber || `#${activeBillId}`);
     } catch (e) {
       toast.error(e.message);
       lockIfBillSaved("finishing the bill");
@@ -1775,8 +1828,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         logActivity({ action: "update", entityType: "bill", entityId: effectiveBillNumber || billId, summary: `Finalized bill (partial) #${effectiveBillNumber || "(no number)"} for ${customerName || "walk-in"} — ${money(billComputed.grandTotal)}, ${items.length} items` });
       }
       setPartialConfirmOpen(false);
-      onOpenChange?.(false);
-      onSubmit?.();
+      await closeAfterPhotos(activeBillId, pdfBillNumber || `#${activeBillId}`);
     } catch (e) {
       toast.error(e.message);
       lockIfBillSaved("finishing the bill");
@@ -2125,7 +2177,12 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
               {/* Notes */}
               <Notes notes={notes} setNotes={setNotes} />
 
-              <BillSlipPhotos billId={effectiveBillId ?? billId} billNumber={effectiveBillNumber} />
+              <BillSlipPhotos
+                ref={slipPhotosRef}
+                billId={effectiveBillId ?? billId}
+                billNumber={effectiveBillNumber}
+                onWaitingChange={setWaitingPhotoCount}
+              />
 
               {/* Sale Context */}
               <section className="space-y-2">
@@ -2510,7 +2567,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
               variant="destructive"
               onClick={() => {
                 setDiscardOpen(false);
-                onOpenChange?.(false);
+                closeForm();
               }}
             >
               Discard Changes

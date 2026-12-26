@@ -5,6 +5,11 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Bill photos are kept when a bill is saved as a draft ([#355](https://github.com/ab1ndal/InventoryManagement/pull/355))
+- Photos added to a new bill now stay with it when staff press Save Draft. Before, they were lost without a message.
+- If a photo does not upload, the bill stays open with a Retry button, and the other photos still save.
+- Staff are told when a voucher, store credit or salesperson could not be kept on a draft.
+
 ### Pages stay still while they load ([#354](https://github.com/ab1ndal/InventoryManagement/pull/354))
 - The bottom of the page no longer flashes up and jumps away on the cart, sign-in, order tracking and Shaadi pages.
 - On laptops, the filters beside the products no longer slide down as they load.
