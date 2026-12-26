@@ -225,11 +225,17 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const [loadedDiscounts, setLoadedDiscounts] = useState([]); // whatever their dates
   const [chosenCodes, setChosenCodes] = useState([]);
   const [usedCodeSet, setUsedCodeSet] = useState(new Set());
-  const [isSaving, setIsSaving] = useState(false);
+  // The one request under way: null | "saving" | "payment". A save and a payment never overlap,
+  // since each expects the bill as the other left it.
+  const [busy, setBusy] = useState(null);
+  const isSaving = busy === "saving";
+  const isAddingPayment = busy === "payment";
   const [editingItem, setEditingItem] = useState(null);
   const [selectedSalespersonIds, setSelectedSalespersonIds] = useState([]);
   const [paymentAmount, setPaymentAmount] = useState("");
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  // The one dialog over the form: null | { name: "confirm" | "partial" | "discard" | "excess", amount? }.
+  const [dialog, setDialog] = useState(null);
+  const closeDialog = () => setDialog(null);
   const [blockingError, setBlockingError] = useState(null);
   // A new bill whose insert succeeded but whose later steps failed and left it in place.
   // Another click would insert a second bill and move stock again, so the form locks.
@@ -243,15 +249,17 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const [customerDisplayText, setCustomerDisplayText] = useState("");
   // Names from the opened bill: it may list someone no longer in the active salespeople list.
   const [billSalespersonNames, setBillSalespersonNames] = useState({});
-  const [billLoaded, setBillLoaded] = useState(false);
+  const [billLoad, setBillLoad] = useState("loading"); // "loading" | "ready" | "failed"
+  const billLoaded = billLoad === "ready";
+  const [billAttempt, setBillAttempt] = useState(0);
   // A reopened bill's lines as loaded, until the bill's offer has been split out of their discounts.
   const linesBeforeSplitRef = useRef(null);
   const [discountStatus, setDiscountStatus] = useState("loading"); // 'loading'|'ready'|'failed'
   const [discountAttempt, setDiscountAttempt] = useState(0);
-  const [loadedCustomerId, setLoadedCustomerId] = useState(null);
+  const [customerLoad, setCustomerLoad] = useState(null); // null | { id, status: "ready" | "failed" }
+  const [customerAttempt, setCustomerAttempt] = useState(0);
   const [loadedBillDate, setLoadedBillDate] = useState(null);
   const [discountsOpen, setDiscountsOpen] = useState(false);
-  const [discardOpen, setDiscardOpen] = useState(false);
   const [addPaymentDate, setAddPaymentDate] = useState(() => todayIST());
   const [firstPaymentDate, setFirstPaymentDate] = useState("");
   const cleanSnapshotRef = useRef(null);
@@ -303,7 +311,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const [billPayments, setBillPayments] = useState([]);               // payment records for partial bills
   const [addPaymentAmount, setAddPaymentAmount] = useState("");
   const [addPaymentMethodId, setAddPaymentMethodId] = useState(null);
-  const [isAddingPayment, setIsAddingPayment] = useState(false);
   const addPaymentKeyRef = useRef(null); // { attempt, key } for bill_add_payment
   // One key per window for saving a new bill (bill_save) or a draft's first payment. A failed
   // save releases its key, so a corrected retry still saves; a save whose answer was lost is
@@ -313,7 +320,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const openedStateRef = useRef(null);
   // An edit that leaves the shop holding more than the new net waits here for staff to choose
   // a refund or store credit: { amount }.
-  const [excessPrompt, setExcessPrompt] = useState(null);
+  const excessPrompt = dialog?.name === "excess" ? dialog : null;
   const [excessMode, setExcessMode] = useState(null); // "store_credit" | "refund" | null
   const [excessMethodId, setExcessMethodId] = useState(null);
   // { key, body } for bill_edit: a retry of the same edit replays instead of settling twice.
@@ -324,7 +331,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const [exchangedById, setExchangedById] = useState({});
   // Exchange credit already given from this bill's lines, as bill_cancel counts it.
   const [exchangeCreditGiven, setExchangeCreditGiven] = useState(0);
-  const [partialConfirmOpen, setPartialConfirmOpen] = useState(false);
   const [finalAmount, setFinalAmount] = useState("");
   const [voucherError, setVoucherError] = useState("");
   const [voucherLoading, setVoucherLoading] = useState(false);
@@ -352,7 +358,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       setSelectedCustomerId(null);
       setNotes("");
       setLoadedDiscounts([]);
-      setIsSaving(false);
+      setBusy(null);
       setEditingItem(null);
       setIsFinalizedBill(false);
       setSelectedSalespersonIds([]);
@@ -374,11 +380,11 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       setSalesMethodId(null);
       setBackdatedDate(billId ? "" : todayIST());
       setBillSalespersonNames({});
-      setBillLoaded(false);
+      setBillLoad("loading");
       setTotalIncludesGst(false);
       setDiscountStatus("loading");
       setDiscountsOpen(false);
-      setDiscardOpen(false);
+      setDialog(null);
       setAddPaymentDate(todayIST());
       preloadedCustomerRef.current = null;
       setBillPaymentStatus("draft");
@@ -389,9 +395,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       setExchangeCreditGiven(0);
       setAddPaymentAmount("");
       setAddPaymentMethodId(null);
-      setIsAddingPayment(false);
-      setPartialConfirmOpen(false);
-      setConfirmOpen(false);
       setLoadedBillDate(null);
       setFinalAmount("");
       setLoadedNetAmount(null);
@@ -399,7 +402,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       saveKeyRef.current = null;
       openedStateRef.current = null;
       editKeyRef.current = null;
-      setExcessPrompt(null);
       setUnfinishedBill(null);
       setWaitingPhotoCount(0);
     }
@@ -624,7 +626,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         if (bill.customers) {
           preloadedCustomerRef.current = bill.customerid;
           applyCustomer(bill.customers);
-          setLoadedCustomerId(bill.customerid);
+          setCustomerLoad({ id: bill.customerid, status: "ready" });
         }
         // A finalized bill has already taken its credit from the customer, so it keeps that amount
         // rather than today's balance. A draft has taken none yet, so it offers the balance like a new bill.
@@ -705,16 +707,19 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           }
         }
         // Set only on success: saving a half-loaded bill would overwrite the real one.
-        setBillLoaded(true);
+        setBillLoad("ready");
       } catch (e) {
-        if (!superseded) toast.error("Error loading bill", { description: e.message });
+        if (superseded) return;
+        setBillLoad("failed");
+        toast.error("Error loading bill", { description: e.message });
       }
     };
+    setBillLoad("loading");
     loadBill();
     return () => {
       superseded = true;
     };
-  }, [open, billId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, billId, billAttempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function applyCustomer(data) {
     const name = data ? `${data.first_name} ${data.last_name || ""}`.trim() : "";
@@ -738,7 +743,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   useEffect(() => {
     if (!selectedCustomerId) {
       applyCustomer(null);
-      setLoadedCustomerId(null);
+      setCustomerLoad(null);
       return undefined;
     }
     if (preloadedCustomerRef.current === selectedCustomerId) {
@@ -758,12 +763,13 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           toast.error("Could not load customer", { description: error.message });
         }
         applyCustomer(data);
-        setLoadedCustomerId(selectedCustomerId);
+        // Their store credit and exchange are unknown, so the bill must not be saved as if they had none.
+        setCustomerLoad({ id: selectedCustomerId, status: error ? "failed" : "ready" });
       });
     return () => {
       superseded = true;
     };
-  }, [selectedCustomerId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedCustomerId, customerAttempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Deselect once_per_customer codes this customer already used. Either list can arrive first.
   useEffect(() => {
@@ -796,7 +802,16 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   // A new bill also needs them for auto-apply. An existing bill with no codes does not wait.
   const discountsPending = discountStatus !== "ready" && (!billId || selectedCodes.length > 0);
   const billPending = Boolean(billId) && !billLoaded;
-  const customerPending = Boolean(selectedCustomerId) && loadedCustomerId !== selectedCustomerId;
+  const customerStatus = !selectedCustomerId || (customerLoad?.id === selectedCustomerId && customerLoad.status === "ready")
+    ? "ready"
+    : customerLoad?.id === selectedCustomerId ? "failed" : "loading";
+  const customerPending = customerStatus !== "ready";
+  const retryLoad = billPending
+    ? billLoad === "failed" && (() => setBillAttempt((n) => n + 1))
+    : customerStatus === "failed" && (() => {
+        setCustomerLoad(null);
+        setCustomerAttempt((n) => n + 1);
+      });
   // Only when the date was changed here: older rows hold the database's clock, which can read a day
   // behind India, and must not stop an untouched bill from saving.
   const earliestPaymentDate = billPayments
@@ -823,13 +838,13 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const saveBlockedReason = billCancelled
     ? "Cancelled bill — create a new bill instead."
     : billPending
-    ? "Loading bill…"
+    ? billLoad === "failed" ? "Bill did not load. Retry, or close and open it again." : "Loading bill…"
     : discountsPending
       ? discountStatus === "failed"
         ? "Discounts did not load. Retry to save."
         : "Loading discounts…"
       : customerPending
-        ? "Loading customer…"
+        ? customerStatus === "failed" ? "Customer did not load. Retry to save." : "Loading customer…"
         : !backdatedDate
           ? "Choose a bill date to save."
           : billDateAfterPayment
@@ -881,7 +896,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
 
   const requestClose = () => {
     // This form is reused for the next bill, which a save finishing late would close or lock.
-    if (isSaving) {
+    if (busy) {
       toast.info("Still saving this bill", { description: "The window closes by itself when it is done." });
       return;
     }
@@ -889,7 +904,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     if (unfinishedBill?.photos && waitingPhotoCount === 0) {
       closeForm();
     } else if (cleanSnapshotRef.current !== null && cleanSnapshotRef.current !== formSnapshot) {
-      setDiscardOpen(true);
+      setDialog({ name: "discard" });
     } else {
       onOpenChange?.(false);
     }
@@ -1101,8 +1116,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     const saved = newBillRef.current;
     if (!saved) return;
     setUnfinishedBill({ number: saved.number, step });
-    setConfirmOpen(false);
-    setPartialConfirmOpen(false);
+    closeDialog();
   };
 
   // A new bill, or a saved draft being finished, is saved by bill_save in one transaction: the
@@ -1190,8 +1204,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   // settlement: the refund or store credit staff chose for an excess, { mode, amount, salesmethodid }.
   const handleSaveDraft = async (settlement = null) => {
     setBlockingError(null);
-    if (saveBlocked) return;
-    setIsSaving(true);
+    if (saveBlocked || busy) return;
+    setBusy("saving");
     try {
       if (billId) {
         // BILL-02 + STOCK-02: Draft update with stock reconciliation
@@ -1239,7 +1253,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         if (excess > 0 && settlement?.amount !== excess) {
           setExcessMode(selectedCustomerId ? "store_credit" : null);
           setExcessMethodId(salesMethodId);
-          setExcessPrompt({ amount: excess });
+          setDialog({ name: "excess", amount: excess });
           return;
         }
 
@@ -1427,7 +1441,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     } catch (e) {
       toast.error(e.message);
     } finally {
-      setIsSaving(false);
+      setBusy(null);
     }
   };
 
@@ -1479,7 +1493,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       return;
     }
     setDiscountWarningAcked(false);
-    setConfirmOpen(true);
+    setDialog({ name: "confirm" });
   };
 
   const openPartialFinalizeConfirm = () => {
@@ -1527,13 +1541,13 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       return;
     }
     setDiscountWarningAcked(false);
-    setPartialConfirmOpen(true);
+    setDialog({ name: "partial" });
   };
 
   const handleConfirmFinalize = async () => {
     setBlockingError(null);
-    if (saveBlocked) return;
-    setIsSaving(true);
+    if (saveBlocked || busy) return;
+    setBusy("saving");
     let activeBillId = billId;
     let pdfBillNumber = effectiveBillNumber;
     // Single source of truth for credit splitting (mirrors Summary + balance-adjusted memo)
@@ -1742,25 +1756,25 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       } else {
         logActivity({ action: "create", entityType: "bill", entityId: pdfBillNumber || activeBillId, summary: `Finalized bill #${pdfBillNumber || "(no number)"} for ${customerName || "walk-in"} — ${money(balanceAdjustedComputed.grandTotal)}, ${items.length} items` });
       }
-      setConfirmOpen(false);
+      closeDialog();
       await closeAfterPhotos(activeBillId, pdfBillNumber || `#${activeBillId}`);
     } catch (e) {
       toast.error(e.message);
       lockIfBillSaved("finishing the bill");
     } finally {
-      setIsSaving(false);
+      setBusy(null);
     }
   };
 
   const handleConfirmPartialFinalize = async () => {
     setBlockingError(null);
-    if (saveBlocked) return;
+    if (saveBlocked || busy) return;
     const firstDateProblem = Number(paymentAmount) > 0 ? paymentDateProblem(firstPaymentDate) : null;
     if (firstDateProblem) {
       toast.error(firstDateProblem);
       return;
     }
-    setIsSaving(true);
+    setBusy("saving");
     let activeBillId = billId || null;
     let pdfBillNumber = billId ? effectiveBillNumber : null;
     const billComputed = Number(finalAmount) > 0 ? balanceAdjustedComputed : computed;
@@ -1897,18 +1911,18 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       } else {
         logActivity({ action: "update", entityType: "bill", entityId: effectiveBillNumber || billId, summary: `Finalized bill (partial) #${effectiveBillNumber || "(no number)"} for ${customerName || "walk-in"} — ${money(billComputed.grandTotal)}, ${items.length} items` });
       }
-      setPartialConfirmOpen(false);
+      closeDialog();
       await closeAfterPhotos(activeBillId, pdfBillNumber || `#${activeBillId}`);
     } catch (e) {
       toast.error(e.message);
       lockIfBillSaved("finishing the bill");
     } finally {
-      setIsSaving(false);
+      setBusy(null);
     }
   };
 
   const handleAddPayment = async () => {
-    if (saveBlocked) return;
+    if (saveBlocked || busy) return;
     // Guard against recording a payment (and regenerating the customer-facing PDF) off
     // unsaved item edits: this handler renders the PDF from live in-memory `items`/`computed`
     // state, not from bill_items in the DB. If items were changed here but "Save Draft" was
@@ -1935,7 +1949,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       toast.error(addDateProblem);
       return;
     }
-    setIsAddingPayment(true);
+    setBusy("payment");
     try {
       // The payment, payment_amount and status are one bill_add_payment transaction, judged from
       // every payment on the bill rather than the ones this screen loaded. The key stays while
@@ -2003,7 +2017,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     } catch (e) {
       toast.error(e.message);
     } finally {
-      setIsAddingPayment(false);
+      setBusy(null);
     }
   };
 
@@ -2396,7 +2410,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                           </SelectContent>
                         </Select>
                         <Button
-                          disabled={isAddingPayment || saveBlocked}
+                          disabled={Boolean(busy) || saveBlocked}
                           onClick={handleAddPayment}
                         >
                           {isAddingPayment ? "Saving..." : "Record"}
@@ -2456,17 +2470,22 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                       {saveBlockedReason}
                     </span>
                   )}
+                  {retryLoad && (
+                    <Button type="button" variant="outline" size="sm" className="ml-2" onClick={retryLoad}>
+                      Retry
+                    </Button>
+                  )}
                 </div>
-                <Button variant="outline" disabled={isSaving} onClick={requestClose}>
+                <Button variant="outline" disabled={Boolean(busy)} onClick={requestClose}>
                   Cancel
                 </Button>
-                <Button disabled={isSaving || saveBlocked} onClick={() => handleSaveDraft()}>
+                <Button disabled={Boolean(busy) || saveBlocked} onClick={() => handleSaveDraft()}>
                   {isSaving ? "Saving..." : isFinalizedBill ? "Save Changes" : "Save Draft"}
                 </Button>
                 {showPartialButton && (
                   <Button
                     variant="outline"
-                    disabled={isSaving || saveBlocked}
+                    disabled={Boolean(busy) || saveBlocked}
                     onClick={openPartialFinalizeConfirm}
                     className="border-amber-500 text-amber-700 hover:bg-amber-50"
                   >
@@ -2474,7 +2493,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                   </Button>
                 )}
                 {!paidInInstallments && !billCancelled && (
-                  <Button disabled={isSaving || saveBlocked} onClick={openFinalizeConfirm}>
+                  <Button disabled={Boolean(busy) || saveBlocked} onClick={openFinalizeConfirm}>
                     {isSaving ? "Saving..." : "Finalize"}
                   </Button>
                 )}
@@ -2524,7 +2543,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       )}
 
       {/* Finalize Confirmation Dialog */}
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <Dialog open={dialog?.name === "confirm"} onOpenChange={(o) => !o && closeDialog()}>
         <DialogContent className="bg-white max-w-md">
           <DialogHeader>
             <DialogTitle>Confirm Finalize</DialogTitle>
@@ -2605,7 +2624,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
             <Button
               variant="ghost"
               disabled={isSaving}
-              onClick={() => setConfirmOpen(false)}
+              onClick={closeDialog}
             >
               Keep Editing
             </Button>
@@ -2624,20 +2643,20 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       </Dialog>
 
       {/* Partial Payment Confirmation Dialog */}
-      <Dialog open={discardOpen} onOpenChange={setDiscardOpen}>
+      <Dialog open={dialog?.name === "discard"} onOpenChange={(o) => !o && closeDialog()}>
         <DialogContent className="bg-white max-w-md">
           <DialogHeader>
             <DialogTitle>Discard Unsaved Changes?</DialogTitle>
             <DialogDescription>Changes to this bill since it was opened will be lost.</DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setDiscardOpen(false)}>
+            <Button variant="outline" onClick={closeDialog}>
               Keep Editing
             </Button>
             <Button
               variant="destructive"
               onClick={() => {
-                setDiscardOpen(false);
+                closeDialog();
                 closeForm();
               }}
             >
@@ -2649,7 +2668,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
 
       {/* Owner rule 2026-11-12: money an edit leaves over is given back, as store credit (the
           usual choice) or cash. A walk-in bill has no one to credit, so nothing is picked for it. */}
-      <Dialog open={!!excessPrompt} onOpenChange={(o) => !o && setExcessPrompt(null)}>
+      <Dialog open={!!excessPrompt} onOpenChange={(o) => !o && closeDialog()}>
         <DialogContent className="bg-white max-w-md">
           <DialogHeader>
             <DialogTitle>Give back {excessPrompt ? billMoney(excessPrompt.amount) : ""}</DialogTitle>
@@ -2704,7 +2723,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
             )}
           </div>
           <div className="flex justify-end gap-2 pt-4">
-            <Button variant="ghost" disabled={isSaving} onClick={() => setExcessPrompt(null)}>
+            <Button variant="ghost" disabled={isSaving} onClick={closeDialog}>
               Keep Editing
             </Button>
             <Button
@@ -2715,7 +2734,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                   amount: excessPrompt.amount,
                   ...(excessMode === "refund" ? { salesmethodid: excessMethodId } : {}),
                 };
-                setExcessPrompt(null);
+                closeDialog();
                 handleSaveDraft(settlement);
               }}
             >
@@ -2725,7 +2744,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         </DialogContent>
       </Dialog>
 
-      <Dialog open={partialConfirmOpen} onOpenChange={setPartialConfirmOpen}>
+      <Dialog open={dialog?.name === "partial"} onOpenChange={(o) => !o && closeDialog()}>
         <DialogContent className="bg-white max-w-md">
           <DialogHeader>
             <DialogTitle>Confirm Partial Payment</DialogTitle>
@@ -2797,7 +2816,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
             <Button
               variant="ghost"
               disabled={isSaving}
-              onClick={() => setPartialConfirmOpen(false)}
+              onClick={closeDialog}
             >
               Keep Editing
             </Button>

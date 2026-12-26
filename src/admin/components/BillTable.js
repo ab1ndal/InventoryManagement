@@ -96,13 +96,12 @@ export default function BillTable({ onEdit }) {
   const statusMenuRef = useRef(null);
   const [sort, setSort] = useState({ key: "bill_number", dir: "desc" });
   const [cancelBill, setCancelBill] = useState(null);
-  const [resolveOpen, setResolveOpen] = useState(false);
   // Read once when the resolve dialog opens; the dialog text and the credit written both use it.
   const [resolveFigures, setResolveFigures] = useState({
     received: 0, exchangeGiven: 0, exchangePaidOut: 0, creditTaken: 0, refund: 0, storeCreditUsed: 0,
   });
   const cancelKeyRef = useRef(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [cancelStep, setCancelStep] = useState(null); // null | "confirm" | "resolve", for cancelBill
   const [cancelSaving, setCancelSaving] = useState(false);
   const [restoreOlderBill, setRestoreOlderBill] = useState(true);
   const [receiptBill, setReceiptBill] = useState(null);
@@ -378,7 +377,7 @@ export default function BillTable({ onEdit }) {
     cancelKeyRef.current = null;
     setRestoreOlderBill(true);
     setCancelBill(bill);
-    setConfirmOpen(true);
+    setCancelStep("confirm");
   };
 
   // The whole cancel (stock, store credit, exchanges, voucher, discount usage, status) is one
@@ -408,8 +407,7 @@ export default function BillTable({ onEdit }) {
 
   const closeCancel = () => {
     cancelKeyRef.current = null;
-    setConfirmOpen(false);
-    setResolveOpen(false);
+    setCancelStep(null);
     setCancelBill(null);
   };
 
@@ -549,8 +547,7 @@ export default function BillTable({ onEdit }) {
         refund: round2(beforePaidOut - fromRefund),
         storeCreditUsed: Number(data.store_credit_used ?? 0),
       });
-      setConfirmOpen(false);
-      setResolveOpen(true);
+      setCancelStep("resolve");
     } catch (e) {
       toast.error("Could not read what the customer paid", { description: e.message });
     } finally {
@@ -977,7 +974,7 @@ export default function BillTable({ onEdit }) {
 
       {/* Dialog 1 — Step 1 confirm */}
       <Dialog
-        open={confirmOpen}
+        open={cancelStep === "confirm"}
         onOpenChange={(o) => {
           if (!o) closeCancel();
         }}
@@ -1059,7 +1056,7 @@ export default function BillTable({ onEdit }) {
 
       {/* Dialog 2 — Step 2 resolution */}
       <Dialog
-        open={resolveOpen}
+        open={cancelStep === "resolve"}
         onOpenChange={(o) => {
           if (!o) closeCancel();
         }}

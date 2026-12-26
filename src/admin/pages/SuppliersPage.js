@@ -9,15 +9,14 @@ import SupplierLedgerDialog from "../components/SupplierLedgerDialog";
 import SupplierTransactionsTab from "../components/SupplierTransactionsTab";
 
 export default function SuppliersPage() {
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingSupplier, setEditingSupplier] = useState(null);
-
-  const [txnDialogOpen, setTxnDialogOpen] = useState(false);
-  const [txnSupplier, setTxnSupplier] = useState(null);
-  const [txnDefaultType, setTxnDefaultType] = useState("bill");
-
-  const [ledgerDialogOpen, setLedgerDialogOpen] = useState(false);
-  const [ledgerSupplier, setLedgerSupplier] = useState(null);
+  // The one dialog open: null | { name: "form", supplier } | { name: "ledger", supplier }
+  // | { name: "transaction", supplier, type }.
+  const [dialog, setDialog] = useState(null);
+  const closeDialog = () => setDialog(null);
+  const closeAndRefresh = () => {
+    closeDialog();
+    setRefreshSignal((p) => p + 1);
+  };
 
   const [refreshSignal, setRefreshSignal] = useState(0);
 
@@ -35,8 +34,7 @@ export default function SuppliersPage() {
           <div className="flex justify-end">
             <Button
               onClick={() => {
-                setEditingSupplier(null);
-                setFormOpen(true);
+                setDialog({ name: "form", supplier: null });
               }}
             >
               Add Supplier
@@ -46,16 +44,13 @@ export default function SuppliersPage() {
           <SupplierTable
             refreshSignal={refreshSignal}
             onEditSupplier={(s) => {
-              setEditingSupplier(s);
-              setFormOpen(true);
+              setDialog({ name: "form", supplier: s });
             }}
             onAddTransaction={(s) => {
-              setTxnSupplier(s);
-              setTxnDialogOpen(true);
+              setDialog({ name: "transaction", supplier: s, type: "bill" });
             }}
             onViewLedger={(s) => {
-              setLedgerSupplier(s);
-              setLedgerDialogOpen(true);
+              setDialog({ name: "ledger", supplier: s });
             }}
           />
         </TabsContent>
@@ -65,44 +60,32 @@ export default function SuppliersPage() {
         </TabsContent>
       </Tabs>
 
-      {formOpen && (
+      {dialog?.name === "form" && (
         <SupplierForm
-          defaultValues={editingSupplier}
-          onSubmit={() => {
-            setFormOpen(false);
-            setEditingSupplier(null);
-            setRefreshSignal((p) => p + 1);
-          }}
-          openExternally={formOpen}
-          setOpenExternally={setFormOpen}
-          triggerLabel={editingSupplier ? "Edit Supplier" : "Add Supplier"}
+          defaultValues={dialog.supplier}
+          onSubmit={closeAndRefresh}
+          openExternally
+          setOpenExternally={(open) => !open && closeDialog()}
+          triggerLabel={dialog.supplier ? "Edit Supplier" : "Add Supplier"}
         />
       )}
 
-      {txnSupplier && (
+      {dialog?.name === "transaction" && (
         <SupplierTransactionDialog
-          supplier={txnSupplier}
-          open={txnDialogOpen}
-          onOpenChange={setTxnDialogOpen}
-          defaultType={txnDefaultType}
-          onSuccess={() => {
-            setTxnDialogOpen(false);
-            setRefreshSignal((p) => p + 1);
-          }}
+          supplier={dialog.supplier}
+          open
+          onOpenChange={(open) => !open && closeDialog()}
+          defaultType={dialog.type}
+          onSuccess={closeAndRefresh}
         />
       )}
 
-      {ledgerSupplier && (
+      {dialog?.name === "ledger" && (
         <SupplierLedgerDialog
-          supplier={ledgerSupplier}
-          open={ledgerDialogOpen}
-          onOpenChange={setLedgerDialogOpen}
-          onAddTransaction={(defaultType) => {
-            setLedgerDialogOpen(false);
-            setTxnSupplier(ledgerSupplier);
-            setTxnDefaultType(defaultType);
-            setTxnDialogOpen(true);
-          }}
+          supplier={dialog.supplier}
+          open
+          onOpenChange={(open) => !open && closeDialog()}
+          onAddTransaction={(type) => setDialog({ name: "transaction", supplier: dialog.supplier, type })}
         />
       )}
     </div>
