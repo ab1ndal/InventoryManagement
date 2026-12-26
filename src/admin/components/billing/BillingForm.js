@@ -39,6 +39,8 @@ import SalespersonSelector from "./SalespersonSelector";
 import InvoiceView from "./InvoiceView";
 import PaymentHistory from "./PaymentHistory";
 import { generateInvoicePdf } from "./generateInvoicePdf";
+import { saveBillPdf } from "./billPdf";
+import { fetchLineSizeColors } from "../../lib/lineSizeColors";
 import {
   DISCOUNT_COLUMNS,
   loadActiveDiscounts,
@@ -564,23 +566,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
 
         // Fetch size/color for manual items from manual_items table. product_code has no
         // foreign key to it, so this cannot join the bill request.
-        const manualBillItems = billItems.filter(
-          (bi) => !bi.variantid && bi.product_code,
-        );
-        let manualMap = {};
-        if (manualBillItems.length > 0) {
-          const { data: manuals } = await supabase
-            .from("manual_items")
-            .select("manual_item_id, size, color")
-            .in(
-              "manual_item_id",
-              manualBillItems.map((bi) => bi.product_code),
-            );
-          if (superseded) return;
-          manualMap = Object.fromEntries(
-            (manuals || []).map((m) => [m.manual_item_id, m]),
-          );
-        }
+        const manualSizeColorOf = await fetchLineSizeColors(supabase, billItems.filter((bi) => !bi.variantid));
+        if (superseded) return;
 
         savedItemIdsRef.current = new Set(billItems.map((bi) => String(bi.bill_item_id)));
         const exchanged = {};
@@ -621,11 +608,11 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
               (Number(bi.gst_rate) === 18 ? "stitched" : "unstitched"),
             size:
               bi.productsizecolors?.size ||
-              manualMap[bi.product_code]?.size ||
+              manualSizeColorOf(bi).size ||
               null,
             color:
               bi.productsizecolors?.color ||
-              manualMap[bi.product_code]?.color ||
+              manualSizeColorOf(bi).color ||
               null,
             salesperson_id: bi.salesperson_id || null,
           })),
@@ -958,28 +945,9 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     if (!invoiceRef.current) throw new Error("InvoiceView ref missing");
 
     const blob = await generateInvoicePdf(invoiceRef.current);
-    const billLabel = pdfBillNumber || activeBillId;
-    // Versioned filename so each regen yields a fresh URL (no CDN/browser cache)
-    const newPath = `bill-${billLabel}-v${Date.now()}.pdf`;
-    // Remove legacy/previous versions (bucket is private; stale files just waste space)
-    await supabase.storage
-      .from("invoices")
-      .remove([`bill-${billLabel}.pdf`, `bill-${activeBillId}.pdf`]);
-
-    const { error: upErr } = await supabase.storage
-      .from("invoices")
-      .upload(newPath, blob, { contentType: "application/pdf", upsert: true });
-
-    if (upErr) throw upErr;
-
-    // Store the bare path (not a public URL) — bucket is private, so callers
-    // must mint a signed URL. BillTable.handleViewPdf/SMS extract this path.
-    const { error: urlErr } = await supabase
-      .from("bills")
-      .update({ pdf_url: newPath })
-      .eq("billid", activeBillId);
-
-    if (urlErr) throw urlErr;
+    const newPath = await saveBillPdf({
+      billId: activeBillId, billNumber: pdfBillNumber, previousPdfUrl: null, blob,
+    });
 
     // Signed URL for the immediate "open in new tab" after finalize
     const { data: signedData } = await supabase.storage
