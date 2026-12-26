@@ -64,9 +64,9 @@ const TrackOrderPage = lazyWithReload(() => import("./storefront/pages/TrackOrde
 const OrderPage = lazyWithReload(() => import("./storefront/pages/OrderPage"));
 const RefundChoicePage = lazyWithReload(() => import("./storefront/pages/RefundChoicePage"));
 
-// Keeps the header in place and the footer below the fold while the page's code arrives.
+// Keeps the header and footer in place while the page's code arrives.
 function PrivatePage({ children }) {
-  return <Suspense fallback={<div className="min-h-screen" />}>{children}</Suspense>;
+  return <Suspense fallback={null}>{children}</Suspense>;
 }
 
 function App() {

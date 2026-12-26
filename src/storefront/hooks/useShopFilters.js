@@ -26,6 +26,9 @@ export const MAX_SCOPED_PRODUCT_IDS = 200;
 
 const SCOPE_OPTION_COLUMNS = "productid, categoryid, fabric, retailprice, productsizecolors(color, size)";
 
+// Longest the filter column shows placeholders before it shows whatever has arrived.
+export const OPTIONS_WAIT_MS = 4000;
+
 const INITIAL_FILTERS = {
   categories: [],
   colors: [],
@@ -134,6 +137,13 @@ export default function useShopFilters({
   // The colour and fabric maps below have loaded, or failed to. A link can arrive with those filters
   // already set, and asking before then would look like no product matches.
   const [optionsReady, setOptionsReady] = useState(false);
+  // Every option list has its final entries, or failed to load. Until then the lists grow and shrink.
+  const [optionsSettled, setOptionsSettled] = useState(false);
+  // These requests are POSTs, which have no timeout: one that never answers must not hide the filters.
+  useEffect(() => {
+    const timer = setTimeout(() => setOptionsSettled(true), OPTIONS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const debounceRef = useRef(null);
   // Incremented per filter change; responses carrying an older id are stale.
   const availabilityRequestRef = useRef(0);
@@ -164,6 +174,7 @@ export default function useShopFilters({
       scopeRowsRef.current = scopeRows;
       if (error || !data) {
         setOptionsReady(true);
+        setOptionsSettled(true);
         return;
       }
 
@@ -258,6 +269,7 @@ export default function useShopFilters({
       // dimension, so a size scope is cut here explicitly.
       const shopSizes = base ? sortedSizes.filter((s) => base.sizes.has(s)) : sortedSizes;
       setSizeOptions(scopeSizes ? shopSizes.filter((s) => scopeSizes.includes(s)) : shopSizes);
+      setOptionsSettled(true);
     }
     fetchOptions();
   }, [scopeCategoryIds, scopeProductIds, scopeSizes, scopeColors]);
@@ -532,6 +544,7 @@ export default function useShopFilters({
     priceBounds,
     availableOptions,
     baseOptions,
+    optionsSettled,
     error,
     retry,
     photoColors,

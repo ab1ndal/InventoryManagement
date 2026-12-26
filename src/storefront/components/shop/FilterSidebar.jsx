@@ -171,6 +171,27 @@ function PriceSection({ priceMin, priceMax, setPrice, clearPrice }) {
   );
 }
 
+// Stands in for the lists until they are final: Category arriving above Price pushed it down the page.
+export function FilterSidebarSkeleton() {
+  return (
+    <div aria-hidden="true" data-testid="filters-placeholder">
+      {[8, 5].map((rows) => (
+        <div key={rows} className="py-5 border-b border-storefront-border first:pt-0 last:border-b-0">
+          <div className="h-3 w-20 mb-4 bg-storefront-border/40 animate-pulse rounded-sm" />
+          <div className="space-y-0.5">
+            {Array.from({ length: rows }).map((_, i) => (
+              <div key={i} className="flex items-center gap-2.5 py-2">
+                <div className="h-4 w-4 flex-shrink-0 bg-storefront-border/40 animate-pulse" />
+                <div className="h-3 w-28 bg-storefront-border/40 animate-pulse rounded-sm" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function FilterSidebar({
   filters,
   categoryOptions = [],

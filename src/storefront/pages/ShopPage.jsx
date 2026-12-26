@@ -2,9 +2,9 @@ import React, { useState, useCallback, useMemo } from "react";
 import { useLocation } from "react-router-dom";
 import { X, SlidersHorizontal } from "lucide-react";
 import useShopFilters from "../hooks/useShopFilters";
-import FilterSidebar from "../components/shop/FilterSidebar";
+import FilterSidebar, { FilterSidebarSkeleton } from "../components/shop/FilterSidebar";
 import FilterDrawer from "../components/shop/FilterDrawer";
-import ProductGrid from "../components/shop/ProductGrid";
+import ProductGrid, { ProductGridSkeleton } from "../components/shop/ProductGrid";
 import LoadError from "../components/shop/LoadError";
 import SortControl from "../components/shop/SortControl";
 import Seo from "../components/Seo";
@@ -59,6 +59,47 @@ function productCountLabel(n) {
   return `${n.toLocaleString("en-IN")} ${n === 1 ? "product" : "products"}`;
 }
 
+function PageHeader({ title }) {
+  return (
+    <div className="border-b border-storefront-border bg-storefront-cream">
+      {/* Title only: the page's products say what it holds, and search engines read the meta description. */}
+      {/* Phones keep the title and toolbar tight so two rows of products
+          start on the first screen. */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-6">
+        <h1 className="font-display font-semibold text-2xl sm:text-4xl text-storefront-charcoal leading-none">
+          {title}
+        </h1>
+      </div>
+    </div>
+  );
+}
+
+const BODY = "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-6 lg:flex lg:gap-10";
+const SIDEBAR_COLUMN = "hidden lg:block w-[220px] flex-shrink-0";
+const TOOLBAR = "mb-3 pb-3 sm:mb-5 sm:pb-4 border-b border-storefront-border";
+
+// The page before its product scope is known, laid out like the page that replaces it.
+export function ShopPageLoading({ title, seoTitle, seoDescription }) {
+  return (
+    <div className="min-h-screen bg-storefront-cream">
+      <Seo title={seoTitle} description={seoDescription} />
+      <PageHeader title={title} />
+      <div className={BODY}>
+        <div className={SIDEBAR_COLUMN}>
+          <FilterSidebarSkeleton />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className={TOOLBAR}>
+            {/* As tall as the sort control. */}
+            <p className="flex h-[31px] items-center font-sans text-xs tracking-wide text-storefront-muted">Loading…</p>
+          </div>
+          <ProductGridSkeleton />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Also renders collections: category ones (/collections/suits) limited to
 // `scopeCategoryIds`, size ones (/collections/plus-size) limited to
 // `scopeSizes`, colour ones (/collections/haldi) also limited to `scopeColors`,
@@ -101,6 +142,7 @@ export default function ShopPage({
     fabricOptions,
     availableOptions,
     baseOptions,
+    optionsSettled,
     error,
     retry,
     photoColors,
@@ -135,29 +177,19 @@ export default function ShopPage({
   return (
     <div className="min-h-screen bg-storefront-cream">
       <Seo title={seoTitle} description={seoDescription} />
-      {/* Page header */}
-      <div className="border-b border-storefront-border bg-storefront-cream">
-        {/* Title only: the page's products say what it holds, and search engines read the meta description. */}
-        {/* Phones keep the title and toolbar tight so two rows of products
-            start on the first screen. */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-6">
-          <h1 className="font-display font-semibold text-2xl sm:text-4xl text-storefront-charcoal leading-none">
-            {title}
-          </h1>
-        </div>
-      </div>
+      <PageHeader title={title} />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-6 lg:flex lg:gap-10">
+      <div className={BODY}>
         {/* Desktop sidebar: sticks below the site header, scrolls on its own */}
-        <aside aria-label="Product filters" className="hidden lg:block w-[220px] flex-shrink-0">
+        <aside aria-label="Product filters" className={SIDEBAR_COLUMN}>
           <div className="sticky top-[174px] max-h-[calc(100vh-198px)] overflow-y-auto overscroll-contain pr-4 pb-6">
-            {sidebar}
+            {optionsSettled ? sidebar : <FilterSidebarSkeleton />}
           </div>
         </aside>
 
         <div className="flex-1 min-w-0">
           {/* Toolbar: filters (mobile) · count · sort, then active chips */}
-          <div className="mb-3 pb-3 sm:mb-5 sm:pb-4 border-b border-storefront-border">
+          <div className={TOOLBAR}>
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 sm:gap-4">
                 <button

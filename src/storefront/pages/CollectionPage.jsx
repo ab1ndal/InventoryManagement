@@ -8,7 +8,7 @@ import { WEDDING_FUNCTION_SLUGS, collectionDescription, getCollection, segmentsF
 import { serverDescription } from "../lib/serverPage";
 import { MAX_SCOPED_PRODUCT_IDS } from "../hooks/useShopFilters";
 import { featuredOrder } from "../hooks/sortOptions";
-import ShopPage from "./ShopPage";
+import ShopPage, { ShopPageLoading } from "./ShopPage";
 
 // PostgREST's response cap: the whole segment is fetched so the Featured pick
 // sees every product, and a full response means it was likely cut.
@@ -100,7 +100,15 @@ function SegmentCollection({ collection }) {
     };
   }, [collection, attempt]);
 
-  if (productIds === undefined) return <Seo title={collection.seoTitle} description={seoDescription(collection)} />;
+  if (productIds === undefined) {
+    return (
+      <ShopPageLoading
+        title={collection.title}
+        seoTitle={collection.seoTitle}
+        seoDescription={seoDescription(collection)}
+      />
+    );
+  }
   // A failed query must not read as an empty collection.
   if (productIds === null) {
     return (

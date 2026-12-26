@@ -16,6 +16,16 @@ function ProductSkeleton() {
   );
 }
 
+export function ProductGridSkeleton() {
+  return (
+    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-5">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <ProductSkeleton key={i} />
+      ))}
+    </div>
+  );
+}
+
 // Scrolling auto-loads only the first two pages; after that a button, so the
 // footer can be reached on big collections.
 const AUTO_LOAD_LIMIT = 48;
@@ -58,13 +68,7 @@ export default function ProductGrid({
   if (loading) {
     // Skeletons would blank the cards the server already drew.
     if (drawnCards) return <ServerScreen element={drawnCards} />;
-    return (
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-5">
-        {Array.from({ length: 8 }).map((_, i) => (
-          <ProductSkeleton key={i} />
-        ))}
-      </div>
-    );
+    return <ProductGridSkeleton />;
   }
 
   if (products.length === 0) {

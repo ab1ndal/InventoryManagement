@@ -38,7 +38,9 @@ export default function StorefrontLayout() {
         <WishlistProvider>
           <div className="min-h-dvh bg-storefront-cream font-sans text-storefront-charcoal">
             <StorefrontHeader />
-            <main>
+            {/* A screen tall, so the footer starts below the fold: on a page still short from loading it
+                showed, then jumped away as the content arrived. */}
+            <main className="min-h-screen">
               <RouteErrorBoundary>
                 <Outlet />
               </RouteErrorBoundary>

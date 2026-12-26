@@ -1,6 +1,6 @@
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import useShopFilters, { scopeFilters } from "../hooks/useShopFilters";
+import useShopFilters, { OPTIONS_WAIT_MS, scopeFilters } from "../hooks/useShopFilters";
 import { clearFilterOptionsCache } from "../hooks/filterOptionsCache";
 
 jest.mock("lib/supabaseClient", () => ({
@@ -672,5 +672,37 @@ describe("scopeFilters", () => {
     });
     expect(scopeFilters({ ...NONE, colors: ["Pink"] }, ["SA"], null, ["Red", "Pink"]).colors).toEqual(["Pink"]);
     expect(scopeFilters(NONE, ["SA"])).toEqual({ ...NONE, categories: ["SA"] });
+  });
+});
+
+describe("optionsSettled", () => {
+  test("waits for the stock counts, which narrow the lists", async () => {
+    const counts = deferred();
+    supabase.rpc.mockImplementation((name) =>
+      name === "get_shop_available_options"
+        ? counts.promise
+        : Promise.resolve({ data: { categories: [{ categoryid: "SA", name: "Saree" }] }, error: null })
+    );
+    const { result } = renderShop();
+    await waitFor(() => expect(result.current.categoryOptions).toHaveLength(1));
+    expect(result.current.optionsSettled).toBe(false);
+    await act(async () => counts.resolve({ data: null, error: null }));
+    expect(result.current.optionsSettled).toBe(true);
+  });
+
+  test("is reached when the options fail to load, so the price filter still shows", async () => {
+    const { result } = renderShop();
+    await waitFor(() => expect(result.current.optionsSettled).toBe(true));
+  });
+
+  test("is reached after a few seconds when a request never answers", () => {
+    jest.useFakeTimers();
+    supabase.rpc.mockReturnValue(new Promise(() => {}));
+    const { result } = renderShop();
+    act(() => jest.advanceTimersByTime(OPTIONS_WAIT_MS - 1));
+    expect(result.current.optionsSettled).toBe(false);
+    act(() => jest.advanceTimersByTime(1));
+    expect(result.current.optionsSettled).toBe(true);
+    jest.useRealTimers();
   });
 });

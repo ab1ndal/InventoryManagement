@@ -4,13 +4,18 @@ import { MemoryRouter, Routes, Route } from "react-router-dom";
 import CollectionPage from "../pages/CollectionPage";
 import { getCollection } from "../lib/collections";
 
-jest.mock("../pages/ShopPage", () => (props) => (
+const mockShopPage = (props) => (
   <div data-testid="shop-page">
     {props.title}|{(props.scopeCategoryIds || []).join(",")}|{(props.scopeProductIds || []).join(",")}|
     {(props.scopeSizes || []).join(",")}|{(props.scopeColors || []).join(",")}
     {props.featuredSort ? "|featured" : ""}
   </div>
-));
+);
+jest.mock("../pages/ShopPage", () => ({
+  ...jest.requireActual("../pages/ShopPage"),
+  __esModule: true,
+  default: (props) => mockShopPage(props),
+}));
 
 jest.mock("lib/supabaseClient", () => ({ supabase: { from: jest.fn() } }));
 const { supabase } = require("lib/supabaseClient");
@@ -151,6 +156,14 @@ describe("CollectionPage", () => {
     mockSegmentQuery({ data: [{ productid: "BC9", categoryid: "LE" }], error: null });
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
     expect(await screen.findByTestId("shop-page")).toHaveTextContent("Dhoom Dhaam Shaadi||BC9|");
+  });
+
+  it("holds a segment page's place with its title and card placeholders while its list loads", async () => {
+    mockSegmentQuery(new Promise(() => {}));
+    renderAt("shaadi");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Dhoom Dhaam Shaadi");
+    expect(screen.getAllByTestId("product-placeholder")).toHaveLength(8);
+    expect(screen.getByTestId("filters-placeholder")).toBeInTheDocument();
   });
 
   it("passes a segment page's products in the wedding Featured order", async () => {
