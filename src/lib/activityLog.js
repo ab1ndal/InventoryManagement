@@ -1,4 +1,5 @@
 import { supabase } from "./supabaseClient";
+import { logActivityWith } from "../admin/lib/activity";
 
 /**
  * Write one audit-log entry. Fire-and-forget: never throws, never blocks the
@@ -10,20 +11,6 @@ import { supabase } from "./supabaseClient";
  * @param {string|number|null} p.entityId  PK of affected row (coerced to text)
  * @param {string} p.summary  human-readable description (NEVER contains UUIDs)
  */
-export async function logActivity({ action, entityType, entityId, summary }) {
-  try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const { error } = await supabase.from("activity_log").insert({
-      actor_id: session?.user?.id ?? null,
-      action,
-      entity_type: entityType,
-      entity_id: entityId != null ? String(entityId) : null,
-      summary,
-    });
-    if (error) console.error("[activityLog] insert failed:", error.message);
-  } catch (err) {
-    console.error("[activityLog] unexpected error:", err);
-  }
+export function logActivity(entry) {
+  return logActivityWith(supabase, entry);
 }

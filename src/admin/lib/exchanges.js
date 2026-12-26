@@ -14,7 +14,7 @@ import {
   isWholeOnlyLine,
   EXCHANGE_WINDOW_DAYS,
 } from "../components/billing/exchangeHelpers.js";
-import { round2 } from "../components/billing/billUtils.js";
+import { round2, round3 } from "../components/billing/billUtils.js";
 import { money, variantLabel } from "../../utility/activitySummary.js";
 import { todayIST } from "../../utility/dateFormat.js";
 import { normalizeProductCode } from "./products.js";
@@ -118,7 +118,6 @@ async function one(query) {
 }
 
 // Quantities are numeric(10,3): fabric by the metre.
-const round3 = (n) => Math.round(n * 1000) / 1000;
 const eqi = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 const lineLabel = (l) => `${l.product_code || l.product_name}${l.size || l.color ? ` ${variantLabel(l.size, l.color)}` : ""} (bill_item_id ${l.bill_item_id})`;
 const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);

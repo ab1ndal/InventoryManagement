@@ -1,7 +1,7 @@
 // Pure helpers for exchange credit computation and returnable-qty logic.
 // Consumed by ExchangePage, BillingForm, Summary, and unit tests.
 
-import { round2 } from "./billUtils.js";
+import { round2, round3 } from "./billUtils.js";
 
 export const EXCHANGE_WINDOW_DAYS = 7;
 
@@ -56,7 +56,6 @@ export function calcItemCredit(bi, returnQty) {
   return Math.max(0, Math.min(round2(total * (returnQty / fullQty)), round2(upToNow)));
 }
 
-const round3 = (n) => Math.round(n * 1000) / 1000;
 
 /** What is left to return on a line: its quantity less bi.returnedQty, to 3 decimals as stored. */
 export function returnableLeft(bi) {

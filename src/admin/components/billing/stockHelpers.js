@@ -1,6 +1,6 @@
 // Pure helper functions for stock delta computation and bill item payload building
 
-import { priceItem, round2 } from "./billUtils.js";
+import { priceItem, round2, round3 } from "./billUtils.js";
 
 /**
  * Compute a stock delta map between existing bill items and new inventory items.
@@ -34,7 +34,6 @@ export function computeStockDelta(existingBillItems, newInventoryItems) {
 }
 
 // Stock is numeric(10,3): sums of fractional metres are kept to that, so 0.1 + 0.2 is 0.3.
-const round3 = (n) => Math.round(n * 1000) / 1000;
 
 /**
  * What a new draft takes from each manual item (BCX…): [manual_item_id, -quantity] per item, lines

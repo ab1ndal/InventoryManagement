@@ -6,10 +6,10 @@
 // The admin CLI's `stock add` uses the same writes, by product code, as do a bill spec's
 // stock_adds, which undoStockAdds takes back if the bill then fails.
 // Functions take the Supabase client; imports carry .js for Node ESM.
-import { v4 as uuidv4 } from "uuid";
 import { logActivityWith } from "./activity.js";
 import { findProducts, normalizeProductCode } from "./products.js";
 import { variantLabel } from "../../utility/activitySummary.js";
+import { round3 } from "../components/billing/billUtils.js";
 
 export class VariantInputError extends Error {
   constructor(message) {
@@ -19,7 +19,6 @@ export class VariantInputError extends Error {
 }
 
 // Metre stock is entered to the millimetre, as in the inventory editor.
-const round3 = (n) => Math.round(n * 1000) / 1000;
 
 /**
  * Returns { variantid, created, stock_before, stock } with the variant's stock after the change.
@@ -74,7 +73,7 @@ export async function addVariantStock(
     return { variantid: found.variantid, created: false, stock_before: before, stock: after };
   }
 
-  const row = { variantid: uuidv4(), productid: product.productid, size, color, stock: qty };
+  const row = { variantid: crypto.randomUUID(), productid: product.productid, size, color, stock: qty };
   const { error: insertErr } = await client.from("productsizecolors").insert(row);
   if (insertErr) throw new Error(`Could not add variant ${label}: ${insertErr.message}`);
   await logActivityWith(client, {

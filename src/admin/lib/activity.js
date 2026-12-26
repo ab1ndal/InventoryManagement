@@ -1,7 +1,7 @@
 // src/admin/lib/activity.js
-// src/lib/activityLog.js's logActivity, on the caller's client: the actor is
-// the client's signed-in user (the admin running the CLI, or the screen's
-// session). Like logActivity, a failed log write never fails the action.
+// Writes one audit-log entry on the caller's client: the actor is the
+// client's signed-in user (the admin running the CLI, or the screen's
+// session). A failed log write never fails the action.
 export async function logActivityWith(client, { action, entityType, entityId, summary }) {
   try {
     const {

@@ -4,6 +4,11 @@ export function round2(n) {
   return Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
 }
 
+/** Quantities of fabric, which are sold in metres to three decimals. */
+export function round3(n) {
+  return Math.round(n * 1000) / 1000;
+}
+
 export function money(n) {
   return "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
 }
