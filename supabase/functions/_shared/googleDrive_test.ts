@@ -1,5 +1,5 @@
-import { assert, assertEquals, assertRejects } from "@std/assert";
-import { createDrive, DriveError, driveFromEnv, escapeQueryValue, TOKEN_URL } from "./googleDrive.ts";
+import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
+import { createDrive, DriveError, driveFromEnv, escapeQueryValue, linkedDriveFromEnv, TOKEN_URL } from "./googleDrive.ts";
 import { fakeGoogle } from "./googleDrive_fakes.ts";
 
 const CONFIG = { clientId: "cid", clientSecret: "secret", refreshToken: "refresh", rootId: "root" };
@@ -152,5 +152,38 @@ Deno.test("driveFromEnv is null when any secret is missing", () => {
   assertEquals(driveFromEnv((n) => env[n])?.rootId, "d");
   for (const key of Object.keys(env)) {
     assertEquals(driveFromEnv((n) => (n === key ? "" : env[n])), null);
+  }
+});
+
+Deno.test("linkedDriveFromEnv signs in as the service account with a verifiable assertion", async () => {
+  const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+  const pair = await crypto.subtle.generateKey(
+    { ...algorithm, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) },
+    true,
+    ["sign", "verify"],
+  );
+  const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----\n`;
+  const env: Record<string, string> = {
+    GOOGLE_DRIVE_SA_JSON_B64: btoa(JSON.stringify({ client_email: "reader@test", private_key: pem })),
+    DRIVE_PHOTOS_ROOT_ID: "root",
+  };
+  const g = fakeGoogle();
+  assertEquals(await linkedDriveFromEnv((n) => env[n], g.fetch)!.accessToken(), "tok-1");
+  const form = new URLSearchParams(String(g.calls[0].body));
+  assertEquals(form.get("grant_type"), "urn:ietf:params:oauth:grant-type:jwt-bearer");
+  const [head, claims, signature] = form.get("assertion")!.split(".");
+  const bytes = (part: string) => Uint8Array.from(atob(part.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const claim = JSON.parse(new TextDecoder().decode(bytes(claims)));
+  assertEquals([claim.iss, claim.aud, claim.exp - claim.iat], ["reader@test", TOKEN_URL, 3600]);
+  const signed = new TextEncoder().encode(`${head}.${claims}`);
+  assert(await crypto.subtle.verify(algorithm.name, pair.publicKey, bytes(signature), signed));
+});
+
+Deno.test("linkedDriveFromEnv is null without the secret and never quotes a bad one", () => {
+  assertEquals(linkedDriveFromEnv(() => undefined), null);
+  for (const secret of ["%%%", btoa("hunter2"), btoa("{}")]) {
+    const err = assertThrows(() => linkedDriveFromEnv(() => secret), Error, "GOOGLE_DRIVE_SA_JSON_B64");
+    assert(!err.message.includes("hunter2"));
   }
 });

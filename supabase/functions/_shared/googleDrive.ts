@@ -5,6 +5,10 @@
  *
  * Secrets (set by scripts/drive-photos-setup.mjs): GOOGLE_OAUTH_CLIENT_ID,
  * GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_DRIVE_REFRESH_TOKEN, DRIVE_PHOTOS_ROOT_ID.
+ *
+ * drive.file only sees files this app made. Folders staff make by hand in Drive are read (and
+ * their photos moved between colour folders) as the service account they are shared with, the
+ * same one mockup-generator uses: secret GOOGLE_DRIVE_SA_JSON_B64 (docs/mobile-add-item.md).
  */
 
 import type { FetchFn } from "./timeout.ts";
@@ -13,6 +17,8 @@ export const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const DRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files";
 export const DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files";
 export const FOLDER_MIME = "application/vnd.google-apps.folder";
+/** Moving photos into colour folders needs write access; Google has no narrower scope for it. */
+const SERVICE_ACCOUNT_SCOPE = "https://www.googleapis.com/auth/drive";
 /** Refresh this long before Google's stated expiry so a token never dies mid-request. */
 export const TOKEN_REFRESH_MARGIN_MS = 60_000;
 
@@ -24,10 +30,12 @@ export class DriveError extends Error {
   }
 }
 
-export type DriveConfig = {
-  clientId: string;
-  clientSecret: string;
-  refreshToken: string;
+export type ServiceAccount = { clientEmail: string; privateKey: string };
+
+export type DriveConfig = (
+  | { clientId: string; clientSecret: string; refreshToken: string }
+  | { serviceAccount: ServiceAccount }
+) & {
   rootId: string;
   fetch?: FetchFn;
   now?: () => number;
@@ -49,6 +57,7 @@ export type DriveClient = {
   findFoldersNamed(name: string): Promise<DriveItem[]>;
   /** The files and folders in any of these folders, oldest first, in one listing. */
   listChildren(parentIds: string[]): Promise<DriveItem[]>;
+  fileName(fileId: string): Promise<string>;
   /** The bytes behind a thumbnailLink, resized to `size` px on the long side. */
   thumbnail(link: string, size: number): Promise<{ contentType: string; bytes: Uint8Array }>;
   /** Moves a file from one folder to another (its only parent changes). */
@@ -77,6 +86,24 @@ async function googleError(res: Response, what: string): Promise<DriveError> {
   return new DriveError(res.status, `${what} failed (${res.status}): ${message}`);
 }
 
+const base64Url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+/** The signed claim Google exchanges for an access token (RFC 7523, RS256). */
+async function serviceAccountAssertion(sa: ServiceAccount, nowMs: number): Promise<string> {
+  const enc = new TextEncoder();
+  const iat = Math.floor(nowMs / 1000);
+  const part = (value: unknown) => base64Url(enc.encode(JSON.stringify(value)));
+  const unsigned = `${part({ alg: "RS256", typ: "JWT" })}.${
+    part({ iss: sa.clientEmail, scope: SERVICE_ACCOUNT_SCOPE, aud: TOKEN_URL, iat, exp: iat + 3600 })
+  }`;
+  const der = Uint8Array.from(atob(sa.privateKey.replace(/-----[^-]+-----|\s/g, "")), (c) => c.charCodeAt(0));
+  const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+  const key = await crypto.subtle.importKey("pkcs8", der, algorithm, false, ["sign"]);
+  const signature = await crypto.subtle.sign(algorithm.name, key, enc.encode(unsigned));
+  return `${unsigned}.${base64Url(new Uint8Array(signature))}`;
+}
+
 export function createDrive(config: DriveConfig): DriveClient {
   const fetchFn: FetchFn = config.fetch ?? ((input, init) => fetch(input, init));
   const now = config.now ?? (() => Date.now());
@@ -84,15 +111,21 @@ export function createDrive(config: DriveConfig): DriveClient {
 
   async function accessToken(): Promise<string> {
     if (cached && now() < cached.refreshAt) return cached.token;
-    const res = await fetchFn(TOKEN_URL, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
+    const grant: Record<string, string> = "serviceAccount" in config
+      ? {
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion: await serviceAccountAssertion(config.serviceAccount, now()),
+      }
+      : {
         grant_type: "refresh_token",
         client_id: config.clientId,
         client_secret: config.clientSecret,
         refresh_token: config.refreshToken,
-      }).toString(),
+      };
+    const res = await fetchFn(TOKEN_URL, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(grant).toString(),
     });
     if (!res.ok) throw await googleError(res, "Google token refresh");
     const body = await res.json();
@@ -201,6 +234,16 @@ export function createDrive(config: DriveConfig): DriveClient {
     return await list(`(${inAny}) and trashed = false`, "Drive folder listing");
   }
 
+  async function fileName(fileId: string): Promise<string> {
+    const params = new URLSearchParams({ fields: "name", supportsAllDrives: "true" });
+    const file = await authed(
+      `${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?${params}`,
+      { method: "GET" },
+      "Drive file lookup",
+    );
+    return typeof file.name === "string" ? file.name : "";
+  }
+
   async function thumbnail(link: string, size: number): Promise<{ contentType: string; bytes: Uint8Array }> {
     // thumbnailLink ends in "=s220"; the number picks the size.
     const url = /=s\d+$/.test(link) ? link.replace(/=s\d+$/, `=s${size}`) : link;
@@ -241,6 +284,7 @@ export function createDrive(config: DriveConfig): DriveClient {
     uploadFile,
     findFoldersNamed,
     listChildren,
+    fileName,
     thumbnail,
     moveFile,
     trashFile,
@@ -258,4 +302,32 @@ export function driveFromEnv(
   const rootId = get("DRIVE_PHOTOS_ROOT_ID")?.trim();
   if (!clientId || !clientSecret || !refreshToken || !rootId) return null;
   return createDrive({ clientId, clientSecret, refreshToken, rootId, fetch: fetchFn });
+}
+
+/**
+ * The client for hand-made folders, or null when its secret (the service account key file,
+ * base64) is not set: the phone then shows only photos the app uploaded. Throws on a bad secret.
+ */
+export function linkedDriveFromEnv(
+  get: (name: string) => string | undefined = (n) => Deno.env.get(n),
+  fetchFn?: FetchFn,
+): DriveClient | null {
+  const encoded = get("GOOGLE_DRIVE_SA_JSON_B64")?.trim();
+  const rootId = get("DRIVE_PHOTOS_ROOT_ID")?.trim();
+  if (!encoded || !rootId) return null;
+  let key: Record<string, unknown>;
+  try {
+    key = JSON.parse(atob(encoded));
+  } catch {
+    // The parser's own message can quote the secret.
+    throw new Error("GOOGLE_DRIVE_SA_JSON_B64 is not base64 of a JSON key file");
+  }
+  if (typeof key.client_email !== "string" || typeof key.private_key !== "string") {
+    throw new Error("GOOGLE_DRIVE_SA_JSON_B64 has no client_email or private_key");
+  }
+  return createDrive({
+    serviceAccount: { clientEmail: key.client_email, privateKey: key.private_key },
+    rootId,
+    fetch: fetchFn,
+  });
 }

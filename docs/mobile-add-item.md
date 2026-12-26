@@ -52,7 +52,29 @@ supabase functions deploy inventory-photos --import-map supabase/functions/deno.
 The gateway JWT check stays on (same as `admin-order-action`); the function also requires an
 admin or superadmin profile. Until the secrets exist it answers 503 `drive_not_configured`.
 
-## 4. Verify
+## 4. Show folders made by hand in Drive
+
+The shop account's permission (`drive.file`) covers only files the app made. To also show the
+photos staff add in Drive by hand, the function reads the folder `products.producturl` links to as
+the mockup-generator service account. Nothing is copied, so photos appear as soon as they are in
+Drive and the product links to the folder; where the folder sits does not matter, as long as the
+service account can see it (everything under `Images` and `Bindals Inventory Photos` is shared).
+
+Set the key once, base64 of the service account's JSON key file (without it the phone shows only
+photos the app uploaded):
+
+```bash
+f=$(mktemp) && printf 'GOOGLE_DRIVE_SA_JSON_B64=%s\n' "$(base64 < key.json | tr -d '\n')" > "$f"
+supabase secrets set --env-file "$f"; rm "$f"
+```
+
+- A product with one colour shows every hand-added photo under it. With several colours, staff
+  pick each photo's colour on the phone, which moves it into a colour subfolder.
+- Videos are not listed and stay in Drive.
+- A photo added by hand can only be deleted in Drive (Google lets only its owner trash it).
+- A link to a folder named after another BC code is ignored; correct the product's link.
+
+## 5. Verify
 
 1. On the phone, open the Add item page, add one photo to a test item and save.
 2. Open the root folder link: the photo is under `<category> / <BC code>`.

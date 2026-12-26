@@ -39,6 +39,13 @@ export function fakeGoogle(
     }
     if (u.pathname.startsWith("/upload/")) return Promise.resolve(ok({ id: `file-${nextId++}` }));
     if (call.method === "PATCH") return Promise.resolve(ok({ id: decodeURIComponent(u.pathname.split("/").pop() ?? "") }));
+    const fileId = /^\/drive\/v3\/files\/([^/]+)$/.exec(u.pathname)?.[1];
+    if (call.method === "GET" && fileId) {
+      const file = Object.values(opts.items ?? {}).flat().find((f) => f.id === decodeURIComponent(fileId));
+      return Promise.resolve(
+        file ? ok(file) : new Response(JSON.stringify({ error: { message: "File not found" } }), { status: 404 }),
+      );
+    }
     if (call.method === "GET") {
       const q = u.searchParams.get("q") ?? "";
       const items = opts.items ?? {};
