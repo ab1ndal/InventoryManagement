@@ -42,6 +42,7 @@ import PaymentHistory from "./PaymentHistory";
 import { generateInvoicePdf } from "./generateInvoicePdf";
 import { saveBillPdf } from "./billPdf";
 import { fetchLineSizeColors } from "../../lib/lineSizeColors";
+import { discountPeriod } from "../../lib/discountDates";
 import {
   DISCOUNT_COLUMNS,
   loadActiveDiscounts,
@@ -190,8 +191,7 @@ const adjustManualStock = (manualItemId, delta, reason, ref) =>
 
 function isAutoApplyEligible(d, items, today) {
   // Date guards (defensive — loadDiscounts already filters, but belt-and-suspenders)
-  if (d.start_date && d.start_date > today) return false;
-  if (d.end_date && d.end_date < today) return false;
+  if (discountPeriod(d, today) !== "running") return false;
   // min_total guard
   const total = items.reduce((s, it) => s + priceItem(it).withCharges, 0);
   if (Number(d.min_total || 0) > 0 && total < Number(d.min_total)) return false;
@@ -401,8 +401,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       const { data, error } = await loadActiveDiscounts().catch((err) => ({ data: null, error: err }));
       const today = todayIST();
       const usable = (data || []).filter((d) => {
-        if (d.start_date && d.start_date > today) return false;
-        if (d.end_date && d.end_date < today) return false;
+        if (discountPeriod(d, today) !== "running") return false;
         return true;
       });
 

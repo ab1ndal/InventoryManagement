@@ -8,6 +8,7 @@ import { formatDate, todayIST } from "../../utility/dateFormat";
 import { logActivity } from "../../lib/activityLog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../components/ui/dialog";
 import { toast } from "sonner";
+import { discountPeriod } from "../lib/discountDates";
 
 // Usage is recorded in three places: bills and orders hold the code as plain text, so nothing
 // in the database stops a delete. Any failed check throws, so an unknown answer never allows one.
@@ -28,8 +29,9 @@ async function isDiscountCodeUsed(code) {
 // so "Yes" alone would claim a code works when it does not. Dates compare as IST days.
 export function discountStatus(d, today = todayIST()) {
   if (!d.active) return "No";
-  if (d.end_date && d.end_date.slice(0, 10) < today) return "Expired";
-  if (d.start_date && d.start_date.slice(0, 10) > today) return "Not started";
+  const period = discountPeriod(d, today);
+  if (period === "expired") return "Expired";
+  if (period === "not_started") return "Not started";
   return "Yes";
 }
 
