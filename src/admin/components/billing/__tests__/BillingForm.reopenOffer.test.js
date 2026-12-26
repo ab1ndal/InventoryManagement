@@ -22,6 +22,7 @@ let mockVoucher;
 let mockVoucherBill;
 let mockUpdates;
 let mockExchanges;
+const mockFail = {}; // { [table]: how many .single() reads fail first }
 let mockDiscounts;
 let mockDiscountsGate;
 let mockEditReply;
@@ -52,6 +53,7 @@ const mockChain = (table) => {
       return chain;
     },
     single: () =>
+      mockFail[table]-- > 0 ? Promise.resolve({ data: null, error: { message: "offline" } }) :
       Promise.resolve({
         data: table === "bills" ? mockBill : table === "customers" ? CUSTOMERS[customerId] : null,
         error: null,
@@ -228,4 +230,28 @@ test.each([
   expect(mockEdits[0].p_payload.bill).toMatchObject({ customerid: 8, totalamount: total });
   expect(mockWarnings).toEqual(warnings);
   expect(mockUpdates.map((u) => u.row.draft_credits)).toEqual(cleared === null ? [null] : []);
+});
+
+test("a bill that did not load says so, cannot be saved, and opens cleanly next time", async () => {
+  mockBill = savedBill();
+  mockFail.bills = 1;
+  const { rerender } = render(<BillingForm billId={330} open onOpenChange={() => {}} />);
+  expect(await screen.findByText(/Bill did not load/)).toBeInTheDocument();
+  expect(saveChanges()).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  rerender(<BillingForm billId={330} open={false} onOpenChange={() => {}} />);
+  rerender(<BillingForm billId={330} open onOpenChange={() => {}} />);
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
+});
+
+test("a customer that did not load cannot be billed as if they had no credit", async () => {
+  mockBill = savedBill({ paymentstatus: "draft", finalized: false });
+  render(<BillingForm billId={330} open onOpenChange={() => {}} />);
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
+  mockFail.customers = 1;
+  fireEvent.click(screen.getByText("Stub other customer"));
+  expect(await screen.findByText(/Customer did not load/)).toBeInTheDocument();
+  expect(saveChanges()).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
 });

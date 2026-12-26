@@ -270,11 +270,12 @@ const onToggle = async (productid, field, value) => {
     <div className="overflow-x-auto">
       <FilterBar
         className="m-2"
+        columnFilters
         activeCount={countActiveFilters(filters, INITIAL_FILTERS)}
         onClear={resetFilters}
       />
-      <div className="overflow-y-auto max-h-[80vh]">
-        <table className="product-table w-full border-collapse">
+      <div className="overflow-y-auto max-h-[80vh] phone:max-h-none">
+        <table className="product-table phone-cards w-full border-collapse">
           <thead className="bg-gray-100">
             <tr ref={headerRowRef}>
               <th className="sticky top-0 z-30 bg-gray-100 w-32 text-center">
@@ -355,7 +356,7 @@ const onToggle = async (productid, field, value) => {
               </tr>
             )}
             {/* filter row */}
-            <tr>
+            <tr className="phone-filters">
               <th className="sticky z-10 bg-gray-100" style={{ top: stickyOffsets.filterTop }}>
                 <FilterText
                   label="Product ID"
@@ -382,7 +383,10 @@ const onToggle = async (productid, field, value) => {
                 />
               </th>
               {FLAG_FILTERS.map(([f, label]) => (
-                <th key={f} className="sticky z-10 bg-gray-100" style={{ top: stickyOffsets.filterTop }}>
+                <th
+                  key={f}
+                  data-label={stats ? `${label} (${stats[`${f}_true`]} of ${stats.total_count})` : label}
+                  className="sticky z-10 bg-gray-100" style={{ top: stickyOffsets.filterTop }}>
                   <FilterSelect
                     label={label}
                     className="w-full px-1.5"

@@ -176,8 +176,8 @@ export default function SupplierTransactionsTab() {
       {loading ? (
         <div className="py-12 text-center text-gray-400 text-sm">Loading…</div>
       ) : (
-        <div className="overflow-auto border rounded-md max-h-[70vh]">
-          <table className="min-w-full text-sm text-left">
+        <div className="overflow-auto border rounded-md max-h-[70vh] phone:max-h-none">
+          <table className="phone-cards min-w-full text-sm text-left">
             <thead className="bg-gray-100 sticky top-0 z-10">
               <tr>
                 <th className="p-3 font-semibold">Date</th>
@@ -198,23 +198,23 @@ export default function SupplierTransactionsTab() {
                 </tr>
               ) : (
                 filtered.map((t) => (
-                  <tr key={t.transaction_id} className="border-t hover:bg-gray-50">
-                    <td className="p-3 whitespace-nowrap">{formatDate(t.transaction_date)}</td>
-                    <td className="p-3 font-medium">{t.suppliers?.name ?? "—"}</td>
-                    <td className="p-3">
+                  <tr key={t.transaction_id} className="phone-title-first border-t hover:bg-gray-50">
+                    <td data-label="Date" className="p-3 whitespace-nowrap">{formatDate(t.transaction_date)}</td>
+                    <td className="phone-title p-3 font-medium">{t.suppliers?.name ?? "—"}</td>
+                    <td data-label="Type" className="p-3">
                       <Badge variant="outline" className={typeBadgeClass(t.type)}>
                         {t.type === "bill" ? "Bill" : t.type === "advance" ? "Advance" : t.type === "return" ? "Return" : "Payment"}
                       </Badge>
                     </td>
-                    <td className="p-3 text-xs text-muted-foreground">{t.invoice_number || "—"}</td>
-                    <td className="p-3 text-right tabular-nums text-red-600">
+                    <td data-label="Invoice No" className={`p-3 text-xs text-muted-foreground ${t.invoice_number ? "" : "phone-hide"}`}>{t.invoice_number || "—"}</td>
+                    <td data-label="Debit" className={`p-3 text-right tabular-nums text-red-600 ${t.type === "bill" ? "" : "phone-hide"}`}>
                       {t.type === "bill" ? formatINR(t.amount, 2) : ""}
                     </td>
-                    <td className="p-3 text-right tabular-nums text-green-600">
+                    <td data-label="Credit" className={`p-3 text-right tabular-nums text-green-600 ${t.type === "bill" ? "phone-hide" : ""}`}>
                       {t.type !== "bill" ? formatINR(t.amount, 2) : ""}
                     </td>
-                    <td className="p-3 text-xs text-muted-foreground capitalize">{t.payment_mode || "—"}</td>
-                    <td className="p-3 text-xs text-muted-foreground max-w-[160px] truncate">{t.notes || "—"}</td>
+                    <td data-label="Mode" className={`p-3 text-xs text-muted-foreground capitalize ${t.payment_mode ? "" : "phone-hide"}`}>{t.payment_mode || "—"}</td>
+                    <td data-label="Notes" className={`p-3 text-xs text-muted-foreground max-w-[160px] truncate phone:max-w-none phone:whitespace-normal ${t.notes ? "" : "phone-hide"}`}>{t.notes || "—"}</td>
                     <td className="p-3">
                       <div className="flex gap-2">
                         <Button size="sm" variant="outline" onClick={() => handleEditClick(t)}>

@@ -9,6 +9,16 @@ No sales, margin or customer figures: this repository is public.
 - A bill saved as a draft now opens with the voucher, store credit and exchange staff chose. Before, they had to be added again.
 - Nothing is used up until the bill is finished. If a voucher or credit was used elsewhere meanwhile, the form says so.
 
+### Bill and supplier screens no longer get into a mixed-up state ([#362](https://github.com/ab1ndal/InventoryManagement/pull/362))
+- If a bill or its customer does not load, the form says so and does not let the bill be saved. A customer's store credit can no longer be missed because their details failed to load.
+- A bill cannot be saved while a payment on it is still being recorded, or the other way round.
+- Adding a payment from a supplier's ledger no longer makes the next new transaction a payment too.
+
+### The rest of the admin fits a phone ([#360](https://github.com/ab1ndal/InventoryManagement/pull/360))
+- Mockups, the Admin page (users, categories, salespersons, monthly sales, attributes) and supplier transactions show as cards. Nothing needs dragging sideways.
+- A supplier's ledger and a new supplier bill can be read and filled in on a phone, one box per line.
+- On a new bill, the salesperson list opens clear of the Save buttons.
+
 ### Older bills keep their total when opened again ([#359](https://github.com/ab1ndal/InventoryManagement/pull/359))
 - Bills from before July 2026 have GST inside their total. The bill form now counts it, so saving one again no longer lowers the total.
 
