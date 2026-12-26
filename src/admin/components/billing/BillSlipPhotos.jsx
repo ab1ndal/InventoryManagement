@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "../../../components/ui/button";
 import { Label } from "../../../components/ui/label";
@@ -10,6 +10,17 @@ import { resizePhoto } from "../onlineOrders/resizePhoto";
 // The CLI shrinks to the same size (scripts/admin-cli/slipPhoto.mjs).
 const SLIP_MAX_SIDE_PX = 2000;
 
+// The bill form cannot close during a save, so an upload that never answers must end as a failed one.
+export const UPLOAD_LIMIT_MS = 90000;
+
+function withinUploadLimit(upload) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("The upload took too long. Check the internet, then press Retry.")), UPLOAD_LIMIT_MS);
+  });
+  return Promise.race([upload, limit]).finally(() => clearTimeout(timer));
+}
+
 /** "FY26-000554", then "FY26-000554 (2)" ...; drafts have no number yet, so "Bill Photo 1" ... */
 export function billPhotoName(billNumber, index) {
   if (!billNumber) return `Bill Photo ${index + 1}`;
@@ -18,16 +29,39 @@ export function billPhotoName(billNumber, index) {
 
 /**
  * Optional photos of the paper slip a bill was written on, picked or dropped. On a saved bill
- * they upload straight away. On a new bill they wait, already shrunk, and upload as soon as the
+ * they upload straight away. On a new bill they wait, already shrunk, and upload when the
  * save gives the bill an id: saving closes the form, so asking staff to save first would mean
  * reopening every bill.
+ *
+ * The form must await `ref.saveWaiting(billId)` before it closes, or waiting photos are lost with
+ * this component. It resolves to how many are still not saved; those stay listed with Retry.
  */
-export default function BillSlipPhotos({ billId, billNumber = null }) {
+const BillSlipPhotos = forwardRef(function BillSlipPhotos({ billId, billNumber = null, onWaitingChange }, ref) {
   const [photos, setPhotos] = useState([]);
-  const [waiting, setWaiting] = useState([]);
-  const [pending, setPending] = useState(false);
+  const [waiting, setWaitingState] = useState([]); // [{ file, failed }]
+  const [jobs, setJobs] = useState(0);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef(null);
+  const waitingRef = useRef([]);
+  const lastJobRef = useRef(Promise.resolve());
+  const pending = jobs > 0;
+
+  const setWaiting = useCallback(
+    (next) => {
+      waitingRef.current = next(waitingRef.current);
+      setWaitingState(waitingRef.current);
+      onWaitingChange?.(waitingRef.current.length);
+    },
+    [onWaitingChange],
+  );
+
+  // One job at a time, so a save pressed while photos are still shrinking waits for them.
+  const enqueue = useCallback((job) => {
+    setJobs((n) => n + 1);
+    const run = lastJobRef.current.then(job).finally(() => setJobs((n) => n - 1));
+    lastJobRef.current = run.catch(() => {});
+    return run;
+  }, []);
 
   const load = useCallback(async () => {
     if (!billId) return setPhotos([]);
@@ -42,42 +76,43 @@ export default function BillSlipPhotos({ billId, billNumber = null }) {
     load();
   }, [load]);
 
-  const upload = useCallback(
-    async (files, id) => {
-      setPending(true);
-      try {
-        for (const file of files) {
-          await addSlipPhoto(supabase, id, { body: file, contentType: file.type, size: file.size });
+  const saveWaiting = useCallback(
+    (id) =>
+      enqueue(async () => {
+        let saved = 0;
+        for (const item of waitingRef.current.filter((w) => !w.failed)) {
+          const { file } = item;
+          try {
+            await withinUploadLimit(addSlipPhoto(supabase, id, { body: file, contentType: file.type, size: file.size }));
+            setWaiting((prev) => prev.filter((w) => w !== item));
+            saved += 1;
+          } catch (err) {
+            setWaiting((prev) => prev.map((w) => (w === item ? { file, failed: true } : w)));
+            toast.error(`Bill photo not saved: ${file.name}`, { description: err.message });
+          }
         }
-        toast.success(files.length === 1 ? "Bill photo added" : "Bill photos added");
-      } catch (err) {
-        toast.error("Bill photo upload failed", { description: err.message });
-      } finally {
-        setPending(false);
-        await load();
-      }
-    },
-    [load],
+        if (saved > 0) {
+          toast.success(saved === 1 ? "Bill photo added" : "Bill photos added");
+          await load();
+        }
+        return waitingRef.current.length;
+      }),
+    [enqueue, load, setWaiting],
   );
 
+  useImperativeHandle(ref, () => ({ saveWaiting }), [saveWaiting]);
+
   useEffect(() => {
-    if (!billId || !waiting.length) return;
-    const files = waiting;
-    setWaiting([]);
-    upload(files, billId);
-  }, [billId, waiting, upload]);
+    if (billId && waiting.some((w) => !w.failed)) saveWaiting(billId);
+  }, [billId, waiting, saveWaiting]);
 
   const addPhotos = async (picked) => {
     if (!picked.length) return;
-    setPending(true);
-    try {
+    await enqueue(async () => {
       const files = await Promise.all(picked.map((f) => resizePhoto(f, { maxSidePx: SLIP_MAX_SIDE_PX })));
-      if (billId) await upload(files, billId);
-      else setWaiting((prev) => [...prev, ...files]);
-    } finally {
-      setPending(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
+      setWaiting((prev) => [...prev, ...files.map((file) => ({ file, failed: false }))]);
+    });
+    if (fileRef.current) fileRef.current.value = "";
   };
 
   const dropProps = {
@@ -108,18 +143,16 @@ export default function BillSlipPhotos({ billId, billNumber = null }) {
     }
   };
 
-  const removePhoto = async (photo) => {
-    setPending(true);
-    try {
-      await removeSlipPhoto(supabase, photo);
-      toast.success("Bill photo removed");
-    } catch (err) {
-      toast.error("Could not remove bill photo", { description: err.message });
-    } finally {
-      setPending(false);
+  const removePhoto = (photo) =>
+    enqueue(async () => {
+      try {
+        await removeSlipPhoto(supabase, photo);
+        toast.success("Bill photo removed");
+      } catch (err) {
+        toast.error("Could not remove bill photo", { description: err.message });
+      }
       await load();
-    }
-  };
+    });
 
   return (
     <section
@@ -141,15 +174,31 @@ export default function BillSlipPhotos({ billId, billNumber = null }) {
               </Button>
             </li>
           ))}
-          {waiting.map((file, index) => (
-            <li key={`${file.name}-${index}`} className="flex flex-wrap items-center gap-2">
-              <span>{file.name}</span>
-              <span className="text-xs text-muted-foreground">saves with the bill</span>
+          {waiting.map((item, index) => (
+            <li key={`${item.file.name}-${index}`} className="flex flex-wrap items-center gap-2">
+              <span>{item.file.name}</span>
+              {item.failed ? (
+                <>
+                  <span className="text-xs text-destructive">not saved</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => setWaiting((prev) => prev.map((w) => (w === item ? { ...w, failed: false } : w)))}
+                  >
+                    Retry
+                  </Button>
+                </>
+              ) : (
+                <span className="text-xs text-muted-foreground">{billId ? "saving…" : "saves with the bill"}</span>
+              )}
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setWaiting((prev) => prev.filter((_, i) => i !== index))}
+                disabled={pending}
+                onClick={() => setWaiting((prev) => prev.filter((w) => w !== item))}
               >
                 Remove
               </Button>
@@ -174,4 +223,6 @@ export default function BillSlipPhotos({ billId, billNumber = null }) {
       </div>
     </section>
   );
-}
+});
+
+export default BillSlipPhotos;
