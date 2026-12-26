@@ -20,11 +20,13 @@ Object.defineProperty(global, "crypto", {
 let mockBill;
 let mockVoucher;
 let mockVoucherBill;
+const mockFail = {}; // { [table]: how many .single() reads fail first }
 let mockDiscounts;
 let mockDiscountsGate;
 let mockEditReply;
 const mockEdits = [];
 const CUSTOMERS = {
+  8: { first_name: "Bela", last_name: "", phone: "888", store_credit: 0, discount_usage: [], exchanges: [] },
   7: { first_name: "Asha", last_name: "", phone: "999", store_credit: 0, discount_usage: [], exchanges: [] },
 };
 
@@ -46,6 +48,7 @@ const mockChain = (table) => {
     delete: () => chain,
     update: () => chain,
     single: () =>
+      mockFail[table]-- > 0 ? Promise.resolve({ data: null, error: { message: "offline" } }) :
       Promise.resolve({
         data: table === "bills" ? mockBill : table === "customers" ? CUSTOMERS[customerId] : null,
         error: null,
@@ -56,6 +59,10 @@ const mockChain = (table) => {
   };
   return chain;
 };
+
+jest.mock("../CustomerSelector", () => ({ setSelectedCustomerId }) => (
+  <button type="button" onClick={() => setSelectedCustomerId(8)}>Stub other customer</button>
+));
 
 jest.mock("../../../../lib/supabaseClient", () => ({
   supabase: {
@@ -168,4 +175,28 @@ test("an older bill that cannot be brought back to its saved total says so", asy
   render(<BillingForm billId={330} open onOpenChange={() => {}} />);
   await waitFor(() => expect(saveChanges()).toBeEnabled());
   expect(mockWarnings).toContain("This older bill does not add up to its saved total");
+});
+
+test("a bill that did not load says so, cannot be saved, and opens cleanly next time", async () => {
+  mockBill = savedBill();
+  mockFail.bills = 1;
+  const { rerender } = render(<BillingForm billId={330} open onOpenChange={() => {}} />);
+  expect(await screen.findByText(/Bill did not load/)).toBeInTheDocument();
+  expect(saveChanges()).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  rerender(<BillingForm billId={330} open={false} onOpenChange={() => {}} />);
+  rerender(<BillingForm billId={330} open onOpenChange={() => {}} />);
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
+});
+
+test("a customer that did not load cannot be billed as if they had no credit", async () => {
+  mockBill = savedBill({ paymentstatus: "draft", finalized: false });
+  render(<BillingForm billId={330} open onOpenChange={() => {}} />);
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
+  mockFail.customers = 1;
+  fireEvent.click(screen.getByText("Stub other customer"));
+  expect(await screen.findByText(/Customer did not load/)).toBeInTheDocument();
+  expect(saveChanges()).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
 });
