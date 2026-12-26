@@ -12,19 +12,19 @@ work is a few large files and rules kept in two places, not general duplication.
 2. **Split `BillingForm.js`** (about 2,700 lines, 60 state values, the most edited file). After 1:
    `useBillDraft` (load, dirty check), `useBillSave` (save, finalize, edit, payment), and the four
    dialogs as components. Finalize and partial finalize repeat the stock check and the PDF step.
-3. **Monthly Sales and customer spend in SQL.** `AdminPage.jsx` and `CustomerTable.js` download
-   every bill to add them up, so they slow down as bills grow. Needs a migration.
-4. **Discount rules in two places:** `valueOfDiscount` (`billUtils.js`, shop) and `promoDiscount`
-   (`supabase/functions/_shared/pricing.ts`, online). Start with one set of test cases both run.
+3. **One discount split across bill lines.** `InvoiceView.js` and `buildBillItemsPayload` each
+   share bill-level discounts over the lines; a printed bill can drift from the saved one.
+
+Duplicated rules that cannot share code are pinned by `src/admin/lib/__tests__/sharedRules.test.js`.
+After changing the discount rule, also run `scripts/check-discount-rules.sh` (live database, rolled back).
 
 ## Safe to do any time
 
-5. **Split `src/admin/lib/bills.js`** (about 1,400 lines) by moving code only: spec parsing,
+4. **Split `src/admin/lib/bills.js`** (about 1,400 lines) by moving code only: spec parsing,
    product and customer lookup, create, and `checkBillAgainstSpec`.
-6. **Split `BillTable.js`** (about 1,100 lines): list loading, and the cancel dialogs.
-7. **`CustomerTable.js` shows zero spend when its bills read fails.** Show `FiguresDidNotLoad`.
-8. **`SupplierTransactionDialog.js`** builds the same 13 columns for insert and update.
-9. **`ReceiveReturnDialog` and `RtoCheckDialog`** share the received/restock rows.
+5. **Split `BillTable.js`** (about 1,100 lines): list loading, and the cancel dialogs.
+6. **`SupplierTransactionDialog.js`** builds the same 13 columns for insert and update.
+7. **`ReceiveReturnDialog` and `RtoCheckDialog`** share the received/restock rows.
 
 ## Looked at and left alone
 
