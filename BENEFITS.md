@@ -5,6 +5,10 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Drive photos show on the phone app ([#341](https://github.com/ab1ndal/InventoryManagement/pull/341))
+- Photos staff add to a product's Google Drive folder by hand now show in the phone app.
+- Staff can pick a colour for each of those photos on the phone.
+
 ### Search understands Hindi and Hinglish ([#352](https://github.com/ab1ndal/InventoryManagement/pull/352))
 - Shoppers can search the way they speak: "lal ghagra", "safed kurta", "chunni" or "साड़ी".
 - Different spellings of the same word find the same products.
