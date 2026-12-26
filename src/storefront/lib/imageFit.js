@@ -1,7 +1,7 @@
 // How much taller than the frame a photo may be and still be cropped. A 3:4
 // photo saved a few pixels off 3:4 should fill the frame, not gain thin
 // blurred strips at its sides.
-const TALL_TOLERANCE = 0.02;
+export const TALL_TOLERANCE = 0.02;
 
 /**
  * Choose how a photo fills its frame. Photos as wide as the frame or wider

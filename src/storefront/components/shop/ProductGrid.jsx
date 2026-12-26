@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import ProductCard from "../ProductCard";
+import ServerScreen from "../ServerScreen";
 import useItemListView from "../../hooks/useItemListView";
 import { GRID_PAGE_SIZE } from "../../lib/earlyReads";
 
@@ -22,6 +23,7 @@ const AUTO_LOAD_LIMIT = 48;
 // About two phone screens, so the next page is usually there before the shopper is.
 const LOAD_AHEAD = "1200px 0px";
 
+// `drawnCards`: the element holding the cards the server drew for this address, if any (lib/serverPage.js).
 export default function ProductGrid({
   products,
   loading,
@@ -30,6 +32,7 @@ export default function ProductGrid({
   fetchNextPage,
   photoColors = null,
   list = null,
+  drawnCards = null,
 }) {
   const sentinelRef = useRef(null);
   useItemListView(list, products, loading);
@@ -53,6 +56,8 @@ export default function ProductGrid({
   }, [autoLoad, hasMore, loadingMore, fetchNextPage]);
 
   if (loading) {
+    // Skeletons would blank the cards the server already drew.
+    if (drawnCards) return <ServerScreen element={drawnCards} />;
     return (
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-5">
         {Array.from({ length: 8 }).map((_, i) => (

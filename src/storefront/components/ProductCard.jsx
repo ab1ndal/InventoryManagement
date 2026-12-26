@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { Heart, ChevronLeft, ChevronRight } from "lucide-react";
-import { getProductImagePaths, imageColor } from "../lib/productImage";
+import { getProductImagePaths, imageColor, knownProductImagePaths } from "../lib/productImage";
 import { productImageAlt } from "../lib/seoText";
 import { isSoldOut, orderImagesByColour } from "../lib/stock";
 import { productPath } from "../lib/productPath";
@@ -50,7 +50,9 @@ function stockBadge(variants) {
 // `photoColors`: colour codes the list is filtered by; a photo in one of them leads the carousel.
 // `list` ({ id, name }) and `position`: the product list this card sits in and its place there, for select_item.
 export default function ProductCard({ product, priority = false, photoColors = null, list = null, position = 0 }) {
-  const [images, setImages] = useState([]); // storage object paths
+  const [images, setImages] = useState(() =>
+    orderImagesByColour(knownProductImagePaths(product.productid) ?? [], photoColors, imageColor)
+  ); // storage object paths
   const [index, setIndex] = useState(0);
   // The other photos sit beside the first, close enough for the browser to download them all for
   // every card on the page, so they wait until the shopper touches or points at this card.

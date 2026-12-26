@@ -7,6 +7,7 @@ import { productPath } from "../lib/productPath";
 const mockImagePaths = jest.fn();
 const mockImageColours = { "green.png": "Green", "yellow.png": "Yellow" };
 jest.mock("../lib/productImage", () => ({
+  knownProductImagePaths: () => null,
   getProductImagePaths: (...args) => mockImagePaths(...args),
   imageColor: (url) => mockImageColours[url] ?? null,
 }));

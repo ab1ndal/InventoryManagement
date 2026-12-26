@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useMemo } from "react";
+import { useLocation } from "react-router-dom";
 import { X, SlidersHorizontal } from "lucide-react";
 import useShopFilters from "../hooks/useShopFilters";
 import FilterSidebar from "../components/shop/FilterSidebar";
@@ -8,6 +9,7 @@ import LoadError from "../components/shop/LoadError";
 import SortControl from "../components/shop/SortControl";
 import Seo from "../components/Seo";
 import { SHOP_DESCRIPTION, SHOP_TITLE } from "../lib/seoText";
+import { serverScreen } from "../lib/serverPage";
 
 function ActiveChips({ filters, categoryOptions, sizeDisplayMap, onClearOne, onClearAll }) {
   const chips = [];
@@ -105,6 +107,7 @@ export default function ShopPage({
   } = useShopFilters({ scopeCategoryIds, scopeProductIds, scopeSizes, scopeColors, featuredSort });
 
   const list = useMemo(() => ({ id: listId, name: title }), [listId, title]);
+  const drawnCards = serverScreen(useLocation());
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Stable so the drawer's open effect (focus, scroll lock) runs once per open.
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
@@ -196,6 +199,7 @@ export default function ShopPage({
               fetchNextPage={fetchNextPage}
               photoColors={photoColors}
               list={list}
+              drawnCards={drawnCards}
             />
           )}
         </div>

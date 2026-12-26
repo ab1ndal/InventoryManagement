@@ -47,6 +47,10 @@ export function readSort(params, options, defaultSort) {
   return options.some((o) => o.value === value) ? value : defaultSort;
 }
 
+// The address asks for no filter or order of its own: ad and campaign tags do not count.
+export const isPlainList = (params) =>
+  ![...Object.values(LIST_PARAMS), ...Object.values(PRICE_PARAMS), SORT_PARAM].some((name) => params.has(name));
+
 // The default stays out of the URL, so an untouched list keeps its plain address.
 export function writeSort(params, sort, defaultSort) {
   const next = new URLSearchParams(params);
