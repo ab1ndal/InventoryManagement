@@ -10,7 +10,7 @@ import React, {
 import ProductRow from "./ProductRow";
 import { supabase } from "../../lib/supabaseClient";
 import { saveProductEdit } from "../lib/productEdit";
-import { useToast } from "../../components/hooks/use-toast";
+import { toast } from "sonner";
 import { Input } from "../../components/ui/input";
 import { FilterText, FilterNumber } from "./filters/FilterControls";
 import { Button } from "../../components/ui/button";
@@ -33,7 +33,6 @@ const ProductTable = forwardRef(
     },
     ref
   ) => {
-    const { toast } = useToast();
 
     const [currentPage, setCurrentPage] = useState(0);
     const [inputPage, setInputPage] = useState("1");
@@ -326,17 +325,12 @@ const ProductTable = forwardRef(
         updateProductInTable(productData, upserts, deletedVariants);
 
         if (onProductUpdate) await onProductUpdate();
-        toast({
-          title: "Product Updated",
+        toast.success("Product Updated", {
           description: photoError ?? `Saved changes to ${productData.name}`,
         });
       } catch (error) {
         console.error("Product update error:", error);
-        toast({
-          variant: "destructive",
-          title: "Update Failed",
-          description: error.message,
-        });
+        toast.error("Update Failed", { description: error.message });
         throw error; // Keeps the edit dialog open with what was entered.
       }
     };

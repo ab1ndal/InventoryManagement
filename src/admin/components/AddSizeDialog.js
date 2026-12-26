@@ -10,7 +10,7 @@ import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import CustomDropdown from "../../components/CustomDropdown";
 import { supabase } from "../../lib/supabaseClient";
-import { useToast } from "../../components/hooks/use-toast";
+import { toast } from "sonner";
 
 export const SIZE_TYPES = [
   { value: "letter", label: "Adult — letter|chest (e.g. XL|42)" },
@@ -30,7 +30,6 @@ export default function AddSizeDialog({
   onClose,
   onAdded,
 }) {
-  const { toast } = useToast();
   const [code, setCode] = useState("");
   const [sizeType, setSizeType] = useState("");
   const [inches, setInches] = useState("");
@@ -78,15 +77,11 @@ export default function AddSizeDialog({
 
     // 23505 = another admin added the same code concurrently — select theirs
     if (error && error.code !== "23505") {
-      toast({
-        variant: "destructive",
-        title: "Could not add size",
-        description: error.message,
-      });
+      toast.error("Could not add size", { description: error.message });
       return;
     }
 
-    toast({ title: "Size added", description: `“${trimmed}” is now available.` });
+    toast.success("Size added", { description: `“${trimmed}” is now available.` });
     onAdded(trimmed);
     onClose();
   };

@@ -31,8 +31,11 @@ jest.mock("../../../lib/supabaseClient", () => ({
 const mockToasts = [];
 // One toast function for every render, as the real hook keeps it stable.
 const mockToast = (t) => mockToasts.push(t);
-jest.mock("../../../components/hooks/use-toast", () => ({
-  useToast: () => ({ toast: mockToast }),
+jest.mock("sonner", () => ({
+  toast: {
+    success: (title, options) => mockToast({ title, ...options }),
+    error: (title, options) => mockToast({ title, ...options, variant: "destructive" }),
+  },
 }));
 const toastTitles = () => mockToasts.map((t) => t.title);
 

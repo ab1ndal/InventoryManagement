@@ -8,7 +8,7 @@ import { Loader2, Pencil, FileText, Trash2, Ban, RefreshCw, MessageCircle, Globe
 import { isWebsiteMethod, receivedAmount } from "./billing/paymentHelpers";
 import { round2 } from "./billing/billUtils";
 import { BILL_STATUS, isDraft, isCancelled, isLiveSale } from "../lib/billStatus";
-import { useToast } from "../../components/hooks/use-toast";
+import { toast } from "sonner";
 import { FilterBar, FilterSelect, FilterText, countActiveFilters, filterControlClass } from "./filters/FilterControls";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../components/ui/dialog";
 import ReturnReceiptView from "./billing/ReturnReceiptView";
@@ -70,7 +70,6 @@ const INITIAL_FILTERS = { search: "", type: "all", statuses: [] };
 const isEditableBill = (bill) => !isCancelled(bill);
 
 export default function BillTable({ onEdit }) {
-  const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [bills, setBills] = useState([]);
   const [hasNextPage, setHasNextPage] = useState(false);
@@ -104,9 +103,9 @@ export default function BillTable({ onEdit }) {
       const newPath = await generateBillPdf(billId);
       setBills((prev) => prev.map((b) => b.billid === billId ? { ...b, pdf_url: newPath } : b));
       await openBillPdf(newPath);
-      toast({ title: `PDF regenerated for Bill #${billId}` });
+      toast.success(`PDF regenerated for Bill #${billId}`);
     } catch (e) {
-      toast({ title: "PDF generation failed", description: e.message, variant: "destructive" });
+      toast.error("PDF generation failed", { description: e.message });
     } finally {
       setRegeningBills((prev) => { const s = new Set(prev); s.delete(billId); return s; });
     }
@@ -117,7 +116,7 @@ export default function BillTable({ onEdit }) {
     try {
       await openBillPdf(bill.pdf_url);
     } catch (e) {
-      toast({ title: "Could not open PDF", description: e.message, variant: "destructive" });
+      toast.error("Could not open PDF", { description: e.message });
     }
   };
 
@@ -151,7 +150,7 @@ export default function BillTable({ onEdit }) {
 
       if (!customerPhone) {
         waWindow?.close();
-        toast({ title: "No phone number", description: "Customer has no phone on record.", variant: "destructive" });
+        toast.error("No phone number", { description: "Customer has no phone on record." });
         return;
       }
 
@@ -197,10 +196,12 @@ export default function BillTable({ onEdit }) {
       if (waWindow) waWindow.location.href = waUrl;
       else window.open(waUrl, "_blank", "noopener,noreferrer");
 
-      toast({ title: "WhatsApp opened", description: `Review the message and tap send for bill #${bill_number || billId}.` });
+      toast.success("WhatsApp opened", {
+        description: `Review the message and tap send for bill #${bill_number || billId}.`,
+      });
     } catch (e) {
       waWindow?.close();
-      toast({ title: "Couldn't open WhatsApp", description: e.message, variant: "destructive" });
+      toast.error("Couldn't open WhatsApp", { description: e.message });
     } finally {
       setSendingSms((prev) => { const s = new Set(prev); s.delete(billId); return s; });
     }
@@ -266,7 +267,7 @@ export default function BillTable({ onEdit }) {
         for (const c of fullNameMatches || []) customerIds.add(c.customerid);
         if (superseded) return;
         if (orderMatchErr) {
-          toast({ title: "Error loading bills", description: orderMatchErr.message, variant: "destructive" });
+          toast.error("Error loading bills", { description: orderMatchErr.message });
           setLoading(false);
           return;
         }
@@ -282,11 +283,7 @@ export default function BillTable({ onEdit }) {
       const { data, error } = await query;
       if (superseded) return;
       if (error) {
-        toast({
-          title: "Error loading bills",
-          description: error.message,
-          variant: "destructive",
-        });
+        toast.error("Error loading bills", { description: error.message });
       } else {
         const hasNext = (data || []).length > ROWS_PER_PAGE;
         const pageBills = (data || []).slice(0, ROWS_PER_PAGE);
@@ -312,7 +309,7 @@ export default function BillTable({ onEdit }) {
     return () => {
       superseded = true;
     };
-  }, [page, filters, sort, toast, typeFilter, statusFilter]);
+  }, [page, filters, sort, typeFilter, statusFilter]);
 
   useEffect(() => {
     if (!statusMenuOpen) return;
@@ -407,10 +404,10 @@ export default function BillTable({ onEdit }) {
     try {
       const result = await runCancel(bill, "draft");
       logActivity({ action: "update", entityType: "bill", entityId: bill.bill_number || bill.billid, summary: `Cancelled draft bill #${bill.bill_number || "(no number)"} for ${customerName(bill.customers)} — ${money(bill.totalamount)}` });
-      toast({ title: `Bill #${bill.billid} cancelled. ${stockOutcome(result)}` });
+      toast.success(`Bill #${bill.billid} cancelled. ${stockOutcome(result)}`);
       closeCancel();
     } catch (e) {
-      toast({ title: "Cancel failed", description: e.message, variant: "destructive" });
+      toast.error("Cancel failed", { description: e.message });
     } finally {
       setCancelSaving(false);
     }
@@ -421,10 +418,10 @@ export default function BillTable({ onEdit }) {
     try {
       const result = await runCancel(bill, "no_customer");
       logActivity({ action: "update", entityType: "bill", entityId: bill.bill_number || bill.billid, summary: `Voided bill #${bill.bill_number || "(no number)"} — ${money(bill.totalamount)}` });
-      toast({ title: `Bill #${bill.billid} cancelled. ${stockOutcome(result)} No customer on record.` });
+      toast.success(`Bill #${bill.billid} cancelled. ${stockOutcome(result)} No customer on record.`);
       closeCancel();
     } catch (e) {
-      toast({ title: "Cancel failed", description: e.message, variant: "destructive" });
+      toast.error("Cancel failed", { description: e.message });
     } finally {
       setCancelSaving(false);
     }
@@ -436,10 +433,10 @@ export default function BillTable({ onEdit }) {
     try {
       const result = await runCancel(cancelBill, "return_payment");
       logActivity({ action: "update", entityType: "bill", entityId: cancelBill.bill_number || cancelBill.billid, summary: `Voided bill #${cancelBill.bill_number || "(no number)"} for ${customerName(cancelBill.customers)} (cash refund ${money(result.refund)}) — ${money(cancelBill.totalamount)}` });
-      toast({ title: `Bill #${cancelBill.billid} cancelled. Hand back ${formatINR(result.refund, 2)}. ${stockOutcome(result)}` });
+      toast.success(`Bill #${cancelBill.billid} cancelled. Hand back ${formatINR(result.refund, 2)}. ${stockOutcome(result)}`);
       closeCancel();
     } catch (e) {
-      toast({ title: "Cancel failed", description: e.message, variant: "destructive" });
+      toast.error("Cancel failed", { description: e.message });
     } finally {
       setCancelSaving(false);
     }
@@ -477,21 +474,17 @@ export default function BillTable({ onEdit }) {
           window.open(url, "_blank");
         }
       } catch (pdfErr) {
-        toast({
-          title: "Receipt PDF failed",
+        toast.error("Receipt PDF failed", {
           description: pdfErr?.message || "Bill is cancelled. Credit added.",
-          variant: "destructive",
         });
       }
 
       logActivity({ action: "update", entityType: "bill", entityId: cancelBill.bill_number || cancelBill.billid, summary: `Voided bill #${cancelBill.bill_number || "(no number)"} for ${customerName(cancelBill.customers)} (store credit ${money(creditAmount)})` });
-      toast({
-        title: `Bill #${billId} cancelled. ${formatINR(creditAmount, 2)} store credit added to ${customerDisplayName || "customer"}'s account.`,
-      });
+      toast.success(`Bill #${billId} cancelled. ${formatINR(creditAmount, 2)} store credit added to ${customerDisplayName || "customer"}'s account.`);
       closeCancel();
       setReceiptBill(null);
     } catch (e) {
-      toast({ title: "Cancel failed", description: e.message, variant: "destructive" });
+      toast.error("Cancel failed", { description: e.message });
     } finally {
       setCancelSaving(false);
     }
@@ -545,7 +538,7 @@ export default function BillTable({ onEdit }) {
       setConfirmOpen(false);
       setResolveOpen(true);
     } catch (e) {
-      toast({ title: "Could not read what the customer paid", description: e.message, variant: "destructive" });
+      toast.error("Could not read what the customer paid", { description: e.message });
     } finally {
       setCancelSaving(false);
     }
@@ -567,20 +560,20 @@ export default function BillTable({ onEdit }) {
       const { error } = await supabase.rpc("bill_delete_draft", { p_billid: billId });
       // Gone already (another window, or an earlier press whose reply was lost): keep it off the list.
       if (error?.message === "BILL_NOT_FOUND") {
-        toast({ title: `Bill #${billId} was already deleted` });
+        toast.success(`Bill #${billId} was already deleted`);
         return;
       }
       if (error) throw new Error(DELETE_ERRORS[error.message] || error.message);
 
       logActivity({ action: "delete", entityType: "bill", entityId: bill.bill_number || bill.billid, summary: `Deleted bill #${bill.bill_number || "(no number)"} for ${customerName(bill.customers)} — ${money(bill.totalamount)}` });
-      toast({ title: `Bill #${billId} deleted` });
+      toast.success(`Bill #${billId} deleted`);
     } catch (e) {
       // Revert optimistic removal
       setBills((prev) => {
         if (prev.some((b) => b.billid === billId)) return prev;
         return [...prev, bill].sort((a, b) => new Date(b.orderdate || 0) - new Date(a.orderdate || 0));
       });
-      toast({ title: "Delete failed", description: e.message, variant: "destructive" });
+      toast.error("Delete failed", { description: e.message });
     }
   };
 

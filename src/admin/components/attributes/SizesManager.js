@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../../lib/supabaseClient";
-import { useToast } from "../../../components/hooks/use-toast";
+import { toast } from "sonner";
 import { Input } from "../../../components/ui/input";
 import CustomDropdown from "../../../components/CustomDropdown";
 import {
@@ -11,7 +11,6 @@ import { SIZE_TYPES } from "../AddSizeDialog";
 // Curate the size vocabulary: edit label, type, inches, sort order per code.
 // Code is the FK-protected PK — read-only here; add new via AddSizeDialog.
 export default function SizesManager() {
-  const { toast } = useToast();
   const [sizes, setSizes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -24,7 +23,7 @@ export default function SizesManager() {
       .select("code, label, size_type, numeric_in, sort_order")
       .order("sort_order");
     if (error) {
-      toast({ variant: "destructive", title: "Load failed", description: error.message });
+      toast.error("Load failed", { description: error.message });
     } else {
       setSizes(data);
     }
@@ -44,7 +43,7 @@ export default function SizesManager() {
     const { error } = await supabase.from("sizes").update({ [field]: value }).eq("code", code);
     if (error) {
       setSizes((prev) => prev.map((s) => (s.code === code ? { ...s, [field]: prevValue } : s)));
-      toast({ variant: "destructive", title: "Update failed", description: error.message });
+      toast.error("Update failed", { description: error.message });
     }
   }
 

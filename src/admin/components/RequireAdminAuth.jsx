@@ -2,7 +2,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
-//import { useToast } from "../../components/hooks/use-toast";
 import {
   ADMIN_ROLES,
   NO_ADMIN_ACCESS,

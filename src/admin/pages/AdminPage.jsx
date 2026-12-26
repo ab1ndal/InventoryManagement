@@ -30,7 +30,7 @@ import {
   TabsTrigger,
   TabsContent,
 } from "../../components/ui/tabs";
-import { toast } from "../../components/hooks/use-toast";
+import { toast } from "sonner";
 import { formatINR } from "../../utility/formatCurrency";
 import { logActivity } from "../../lib/activityLog";
 
@@ -131,7 +131,7 @@ export function MonthlySales() {
       setRows(sorted);
     } catch (err) {
       console.error("Error fetching monthly sales:", err);
-      toast({ variant: "destructive", title: "Error", description: err.message });
+      toast.error("Error", { description: err.message });
       setLoadFailed(true);
     } finally {
       setLoading(false);
@@ -239,7 +239,7 @@ function UsersTab({ isSuperAdmin }) {
     } catch (error) {
       console.error("Error fetching users:", error);
       setError("Failed to fetch users. Please try again later.");
-      toast({ variant: "destructive", title: "Error", description: error.message });
+      toast.error("Error", { description: error.message });
     } finally {
       setLoading(false);
       isFetching.current = false;
@@ -263,10 +263,10 @@ function UsersTab({ isSuperAdmin }) {
       setUsers((prev) =>
         prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u))
       );
-      toast({ title: "Success", description: "Role updated." });
+      toast.success("Success", { description: "Role updated." });
     } catch (error) {
       console.error("Error updating role:", error);
-      toast({ variant: "destructive", title: "Error", description: "Failed to update role." });
+      toast.error("Error", { description: "Failed to update role." });
     }
   };
 
@@ -287,10 +287,10 @@ function UsersTab({ isSuperAdmin }) {
       setUsers((prev) =>
         prev.map((u) => (u.id === userId ? { ...u, is_active: !currentActive } : u))
       );
-      toast({ title: "Success", description: currentActive ? "User deactivated." : "User reactivated." });
+      toast.success("Success", { description: currentActive ? "User deactivated." : "User reactivated." });
     } catch (error) {
       console.error("Error toggling active:", error);
-      toast({ variant: "destructive", title: "Error", description: "Failed to update user status." });
+      toast.error("Error", { description: "Failed to update user status." });
     }
   };
 

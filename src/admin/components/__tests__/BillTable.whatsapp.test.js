@@ -45,9 +45,7 @@ jest.mock("../../../lib/supabaseClient", () => ({
   },
 }));
 jest.mock("../../../lib/activityLog", () => ({ logActivity: () => {} }));
-jest.mock("../../../components/hooks/use-toast", () => ({
-  useToast: () => ({ toast: () => {} }),
-}));
+jest.mock("sonner", () => ({ toast: { success: () => {}, error: () => {} } }));
 
 let waWindow;
 beforeEach(() => {
