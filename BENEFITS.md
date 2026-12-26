@@ -6,7 +6,7 @@ No sales, margin or customer figures: this repository is public.
 ## December 2026
 
 ### Bill and supplier screens no longer get into a mixed-up state ([#362](https://github.com/ab1ndal/InventoryManagement/pull/362))
-- If a bill or its customer does not load, the form says so and offers Retry. A customer's store credit can no longer be missed because their details failed to load.
+- If a bill or its customer does not load, the form says so and does not let the bill be saved. A customer's store credit can no longer be missed because their details failed to load.
 - A bill cannot be saved while a payment on it is still being recorded, or the other way round.
 - Adding a payment from a supplier's ledger no longer makes the next new transaction a payment too.
 

@@ -177,13 +177,15 @@ test("an older bill that cannot be brought back to its saved total says so", asy
   expect(mockWarnings).toContain("This older bill does not add up to its saved total");
 });
 
-test("a bill that did not load says so and can be tried again", async () => {
+test("a bill that did not load says so, cannot be saved, and opens cleanly next time", async () => {
   mockBill = savedBill();
   mockFail.bills = 1;
-  render(<BillingForm billId={330} open onOpenChange={() => {}} />);
+  const { rerender } = render(<BillingForm billId={330} open onOpenChange={() => {}} />);
   expect(await screen.findByText(/Bill did not load/)).toBeInTheDocument();
   expect(saveChanges()).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  rerender(<BillingForm billId={330} open={false} onOpenChange={() => {}} />);
+  rerender(<BillingForm billId={330} open onOpenChange={() => {}} />);
   await waitFor(() => expect(saveChanges()).toBeEnabled());
 });
 

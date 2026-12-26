@@ -249,9 +249,10 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const [customerDisplayText, setCustomerDisplayText] = useState("");
   // Names from the opened bill: it may list someone no longer in the active salespeople list.
   const [billSalespersonNames, setBillSalespersonNames] = useState({});
-  const [billLoad, setBillLoad] = useState("loading"); // "loading" | "ready" | "failed"
+  // "loading" | "ready" | "failed". A failed bill has no retry in place: closing the form resets it
+  // whole, while a retry would mix the bill with anything entered since.
+  const [billLoad, setBillLoad] = useState("loading");
   const billLoaded = billLoad === "ready";
-  const [billAttempt, setBillAttempt] = useState(0);
   // A reopened bill's lines as loaded, until the bill's offer has been split out of their discounts.
   const linesBeforeSplitRef = useRef(null);
   const [discountStatus, setDiscountStatus] = useState("loading"); // 'loading'|'ready'|'failed'
@@ -719,7 +720,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     return () => {
       superseded = true;
     };
-  }, [open, billId, billAttempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, billId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function applyCustomer(data) {
     const name = data ? `${data.first_name} ${data.last_name || ""}`.trim() : "";
@@ -806,12 +807,10 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     ? "ready"
     : customerLoad?.id === selectedCustomerId ? "failed" : "loading";
   const customerPending = customerStatus !== "ready";
-  const retryLoad = billPending
-    ? billLoad === "failed" && (() => setBillAttempt((n) => n + 1))
-    : customerStatus === "failed" && (() => {
-        setCustomerLoad(null);
-        setCustomerAttempt((n) => n + 1);
-      });
+  const retryCustomer = () => {
+    setCustomerLoad(null);
+    setCustomerAttempt((n) => n + 1);
+  };
   // Only when the date was changed here: older rows hold the database's clock, which can read a day
   // behind India, and must not stop an untouched bill from saving.
   const earliestPaymentDate = billPayments
@@ -838,7 +837,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const saveBlockedReason = billCancelled
     ? "Cancelled bill — create a new bill instead."
     : billPending
-    ? billLoad === "failed" ? "Bill did not load. Retry, or close and open it again." : "Loading bill…"
+    ? billLoad === "failed" ? "Bill did not load. Close it and open it again." : "Loading bill…"
     : discountsPending
       ? discountStatus === "failed"
         ? "Discounts did not load. Retry to save."
@@ -897,7 +896,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const requestClose = () => {
     // This form is reused for the next bill, which a save finishing late would close or lock.
     if (busy) {
-      toast.info("Still saving this bill", { description: "The window closes by itself when it is done." });
+      if (isAddingPayment) toast.info("Still recording the payment", { description: "Close the bill when it is done." });
+      else toast.info("Still saving this bill", { description: "The window closes by itself when it is done." });
       return;
     }
     // Everything is saved once the last photo is, though the form still differs from how it opened.
@@ -2470,8 +2470,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                       {saveBlockedReason}
                     </span>
                   )}
-                  {retryLoad && (
-                    <Button type="button" variant="outline" size="sm" className="ml-2" onClick={retryLoad}>
+                  {customerStatus === "failed" && !billPending && !discountsPending && (
+                    <Button type="button" variant="outline" size="sm" className="ml-2" onClick={retryCustomer}>
                       Retry
                     </Button>
                   )}

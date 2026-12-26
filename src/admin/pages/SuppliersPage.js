@@ -12,7 +12,8 @@ export default function SuppliersPage() {
   // The one dialog open: null | { name: "form", supplier } | { name: "ledger", supplier }
   // | { name: "transaction", supplier, type }.
   const [dialog, setDialog] = useState(null);
-  const closeDialog = () => setDialog(null);
+  // A slow save can finish after its dialog was closed and another opened, so each closes only itself.
+  const closeDialog = () => setDialog((current) => (current === dialog ? null : current));
   const closeAndRefresh = () => {
     closeDialog();
     setRefreshSignal((p) => p + 1);
