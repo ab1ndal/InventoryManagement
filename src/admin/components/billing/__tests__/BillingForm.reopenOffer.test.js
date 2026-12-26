@@ -27,6 +27,7 @@ let mockDiscountsGate;
 let mockEditReply;
 const mockEdits = [];
 const CUSTOMERS = {
+  8: { first_name: "Bela", last_name: "", phone: "888", store_credit: 0, discount_usage: [], exchanges: [] },
   7: { first_name: "Asha", last_name: "", phone: "999", store_credit: 0, discount_usage: [], exchanges: [] },
 };
 
@@ -61,6 +62,10 @@ const mockChain = (table) => {
   };
   return chain;
 };
+
+jest.mock("../CustomerSelector", () => ({ setSelectedCustomerId }) => (
+  <button type="button" onClick={() => setSelectedCustomerId(8)}>Stub other customer</button>
+));
 
 jest.mock("../../../../lib/supabaseClient", () => ({
   supabase: {
@@ -204,4 +209,23 @@ test("a finished bill ignores draft choices", async () => {
   mockBill = savedBill({ draft_credits: { store_credit: 0, voucher_code: "V9" } });
   await openAndSave();
   expect(mockUpdates).toEqual([]);
+});
+
+test.each([
+  ["their own", 7, 2200, ["Taken off this bill"], null],
+  ["anyone's", null, 2150, [], undefined],
+])("a draft moved to another customer keeps %s voucher and exchange only if it may", async (_, owner, total, warnings, cleared) => {
+  mockVoucher = { ...FREE_VOUCHER, customerid: owner };
+  mockExchanges = [{ exchangeid: 11, customerid: owner, credit_amount: 300, quantity: 1 }];
+  mockBill = savedBill({ ...DRAFT, draft_credits: { voucher_id: "V1", exchange_ids: [11] } });
+  const onSubmit = jest.fn();
+  render(<BillingForm billId={330} open onOpenChange={() => {}} onSubmit={onSubmit} />);
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
+  fireEvent.click(screen.getByText("Stub other customer"));
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
+  fireEvent.click(saveChanges());
+  await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+  expect(mockEdits[0].p_payload.bill).toMatchObject({ customerid: 8, totalamount: total });
+  expect(mockWarnings).toEqual(warnings);
+  expect(mockUpdates.map((u) => u.row.draft_credits)).toEqual(cleared === null ? [null] : []);
 });

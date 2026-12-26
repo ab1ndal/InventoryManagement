@@ -4,7 +4,7 @@ import { computeBillTotals, computeBalanceAdjustedTotals, priceItem, separateSav
 import { buildBillItemsPayload, computeStockDelta, describeStockShortfalls, backCalcDiscountPct, exchangedLineProblems, linesWithSavedIds, manualStockTake } from "./stockHelpers";
 import { isWebsiteMethod, paymentStatusAfterEdit, editExcess, excessCountsExchangeTwice, PAID_IN_FULL_TOLERANCE } from "./paymentHelpers";
 import { computeCreditsApplied, computeExchangeBalance } from "./exchangeHelpers";
-import { buildDraftCredits, exchangeCreditFrom, loadDraftCredits, voucherProblem } from "./draftCredits";
+import { belongsToOther, buildDraftCredits, exchangeCreditFrom, loadDraftCredits, voucherProblem } from "./draftCredits";
 import { BILL_STATUS, billStatusFields } from "../../lib/billStatus";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
@@ -141,7 +141,7 @@ async function applyStockChanges(changes, reason, ref, adjust = adjustStock) {
 // Everything the form needs about a customer, in one request.
 const CUSTOMER_SELECT =
   "first_name, last_name, phone, store_credit, discount_usage(code, billid), " +
-  "exchanges(exchangeid, credit_amount, quantity, product_name, bill_items(product_name, bills(bill_number)))";
+  "exchanges(exchangeid, customerid, credit_amount, quantity, product_name, bill_items(product_name, bills(bill_number)))";
 
 // Everything the form needs about a bill, in one request, so opening one costs one round trip.
 const BILL_SELECT =
@@ -396,10 +396,10 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   // Sync exchangeCreditProp into state when dialog opens
   useEffect(() => {
     if (open && exchangeCreditProp) {
-      setExchangeCredit(exchangeCreditProp);
+      setExchangeCredit({ ...exchangeCreditProp, customerId: prefilledCustomerId });
       setTrimToCredit(Boolean(exchangeCreditProp.trimToCredit));
     }
-  }, [open, exchangeCreditProp]);
+  }, [open, exchangeCreditProp, prefilledCustomerId]);
 
   // Auto-select prefilled customer for new bills
   useEffect(() => {
@@ -748,6 +748,29 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     );
   }
 
+  // A voucher or exchange credit is its owner's. bill_save refuses another customer's exchange but
+  // does not compare the voucher's owner, so both come off here when the bill changes customer.
+  function dropOthersCredit(customerId) {
+    if (isFinalizedBill) return;
+    const dropped = [];
+    if (appliedVoucher && !appliedVoucher.spent && belongsToOther(appliedVoucher.customerid, customerId)) {
+      setAppliedVoucher(null);
+      dropped.push(`voucher #${appliedVoucher.voucher_id}`);
+    }
+    if (exchangeCredit && belongsToOther(exchangeCredit.customerId, customerId)) {
+      setExchangeCredit(null);
+      setTrimToCredit(false);
+      setExchangeBalanceMode(null);
+      dropped.push("the exchange credit");
+    }
+    if (dropped.length > 0) {
+      toast.warning("Taken off this bill", {
+        description: `${dropped.join(" and ")} belongs to a different customer. Check the total.`,
+        duration: 20000,
+      });
+    }
+  }
+
   // Load what the form shows about a customer whenever the choice changes.
   useEffect(() => {
     if (!selectedCustomerId) {
@@ -759,6 +782,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       preloadedCustomerRef.current = null;
       return undefined;
     }
+    dropOthersCredit(selectedCustomerId);
     let superseded = false;
     supabase
       .from("customers")
@@ -1033,6 +1057,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       // Valid
       setAppliedVoucher({
         voucher_id: data.voucher_id,
+        customerid: data.customerid,
         value: Number(data.value ?? 0),
       });
       setVoucherCode("");
