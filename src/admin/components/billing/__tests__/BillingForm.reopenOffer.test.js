@@ -20,6 +20,7 @@ let mockBill;
 let mockVoucher;
 let mockVoucherBill;
 let mockDiscounts;
+let mockDiscountsGate;
 let mockEditReply;
 const mockEdits = [];
 const CUSTOMERS = {
@@ -49,7 +50,8 @@ const mockChain = (table) => {
         error: null,
       }),
     maybeSingle: () => Promise.resolve({ data: table === "vouchers" ? mockVoucher : null, error: null }),
-    then: (res, rej) => Promise.resolve({ data: table === "discounts" ? mockDiscounts : [], error: null }).then(res, rej),
+    then: (res, rej) => (table === "discounts" ? mockDiscountsGate : Promise.resolve())
+      .then(() => ({ data: table === "discounts" ? mockDiscounts : [], error: null })).then(res, rej),
   };
   return chain;
 };
@@ -85,6 +87,7 @@ beforeEach(() => {
   mockVoucher = null;
   mockVoucherBill = null;
   mockDiscounts = [{ id: 1, code: "FLAT500", type: "flat", value: 500, active: true }];
+  mockDiscountsGate = Promise.resolve();
   mockEditReply = { data: { billid: 330, excess: null }, error: null };
   clearBillingLookups();
 });
@@ -122,4 +125,20 @@ test("a finalized bill still counts the voucher spent on it, which cannot be rem
   expect(saved.bill).toMatchObject({ totalamount: 2150, net_amount: 2150 });
   expect(screen.getByText(/Voucher #V1: ₹50.00 applied/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Remove voucher" })).toBeNull();
+});
+
+test("a final price typed while the offers are loading is kept", async () => {
+  let release;
+  mockDiscountsGate = new Promise((resolve) => { release = resolve; });
+  mockBill = savedBill({ applied_codes: ["FLAT500"] });
+  render(<BillingForm billId={330} open onOpenChange={() => {}} />);
+  const price = await screen.findByLabelText("Final price for Kurti");
+  fireEvent.focus(price);
+  fireEvent.change(price, { target: { value: "600" } });
+  fireEvent.blur(price);
+  release();
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
+  expect(Number(screen.getByLabelText("Final price for Kurti").value)).toBe(600);
+  // The untouched line still has the offer's share split out of its discount.
+  expect(Number(screen.getByLabelText("Final price for Saree").value)).toBeCloseTo(1700, 1);
 });

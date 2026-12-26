@@ -240,8 +240,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   // Names from the opened bill: it may list someone no longer in the active salespeople list.
   const [billSalespersonNames, setBillSalespersonNames] = useState({});
   const [billLoaded, setBillLoaded] = useState(false);
-  // Stored discount of each reopened line, until the bill's offer has been split out of it.
-  const savedLineDiscountsRef = useRef(null);
+  // A reopened bill's lines as loaded, until the bill's offer has been split out of their discounts.
+  const linesBeforeSplitRef = useRef(null);
   const [discountStatus, setDiscountStatus] = useState("loading"); // 'loading'|'ready'|'failed'
   const [discountAttempt, setDiscountAttempt] = useState(0);
   const [loadedCustomerId, setLoadedCustomerId] = useState(null);
@@ -379,7 +379,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       setBillPaymentStatus("draft");
       setBillPayments([]);
       savedItemIdsRef.current = new Set();
-      savedLineDiscountsRef.current = null;
+      linesBeforeSplitRef.current = null;
       setExchangedById({});
       setExchangeCreditGiven(0);
       setAddPaymentAmount("");
@@ -458,12 +458,27 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           ? { ...d, savedOnBill: true, savedOnBillOnly: discountPeriod(d, offerDate) !== "running" }
           : d,
       );
-      if (savedLineDiscountsRef.current) {
-        const savedLineDiscounts = savedLineDiscountsRef.current;
-        savedLineDiscountsRef.current = null;
-        const split = (list) =>
-          separateSavedOffer(list, savedLineDiscounts, chosenCodes, [...keptOnBill, ...savedDiscounts]);
+      if (linesBeforeSplitRef.current) {
+        const loaded = linesBeforeSplitRef.current;
+        linesBeforeSplitRef.current = null;
+        const { items: splitItems, drift } = separateSavedOffer(
+          loaded.items, loaded.discounts, chosenCodes, [...keptOnBill, ...savedDiscounts],
+        );
+        const pctById = new Map(
+          loaded.items.map((it, i) => [it._id, { loaded: it.quickDiscountPct, split: splitItems[i].quickDiscountPct }]),
+        );
+        // A discount staff changed while the offers were still loading is theirs, so it stays.
+        const split = (list) => list.map((it) => {
+          const pct = pctById.get(it._id);
+          return pct && it.quickDiscountPct === pct.loaded ? { ...it, quickDiscountPct: pct.split } : it;
+        });
         setItems(split);
+        if (Math.abs(drift) > 1) {
+          toast.warning("The offer on this bill has changed since it was saved", {
+            description: `The total shown is about ${billMoney(Math.abs(drift))} ${drift > 0 ? "more" : "less"} than the saved bill. Check it before saving.`,
+            duration: 20000,
+          });
+        }
         // Not an edit by staff, so the form must not think it has unsaved changes.
         for (const ref of [cleanSnapshotRef, cleanPricingRef]) {
           if (ref.current === null) continue;
@@ -623,9 +638,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         if (superseded) return;
 
         savedItemIdsRef.current = new Set(billItems.map((bi) => String(bi.bill_item_id)));
-        savedLineDiscountsRef.current = Object.fromEntries(
-          billItems.map((bi) => [String(bi.bill_item_id), Number(bi.discount_total || 0)]),
-        );
         const exchanged = {};
         let creditGiven = 0;
         for (const bi of billItems) {
@@ -639,40 +651,43 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         setExchangeCreditGiven(creditGiven);
 
         // Reconstruct items — product_code in DB stores the BC-format productid for inventory items
-        setItems(
-          billItems.map((bi) => ({
-            _id: String(bi.bill_item_id),
-            source: bi.variantid ? "inventory" : "manual",
-            variantid: bi.variantid || null,
-            productid: bi.product_code || null,
-            product_name: bi.product_name || "",
-            category: bi.category || null,
-            categoryid: bi.category || null,
-            cost_price: bi.cost_price ?? null,
-            quantity: bi.quantity,
-            unit_type: bi.unit_type || "piece",
-            mrp: bi.mrp,
-            alteration_charge: bi.alteration_charge || 0,
-            quickDiscountPct: backCalcDiscountPct(
-              bi.discount_total,
-              bi.mrp,
-              bi.quantity,
-            ),
-            gstRate: bi.gst_rate ?? 18,
-            stitchType:
-              bi.stitch_type ||
-              (Number(bi.gst_rate) === 18 ? "stitched" : "unstitched"),
-            size:
-              bi.productsizecolors?.size ||
-              manualSizeColorOf(bi).size ||
-              null,
-            color:
-              bi.productsizecolors?.color ||
-              manualSizeColorOf(bi).color ||
-              null,
-            salesperson_id: bi.salesperson_id || null,
-          })),
-        );
+        const loadedItems = billItems.map((bi) => ({
+          _id: String(bi.bill_item_id),
+          source: bi.variantid ? "inventory" : "manual",
+          variantid: bi.variantid || null,
+          productid: bi.product_code || null,
+          product_name: bi.product_name || "",
+          category: bi.category || null,
+          categoryid: bi.category || null,
+          cost_price: bi.cost_price ?? null,
+          quantity: bi.quantity,
+          unit_type: bi.unit_type || "piece",
+          mrp: bi.mrp,
+          alteration_charge: bi.alteration_charge || 0,
+          quickDiscountPct: backCalcDiscountPct(
+            bi.discount_total,
+            bi.mrp,
+            bi.quantity,
+          ),
+          gstRate: bi.gst_rate ?? 18,
+          stitchType:
+            bi.stitch_type ||
+            (Number(bi.gst_rate) === 18 ? "stitched" : "unstitched"),
+          size:
+            bi.productsizecolors?.size ||
+            manualSizeColorOf(bi).size ||
+            null,
+          color:
+            bi.productsizecolors?.color ||
+            manualSizeColorOf(bi).color ||
+            null,
+          salesperson_id: bi.salesperson_id || null,
+        }));
+        linesBeforeSplitRef.current = {
+          items: loadedItems,
+          discounts: Object.fromEntries(billItems.map((bi) => [String(bi.bill_item_id), Number(bi.discount_total || 0)])),
+        };
+        setItems(loadedItems);
         // Set only on success: saving a half-loaded bill would overwrite the real one.
         setBillLoaded(true);
       } catch (e) {

@@ -13,7 +13,7 @@ const saveAndReopen = (items, codes, discounts, docType) => {
   const reopened = items.map((it, i) => ({
     ...it, quickDiscountPct: backCalcDiscountPct(rows[i].discount_total, it.mrp, it.quantity),
   }));
-  const split = separateSavedOffer(reopened, saved, codes, discounts);
+  const { items: split } = separateSavedOffer(reopened, saved, codes, discounts);
   return { before, after: computeBillTotals(split, codes, discounts, 0, 0, docType), split };
 };
 
@@ -54,12 +54,26 @@ describe.each(["bos", "invoice"])("reopening a saved %s with an offer", (docType
 test("an offer stored on one line only (an online order) keeps the total", () => {
   const items = [line("a", 110), line("b", 500, { quickDiscountPct: 100 })];
   const discounts = [{ code: "X", type: "flat", value: 500 }];
-  const split = separateSavedOffer(items, { a: 0, b: 500 }, ["X"], discounts);
+  const { items: split } = separateSavedOffer(items, { a: 0, b: 500 }, ["X"], discounts);
   expect(computeBillTotals(split, ["X"], discounts, 0, 0, "bos").grandTotal).toBeCloseTo(110, 2);
 });
 
 test("a bill whose offer is worth nothing is left exactly as it was", () => {
   const items = [line("a", 1000, { quickDiscountPct: 12.345 })];
-  expect(separateSavedOffer(items, { a: 123.45 }, ["X"], [{ code: "X", type: "percentage", value: 0 }])).toBe(items);
-  expect(separateSavedOffer(items, { a: 123.45 }, [], [])).toBe(items);
+  expect(separateSavedOffer(items, { a: 123.45 }, ["X"], [{ code: "X", type: "percentage", value: 0 }]).items).toBe(items);
+  expect(separateSavedOffer(items, { a: 123.45 }, [], []).items).toBe(items);
+});
+
+test("an offer whose minimum the saved bill did not meet is not taken off on reopening", () => {
+  const discounts = [{ code: "X", type: "flat", value: 500, min_total: 2000 }];
+  const { before, after } = saveAndReopen([line("a", 2100, { quickDiscountPct: (200 / 2100) * 100 })], ["X"], discounts, "bos");
+  expect(before.grandTotal).toBe(1900);
+  expect(after.grandTotal).toBeCloseTo(1900, 2);
+});
+
+test("an offer made bigger after the bill was saved reports how far the total moved", () => {
+  const saved = { a: 100 };
+  const items = [line("a", 1000, { quickDiscountPct: 10 })];
+  expect(separateSavedOffer(items, saved, ["X"], [{ code: "X", type: "flat", value: 100 }]).drift).toBeCloseTo(0, 2);
+  expect(separateSavedOffer(items, saved, ["X"], [{ code: "X", type: "flat", value: 400 }]).drift).toBeCloseTo(-300, 2);
 });

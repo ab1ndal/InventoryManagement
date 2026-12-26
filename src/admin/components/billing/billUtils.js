@@ -244,7 +244,8 @@ function applyOverallDiscounts(items, codes, allDiscounts) {
  *
  * @param {Array} items - reopened lines, quickDiscountPct holding the whole stored discount
  * @param {Object} savedDiscounts - stored discount_total by line _id
- * @returns {Array} the same array when there is no offer amount to split out
+ * @returns {{ items: Array, drift: number }} drift is how far the bill still lands from its saved
+ *   amount, which happens when the offer's terms changed after it was saved
  */
 export function separateSavedOffer(items, savedDiscounts, codes, allDiscounts) {
   const lines = items.map((it) => {
@@ -272,17 +273,30 @@ export function separateSavedOffer(items, savedDiscounts, codes, allDiscounts) {
     return room > 0 ? amounts.map((a, i) => a + ((lines[i].full - a) * missing) / room) : amounts;
   };
 
-  // From the undiscounted bill downwards, so an offer with a minimum total still qualifies.
-  let result = withPreOffer(lines.map((l) => l.full));
-  let offer = applyOverallDiscounts(result, codes, allDiscounts);
-  if (offer <= 0) return items;
-  for (let i = 0; i < 500; i += 1) {
-    result = withPreOffer(spread(Math.min(full, net + offer)));
-    const next = applyOverallDiscounts(result, codes, allDiscounts);
-    if (Math.abs(next - offer) < 0.005) break;
-    offer = next;
+  // Only an answer that brings the bill back to its saved amount is right. An offer can have more
+  // than one: a minimum total met before the line discounts may not be met after them, in which case
+  // the bill was saved without the offer and its lines are already correct.
+  let best = null;
+  const consider = (candidate) => {
+    const offer = applyOverallDiscounts(candidate, codes, allDiscounts);
+    const drift = sum(candidate.map((it) => priceItem(it).withCharges)) - offer - net;
+    if (!best || Math.abs(drift) < Math.abs(best.drift) - 0.02) best = { items: candidate, drift };
+    return offer;
+  };
+  const undiscounted = withPreOffer(lines.map((l) => l.full));
+  const largestOffer = applyOverallDiscounts(undiscounted, codes, allDiscounts);
+  if (largestOffer <= 0) return { items, drift: 0 };
+  // Down from the largest offer, then up from none.
+  for (const start of [largestOffer, 0]) {
+    let offer = start;
+    for (let i = 0; i < 200; i += 1) {
+      const next = consider(withPreOffer(spread(Math.min(full, net + offer))));
+      if (Math.abs(next - offer) < 0.005) break;
+      offer = next;
+    }
   }
-  return result;
+  consider(items);
+  return best;
 }
 
 /**
