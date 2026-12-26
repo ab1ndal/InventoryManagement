@@ -116,7 +116,7 @@ function toBase64(bytes: Uint8Array): string {
 
 const isImage = (item: DriveItem) => item.mimeType.startsWith("image/");
 
-const FOLDER_LINK_RE = /^https:\/\/drive\.google\.com\/(?:drive\/folders\/|open\?id=)([A-Za-z0-9_-]+)(?:[?&].*)?$/;
+const FOLDER_LINK_RE = /^https:\/\/drive\.google\.com\/(?:drive\/(?:u\/\d+\/)?folders\/|open\?id=)([A-Za-z0-9_-]+)(?:[?&].*)?$/;
 
 /** The folder id in a Drive folder link (.../drive/folders/<id> or .../open?id=<id>), or null. */
 export function folderIdFromUrl(url: string | null): string | null {

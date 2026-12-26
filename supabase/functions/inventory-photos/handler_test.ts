@@ -532,11 +532,12 @@ Deno.test("trash of a hand-added photo is 409 hand_added: only its owner can del
   }
 });
 
-Deno.test("folderIdFromUrl reads both folder link styles and refuses anything else", () => {
+Deno.test("folderIdFromUrl reads every folder link style and refuses anything else", () => {
   for (const url of [
     "https://drive.google.com/drive/folders/ab_1-2",
     "https://drive.google.com/drive/folders/ab_1-2?usp=drive_link",
     "https://drive.google.com/open?id=ab_1-2&usp=drive_fs",
+    "https://drive.google.com/drive/u/1/folders/ab_1-2",
   ]) assertEquals(folderIdFromUrl(url), "ab_1-2");
   for (const url of [null, "", "https://drive.google.com/file/d/ab/view", "https://evil.test/drive/folders/ab"]) {
     assertEquals(folderIdFromUrl(url), null);
