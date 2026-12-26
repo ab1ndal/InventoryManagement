@@ -114,7 +114,7 @@ export default function ColorsManager() {
                 type="color"
                 value={f.hex || "#000000"}
                 onChange={(e) => updateHex(f.family, e.target.value)}
-                className="h-6 w-6 rounded border p-0"
+                className="h-6 w-6 phone:size-11 rounded border p-0"
                 title={`Edit ${f.family} hex`}
               />
               <span>{f.family}</span>
@@ -126,7 +126,7 @@ export default function ColorsManager() {
             type="color"
             value={newHex}
             onChange={(e) => setNewHex(e.target.value)}
-            className="h-8 w-8 rounded border p-0"
+            className="h-8 w-8 shrink-0 phone:size-11 rounded border p-0"
           />
           <Input
             value={newFamily}
@@ -139,7 +139,7 @@ export default function ColorsManager() {
       </div>
 
       {/* Codes */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 phone:flex-wrap">
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -160,7 +160,7 @@ export default function ColorsManager() {
       </div>
 
       <div className="rounded-md border">
-        <Table>
+        <Table className="phone-cards">
           <TableHeader>
             <TableRow>
               <TableHead className="w-48">Color</TableHead>
@@ -170,7 +170,7 @@ export default function ColorsManager() {
           <TableBody>
             {shown.map((c) => (
               <TableRow key={c.code}>
-                <TableCell className="font-medium">{c.code}</TableCell>
+                <TableCell className="phone-title font-medium">{c.code}</TableCell>
                 <TableCell>
                   <FamilyChips
                     families={familyNames}

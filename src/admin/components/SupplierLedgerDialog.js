@@ -49,7 +49,7 @@ function LineItemProductLink({ lineItem, onLinked }) {
   if (!editing) {
     return (
       <span
-        className="text-blue-600 hover:underline cursor-pointer text-xs"
+        className="text-blue-600 hover:underline cursor-pointer text-xs phone:py-3 phone:text-sm"
         onClick={() => setEditing(true)}
       >
         {lineItem.product_id ?? "Link product"}
@@ -63,12 +63,12 @@ function LineItemProductLink({ lineItem, onLinked }) {
         value={value}
         onChange={(e) => setValue(e.target.value.toUpperCase())}
         placeholder="BC25001"
-        className="h-6 text-xs w-24 uppercase"
+        className="h-6 text-xs w-24 uppercase phone:h-11 phone:w-28"
         autoFocus
         onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(false); }}
       />
-      <button onClick={save} disabled={saving} className="text-green-600 hover:text-green-800 text-xs font-medium">✓</button>
-      <button onClick={() => setEditing(false)} className="text-gray-400 hover:text-gray-600 text-xs">✕</button>
+      <button onClick={save} disabled={saving} aria-label="Save" className="text-green-600 hover:text-green-800 text-xs font-medium phone:size-11">✓</button>
+      <button onClick={() => setEditing(false)} aria-label="Cancel" className="text-gray-400 hover:text-gray-600 text-xs phone:size-11">✕</button>
     </span>
   );
 }
@@ -167,7 +167,7 @@ export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onA
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl bg-white rounded-lg shadow-xl p-6 max-h-[90vh] flex flex-col">
+      <DialogContent className="max-w-4xl bg-white rounded-lg shadow-xl p-6 phone:p-4 max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>Ledger — {supplier?.name}</DialogTitle>
           <DialogDescription>
@@ -175,7 +175,7 @@ export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onA
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex gap-2 mt-2">
+        <div className="flex flex-wrap gap-2 mt-2">
           <Button size="sm" onClick={() => onAddTransaction?.("bill")}>+ Bill</Button>
           <Button size="sm" variant="outline" onClick={() => onAddTransaction?.("payment")}>+ Payment</Button>
           <Button size="sm" variant="outline" onClick={() => onAddTransaction?.("advance")}>+ Advance</Button>
@@ -190,8 +190,8 @@ export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onA
           </div>
         ) : (
           <>
-            <div className="flex-1 min-h-0 overflow-auto border rounded-md">
-              <table className="min-w-full text-sm">
+            <div className="flex-1 min-h-0 overflow-auto border rounded-md phone:flex-none phone:overflow-visible">
+              <table className="phone-cards min-w-full text-sm">
                 <thead className="bg-gray-100 sticky top-0">
                   <tr>
                     <th className="p-2 text-left font-semibold">Date</th>
@@ -206,15 +206,15 @@ export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onA
                   {rows.map((row) => (
                     <React.Fragment key={row.transaction_id}>
                       <tr
-                        className={`border-t hover:bg-gray-50 cursor-pointer ${expandedRow === row.transaction_id ? "bg-blue-50" : ""}`}
+                        className={`phone-title-first border-t hover:bg-gray-50 cursor-pointer ${expandedRow === row.transaction_id ? "bg-blue-50" : ""}`}
                         onClick={() => setExpandedRow(expandedRow === row.transaction_id ? null : row.transaction_id)}
                       >
-                        <td className="p-2 whitespace-nowrap text-muted-foreground text-xs">
+                        <td data-label="Date" className="p-2 whitespace-nowrap text-muted-foreground text-xs">
                           {row.type === "opening"
                             ? (row.opening_balance_date ? formatDate(row.opening_balance_date) : "—")
                             : formatDate(row.transaction_date)}
                         </td>
-                        <td className="p-2">
+                        <td className="phone-title p-2">
                           {row.type === "opening" ? (
                             <span className="text-xs text-muted-foreground italic">Opening Balance</span>
                           ) : (
@@ -234,16 +234,16 @@ export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onA
                             </Badge>
                           )}
                         </td>
-                        <td className="p-2 text-xs text-muted-foreground">
+                        <td data-label="Invoice" className={`p-2 text-xs text-muted-foreground ${row.invoice_number ? "" : "phone-hide"}`}>
                           {row.invoice_number || "—"}
                         </td>
-                        <td className="p-2 text-right tabular-nums text-red-600">
+                        <td data-label="Debit (Bill)" className={`p-2 text-right tabular-nums text-red-600 ${row.type === "bill" ? "" : "phone-hide"}`}>
                           {row.type === "bill" ? formatINR(row.amount, 2) : ""}
                         </td>
-                        <td className="p-2 text-right tabular-nums text-green-600">
+                        <td data-label="Credit (Paid)" className={`p-2 text-right tabular-nums text-green-600 ${row.type === "bill" || row.type === "opening" ? "phone-hide" : ""}`}>
                           {row.type !== "bill" ? formatINR(row.amount, 2) : ""}
                         </td>
-                        <td className={`p-2 text-right tabular-nums ${balanceClass(row.running)}`}>
+                        <td data-label="Balance" className={`p-2 text-right tabular-nums ${balanceClass(row.running)}`}>
                           {formatINR(row.running, 2)}
                         </td>
                       </tr>
@@ -279,7 +279,7 @@ export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onA
                                   )}
                                 </div>
                                 {row.supplier_bill_line_items?.length > 0 && (
-                                  <table className="min-w-full border rounded text-xs mt-1">
+                                  <table className="phone-cards min-w-full border rounded text-xs mt-1 bg-white">
                                     <thead className="bg-gray-100">
                                       <tr>
                                         <th className="p-1 text-left">Description</th>
@@ -295,14 +295,14 @@ export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onA
                                     <tbody>
                                       {row.supplier_bill_line_items.map((li) => (
                                         <tr key={li.line_item_id} className="border-t">
-                                          <td className="p-1">{li.description}</td>
-                                          <td className="p-1 text-muted-foreground">{li.hsn_code || "—"}</td>
-                                          <td className="p-1 text-right">{li.qty}</td>
-                                          <td className="p-1">{li.unit || "—"}</td>
-                                          <td className="p-1 text-right">{li.discount_pct ? `${li.discount_pct}%` : "—"}</td>
-                                          <td className="p-1 text-right">{formatINR(li.unit_price, 2)}</td>
-                                          <td className="p-1 text-right font-medium">{formatINR(li.amount, 2)}</td>
-                                          <td className="p-1">
+                                          <td className="phone-title p-1">{li.description}</td>
+                                          <td data-label="HSN" className="p-1 text-muted-foreground">{li.hsn_code || "—"}</td>
+                                          <td data-label="Qty" className="p-1 text-right">{li.qty}</td>
+                                          <td data-label="Unit" className="p-1">{li.unit || "—"}</td>
+                                          <td data-label="Disc %" className="p-1 text-right">{li.discount_pct ? `${li.discount_pct}%` : "—"}</td>
+                                          <td data-label="Price" className="p-1 text-right">{formatINR(li.unit_price, 2)}</td>
+                                          <td data-label="Amount" className="p-1 text-right font-medium">{formatINR(li.amount, 2)}</td>
+                                          <td data-label="Product" className="p-1">
                                             <LineItemProductLink
                                               lineItem={li}
                                               onLinked={(updated) => handleLineItemLinked(row.transaction_id, updated)}
@@ -331,7 +331,7 @@ export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onA
 
             {/* Footer summary bar */}
             <div className="border-t pt-3 mt-2 flex justify-between items-center text-sm flex-wrap gap-2">
-              <div className="flex gap-6 text-muted-foreground">
+              <div className="flex flex-wrap gap-x-6 gap-y-1 text-muted-foreground">
                 <span>Total Billed: <span className="font-semibold text-red-600">{formatINR(summary.totalBilled, 2)}</span></span>
                 <span>Total Paid: <span className="font-semibold text-green-600">{formatINR(summary.totalPaid, 2)}</span></span>
               </div>

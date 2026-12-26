@@ -64,7 +64,7 @@ export default function SizesManager() {
         className="max-w-xs"
       />
       <div className="rounded-md border">
-        <Table>
+        <Table className="phone-cards">
           <TableHeader>
             <TableRow>
               <TableHead className="w-32">Code</TableHead>
@@ -77,14 +77,16 @@ export default function SizesManager() {
           <TableBody>
             {shown.map((s) => (
               <TableRow key={s.code}>
-                <TableCell className="font-medium">{s.code}</TableCell>
-                <TableCell>
+                <TableCell className="phone-title font-medium">{s.code}</TableCell>
+                <TableCell data-label="Label">
                   <Input
+                    aria-label={`Label ${s.code}`}
+                    className="phone:w-48"
                     defaultValue={s.label}
                     onBlur={(e) => e.target.value !== s.label && patch(s.code, "label", e.target.value)}
                   />
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Type" className="phone:[&>*]:min-w-0">
                   <CustomDropdown
                     value={s.size_type}
                     onChange={(v) => v !== s.size_type && patch(s.code, "size_type", v)}
@@ -92,8 +94,10 @@ export default function SizesManager() {
                     placeholder="Type"
                   />
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Inches">
                   <Input
+                    aria-label={`Inches ${s.code}`}
+                    className="phone:w-28"
                     type="number"
                     defaultValue={s.numeric_in ?? ""}
                     onBlur={(e) => {
@@ -102,8 +106,10 @@ export default function SizesManager() {
                     }}
                   />
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Order">
                   <Input
+                    aria-label={`Order ${s.code}`}
+                    className="phone:w-28"
                     type="number"
                     defaultValue={s.sort_order}
                     onBlur={(e) => {

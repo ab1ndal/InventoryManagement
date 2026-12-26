@@ -70,7 +70,7 @@ export default function SalespersonTable({ refresh }) {
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border text-sm">
+      <table className="phone-cards w-full border text-sm">
         <thead className="bg-muted">
           <tr>
             <th className="px-3 py-2 text-left w-8">#</th>
@@ -84,13 +84,14 @@ export default function SalespersonTable({ refresh }) {
           {salespersons.map((s) => {
             const isEditing = editingId === s.salesperson_id;
             return (
-              <tr key={s.salesperson_id} className="border-t hover:bg-gray-50">
-                <td className="px-3 py-2 text-muted-foreground font-mono text-xs">
+              <tr key={s.salesperson_id} className="phone-title-first border-t hover:bg-gray-50">
+                <td data-label="#" className="px-3 py-2 text-muted-foreground font-mono text-xs">
                   {s.salesperson_id}
                 </td>
-                <td className="px-3 py-2">
+                <td className="phone-title px-3 py-2">
                   {isEditing ? (
                     <Input
+                      aria-label="Name"
                       value={editValues.name}
                       onChange={(e) => setEditValues((v) => ({ ...v, name: e.target.value }))}
                       className="h-8 text-sm"
@@ -100,9 +101,10 @@ export default function SalespersonTable({ refresh }) {
                     <span className="font-medium">{s.name}</span>
                   )}
                 </td>
-                <td className="px-3 py-2">
+                <td data-label="Date Hired" className="px-3 py-2">
                   {isEditing ? (
                     <Input
+                      aria-label="Date hired"
                       type="date"
                       value={editValues.date_hired}
                       onChange={(e) => setEditValues((v) => ({ ...v, date_hired: e.target.value }))}
@@ -114,10 +116,11 @@ export default function SalespersonTable({ refresh }) {
                     </span>
                   )}
                 </td>
-                <td className="px-3 py-2 text-center">
+                <td data-label="Status" className="px-3 py-2 text-center">
                   {isEditing ? (
                     <div className="flex items-center justify-center gap-2">
                       <input
+                        aria-label="Active"
                         type="checkbox"
                         checked={editValues.active}
                         onChange={(e) => setEditValues((v) => ({ ...v, active: e.target.checked }))}
@@ -137,13 +140,14 @@ export default function SalespersonTable({ refresh }) {
                 </td>
                 <td className="px-3 py-2 text-center">
                   {isEditing ? (
-                    <div className="flex justify-center gap-1">
+                    <div className="flex justify-center gap-1 phone:justify-start">
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => saveEdit(s.salesperson_id)}
                         disabled={saving}
-                        className="group"
+                        aria-label="Save"
+                        className="group phone:size-11"
                       >
                         <Check className="h-4 w-4 text-green-500 group-hover:text-green-700 transition-colors duration-200" />
                       </Button>
@@ -152,7 +156,8 @@ export default function SalespersonTable({ refresh }) {
                         size="sm"
                         onClick={cancelEdit}
                         disabled={saving}
-                        className="group"
+                        aria-label="Cancel"
+                        className="group phone:size-11"
                       >
                         <X className="h-4 w-4 text-gray-400 group-hover:text-gray-700 transition-colors duration-200" />
                       </Button>
@@ -162,7 +167,8 @@ export default function SalespersonTable({ refresh }) {
                       variant="outline"
                       size="sm"
                       onClick={() => startEdit(s)}
-                      className="group"
+                      aria-label={`Edit ${s.name}`}
+                      className="group phone:size-11"
                     >
                       <Pencil className="h-4 w-4 text-yellow-500 group-hover:text-blue-500 transition-colors duration-200" />
                     </Button>

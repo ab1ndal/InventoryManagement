@@ -15,7 +15,7 @@ export default function FamilyChips({ families, selected, onToggle, hexMap }) {
             type="button"
             onClick={() => onToggle(f)}
             aria-pressed={on}
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 phone:min-h-9 phone:px-3 text-xs font-medium transition ${
               on
                 ? "bg-blue-600 text-white border-blue-600"
                 : "bg-white text-gray-600 border-gray-300 hover:border-gray-400"
