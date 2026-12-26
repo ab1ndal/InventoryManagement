@@ -80,6 +80,8 @@ const InvoiceView = forwardRef(function InvoiceView(
     billPayments = [],
     paymentStatus = "finalized",
     docType = "invoice",
+    // An older Bill of Supply whose total includes GST: its line amounts must include it too.
+    totalIncludesGst = false,
     isOnlineOrder = false,
     // Reprint of a finalized bill: per-line numbers and discount breakdown come
     // from what was persisted (see rehydrateBill.js) instead of being re-derived.
@@ -160,7 +162,7 @@ const InvoiceView = forwardRef(function InvoiceView(
       taxable: garmentTaxable + alteration / 1.05,
       cgst,
       sgst,
-      bosAmount: adjustedTaxable, // value + full alteration, no GST
+      bosAmount: totalIncludesGst ? lineGross : adjustedTaxable, // value + full alteration, no GST
     };
   });
 

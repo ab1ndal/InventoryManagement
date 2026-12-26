@@ -6,8 +6,9 @@ import { clearBillingLookups } from "../billingLookups";
 // already inside each stored line discount, and a spent voucher is recorded only on the voucher.
 
 const mockToasts = [];
+const mockWarnings = [];
 jest.mock("sonner", () => ({
-  toast: { error: (title) => mockToasts.push(title), success: () => {}, warning: () => {} },
+  toast: { error: (title) => mockToasts.push(title), success: () => {}, warning: (title) => mockWarnings.push(title) },
 }));
 
 Object.defineProperty(global, "crypto", {
@@ -83,6 +84,7 @@ const saveChanges = () => screen.getByRole("button", { name: /^Save (Changes|Dra
 
 beforeEach(() => {
   mockToasts.length = 0;
+  mockWarnings.length = 0;
   mockEdits.length = 0;
   mockVoucher = null;
   mockVoucherBill = null;
@@ -141,4 +143,29 @@ test("a final price typed while the offers are loading is kept", async () => {
   expect(Number(screen.getByLabelText("Final price for Kurti").value)).toBe(600);
   // The untouched line still has the offer's share split out of its discount.
   expect(Number(screen.getByLabelText("Final price for Saree").value)).toBeCloseTo(1700, 1);
+});
+
+// From before July 2026: marked Bill of Supply, but GST is in the total.
+const olderBill = (over) => savedBill({
+  totalamount: 1050, gst_total: 50, payment_amount: 1050, net_amount: null,
+  bill_items: [{ bill_item_id: 11, product_name: "Kurti", quantity: 1, mrp: 1295, discount_total: 295, gst_rate: 5, gst_amount: 50, total: 1050, stitch_type: "stitched" }],
+  ...over,
+});
+
+test("an older bill with GST in its total keeps that total and its GST when saved again", async () => {
+  mockBill = olderBill();
+  const saved = await openAndSave();
+  expect(saved.bill).toMatchObject({ totalamount: 1050, gst_total: 50 });
+  expect(saved.bill).not.toHaveProperty("document_type");
+  expect(saved.items[0]).toMatchObject({ gst_rate: 5, gst_amount: 50, total: 1050 });
+  expect(screen.getAllByText("Bill of Supply").length).toBeGreaterThan(1); // the switch and the printed title
+  expect(screen.queryByText("Tax Invoice", { selector: "strong" })).toBeNull();
+  expect(mockWarnings).toEqual([]);
+});
+
+test("an older bill that cannot be brought back to its saved total says so", async () => {
+  mockBill = olderBill({ totalamount: 1055.14 });
+  render(<BillingForm billId={330} open onOpenChange={() => {}} />);
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
+  expect(mockWarnings).toContain("This older bill does not add up to its saved total");
 });

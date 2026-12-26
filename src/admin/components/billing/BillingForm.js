@@ -145,7 +145,7 @@ const CUSTOMER_SELECT =
 // Everything the form needs about a bill, in one request, so opening one costs one round trip.
 const BILL_SELECT =
   "orderdate, customerid, notes, payment_amount, final_amount, saleslocationid, salesmethodid, bill_number, " +
-  "finalized, pdf_url, paymentstatus, stock_reduced, net_amount, totalamount, store_credit_used, exchange_credit_used, exchange_source_bill, " +
+  "finalized, pdf_url, paymentstatus, stock_reduced, net_amount, totalamount, gst_total, store_credit_used, exchange_credit_used, exchange_source_bill, " +
   `document_type, applied_codes, customers(${CUSTOMER_SELECT}), ` +
   "bill_payments(payment_id, amount, kind, salesmethodid, recorded_at, notes, salesmethods(methodname)), " +
   "bill_items(*, productsizecolors(size, color), exchanges(quantity, credit_amount)), " +
@@ -215,6 +215,10 @@ function isAutoApplyEligible(d, items, billDate) {
 export default function BillingForm({ billId, open, onOpenChange, onSubmit, exchangeCredit: exchangeCreditProp = null, prefilledCustomerId = null }) {
   const [items, setItems] = useState([]);
   const [docType, setDocType] = useState('bos'); // 'bos' (default) | 'invoice'
+  // Bills from before the Bill of Supply was added (July 2026) were all marked as one, but their
+  // totals include GST. They keep their title and are priced with GST, or saving would lower them.
+  const [totalIncludesGst, setTotalIncludesGst] = useState(false);
+  const priceType = totalIncludesGst ? 'invoice' : docType;
   const [isFinalizedBill, setIsFinalizedBill] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
   const [notes, setNotes] = useState("");
@@ -371,6 +375,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       setBackdatedDate(billId ? "" : todayIST());
       setBillSalespersonNames({});
       setBillLoaded(false);
+      setTotalIncludesGst(false);
       setDiscountStatus("loading");
       setDiscountsOpen(false);
       setDiscardOpen(false);
@@ -555,6 +560,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         setLoadedBillDate(savedBillDate);
         setEffectiveBillNumber(bill.bill_number || null);
         setDocType(bill.document_type || 'bos');
+        const pricedWithGst = (bill.document_type || 'bos') === 'bos' && Number(bill.gst_total || 0) > 0;
+        setTotalIncludesGst(pricedWithGst);
         setIsFinalizedBill(!!bill.finalized);
         setIsBackdated(bill.stock_reduced === false);
         setStockChoiceLocked(true);
@@ -688,6 +695,15 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           discounts: Object.fromEntries(billItems.map((bi) => [String(bi.bill_item_id), Number(bi.discount_total || 0)])),
         };
         setItems(loadedItems);
+        if (pricedWithGst) {
+          const moved = computeBillTotals(loadedItems, [], [], 0, 0, 'invoice').grandTotal - Number(bill.totalamount);
+          if (Math.abs(moved) > 1) {
+            toast.warning("This older bill does not add up to its saved total", {
+              description: `The total shown is about ${billMoney(Math.abs(moved))} ${moved > 0 ? "more" : "less"} than the saved bill. Check it before saving.`,
+              duration: 20000,
+            });
+          }
+        }
         // Set only on success: saving a half-loaded bill would overwrite the real one.
         setBillLoaded(true);
       } catch (e) {
@@ -845,7 +861,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   ]);
 
   // What a bill's PDF is priced from, so recording a payment can tell whether it was edited.
-  const pricingSnapshot = JSON.stringify([items, selectedCodes, docType, appliedVoucher, finalAmount]);
+  const pricingSnapshot = JSON.stringify([items, selectedCodes, priceType, appliedVoucher, finalAmount]);
 
   useEffect(() => {
     if (!open) {
@@ -895,9 +911,9 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         allDiscounts,
         0,
         Number(appliedVoucher?.value ?? 0),
-        docType,
+        priceType,
       ),
-    [items, selectedCodes, allDiscounts, appliedVoucher, docType],
+    [items, selectedCodes, allDiscounts, appliedVoucher, priceType],
   );
 
   // Total forced to what the customer paid (see computeBalanceAdjustedTotals).
@@ -915,7 +931,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       selectedCodes,
       allDiscounts,
       voucherPreTax: Number(appliedVoucher?.value ?? 0),
-      docType,
+      docType: priceType,
       trimToCredit,
       paidInFullTolerance: PAID_IN_FULL_TOLERANCE,
     });
@@ -930,7 +946,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     selectedCodes,
     allDiscounts,
     appliedVoucher,
-    docType,
+    priceType,
   ]);
 
   // A finalized bill's routine "Save Draft" edit does not force-fit the total to finalAmount.
@@ -1268,7 +1284,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
             orderdate: backdatedDate + "T00:00:00+05:30",
           },
           excess: excess > 0 ? settlement : null,
-          items: linesForSavedBill(buildBillItemsPayload(null, items, 0, totalsToUse.overallDiscount, docType)),
+          items: linesForSavedBill(buildBillItemsPayload(null, items, 0, totalsToUse.overallDiscount, priceType)),
           salesperson_ids: selectedSalespersonIds,
           skip_stock: isBackdated,
         };
@@ -1356,7 +1372,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         items,
         0,
         computed.overallDiscount,
-        docType,
+        priceType,
       );
       const { error: itemsError } = await supabase
         .from("bill_items")
@@ -1553,7 +1569,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       items,
       balanceAdjustedComputed.balanceDiscount || 0,
       balanceAdjustedComputed.overallDiscount,
-      docType,
+      priceType,
     );
     const finalSaveFields = {
       salesperson_ids: selectedSalespersonIds,
@@ -1780,7 +1796,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       items,
       billComputed.balanceDiscount || 0,
       billComputed.overallDiscount,
-      docType,
+      priceType,
     );
     const partialSaveFields = {
       salesperson_ids: selectedSalespersonIds,
@@ -2097,7 +2113,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                     setEditingItem(items.find((it) => it._id === id) ?? null)
                   }
                   salespersonMap={salespersonMap}
-                  docType={docType}
+                  docType={priceType}
                   isBackdated={isBackdated}
                   exchangedById={exchangedById}
                 />
@@ -2410,7 +2426,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                   total to the (possibly stale) finalAmount, so show the honest `computed` total
                   here to match what will actually be saved (see handleSaveDraft) */}
               <Summary
-                docType={docType}
+                docType={priceType}
                 computed={shownComputed}
                 appliedStoreCredit={appliedStoreCredit}
                 appliedVoucher={appliedVoucher}
@@ -2482,6 +2498,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           <InvoiceView
             ref={invoiceRef}
             docType={docType}
+            totalIncludesGst={totalIncludesGst}
             billId={effectiveBillId ?? billId}
             billNumber={effectiveBillNumber}
             billDate={backdatedDate}
