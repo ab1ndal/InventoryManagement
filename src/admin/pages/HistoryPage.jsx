@@ -141,7 +141,7 @@ export default function HistoryPage() {
       </FilterBar>
 
       <div className="bg-white rounded shadow overflow-x-auto">
-        <table className="min-w-full text-sm">
+        <table className="phone-cards min-w-full text-sm">
           <thead className="bg-gray-100 text-gray-600">
             <tr>
               <th className="text-left px-3 py-2 whitespace-nowrap">Time (IST)</th>
@@ -159,14 +159,14 @@ export default function HistoryPage() {
             ) : (
               rows.map((r) => (
                 <tr key={r.id} className="border-t">
-                  <td className="px-3 py-2 whitespace-nowrap">{formatDateTimeIST(r.created_at)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{r.profiles?.email || "—"}</td>
-                  <td className="px-3 py-2">
+                  <td data-label="Time (IST)" className="px-3 py-2 whitespace-nowrap">{formatDateTimeIST(r.created_at)}</td>
+                  <td data-label="User" className="px-3 py-2 whitespace-nowrap">{r.profiles?.email || "—"}</td>
+                  <td data-label="Action" className="px-3 py-2">
                     <span className={`px-2 py-0.5 rounded text-xs font-medium ${actionBadge[r.action] || "bg-gray-100 text-gray-700"}`}>
                       {r.action}
                     </span>
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{r.entity_type}</td>
+                  <td data-label="Type" className="px-3 py-2 whitespace-nowrap">{r.entity_type}</td>
                   <td className="px-3 py-2">{r.summary}</td>
                 </tr>
               ))

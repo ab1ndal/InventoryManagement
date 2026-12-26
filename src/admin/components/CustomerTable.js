@@ -223,9 +223,10 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
         <FilterBar
           activeCount={countActiveFilters(filters, INITIAL_FILTERS)}
           onClear={resetFilters}
+          columnFilters
         />
 
-        <table className="min-w-full text-sm text-left table-fixed">
+        <table className="phone-cards min-w-full text-sm text-left table-fixed">
           <thead className="bg-gray-100">
             <tr>
               <th className="p-2 text-center w-[40px]">
@@ -247,7 +248,7 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
               <th className="p-2 text-center w-[110px]">Community</th>
               <th className="p-2 text-center w-[50px]">Actions</th>
             </tr>
-            <tr className="bg-white text-xs text-gray-400 text-center border-t">
+            <tr className="phone-filters bg-white text-xs text-gray-400 text-center border-t">
               {[
                 ["", ""],
                 ["first_name", "First name"],
@@ -262,7 +263,11 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
                 ["community_status", "Community"],
                 ["", ""],
               ].map(([key, label], idx) => (
-                <th key={idx} className="p-1 text-center">
+                <th
+                  key={idx}
+                  data-label={key === "community_status" ? label : undefined}
+                  className="p-1 text-center"
+                >
                   {key === "community_status" ? (
                     <FilterSelect
                       label={label}
@@ -304,32 +309,32 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
             ) : (
               paginatedCustomers.map((customer) => (
                 <tr key={customer.customer_ulid} className="border-t">
-                  <td className="p-2 text-center w-[40px]">
+                  <td className="phone-inline p-2 text-center w-[40px]">
                     <Checkbox
                       aria-label={`Select ${customerName(customer)}`}
                       checked={selectedIds.has(customer.customerid)}
                       onCheckedChange={() => toggleSelected(customer.customerid)}
                     />
                   </td>
-                  <td className="p-2 text-center w-[140px]">
+                  <td className="phone-inline p-2 text-center w-[140px]">
                     {customer.first_name}
                   </td>
-                  <td className="p-2 text-center w-[140px]">
+                  <td className="phone-inline p-2 text-center w-[140px]">
                     {customer.last_name}
                   </td>
-                  <td className="p-2 text-center w-[180px]">
+                  <td data-label="Phone" className="p-2 text-center w-[180px]">
                     {formatPhone(customer.phone)}
                   </td>
-                  <td className="p-2 text-center w-[180px]">
+                  <td data-label="Referred by" className="p-2 text-center w-[180px]">
                     {customer.referred_by_data
                       ? `${customer.referred_by_data.first_name} ${customer.referred_by_data.last_name || ""}`.trim()
                       : "-"}
                   </td>
-                  <td className="p-2 text-center w-[200px] overflow-hidden text-ellipsis whitespace-nowrap">
+                  <td data-label="Email" className="p-2 text-center w-[200px] overflow-hidden text-ellipsis whitespace-nowrap">
                     {customer.email}
                   </td>
 
-                  <td className="p-2 text-center w-[50px]">
+                  <td data-label="Loyalty" className="p-2 text-center w-[50px]">
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Badge
@@ -358,18 +363,18 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
                       )}
                     </Tooltip>
                   </td>
-                  <td className="p-2 text-center w-[80px] tabular-nums">
+                  <td data-label="Store credit" className="p-2 text-center w-[80px] tabular-nums">
                     {formatINR(customer.store_credit || 0, 2)}
                   </td>
-                  <td className="p-2 text-left w-[50px]">
+                  <td data-label="Total spend" className="p-2 text-left w-[50px]">
                     {spendFailed ? "Did not load" : formatINR(customer.total_spend || 0, 2)}
                   </td>
-                  <td className="p-2 text-center w-[50px]">
+                  <td data-label="Last purchase" className="p-2 text-center w-[50px]">
                     {customer.last_purchased_at
                       ? formatDate(customer.last_purchased_at)
                       : "-"}
                   </td>
-                  <td className="p-2 text-center w-[110px]">
+                  <td data-label="Community" className="p-2 text-center w-[110px]">
                     {COMMUNITY_STATUS_LABELS[customer.community_status] ||
                       customer.community_status ||
                       "-"}

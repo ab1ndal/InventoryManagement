@@ -13,8 +13,8 @@ export default function ItemTable({ items, setItems, onEdit, salespersonMap = {}
 
   return (
     <div className="rounded-2xl border overflow-x-auto">
-      <div className="max-h-[360px] overflow-y-auto">
-        <table className="w-full text-sm whitespace-nowrap">
+      <div className="max-h-[360px] phone:max-h-none overflow-y-auto">
+        <table className="phone-cards w-full text-sm whitespace-nowrap">
           <thead className="sticky top-0 bg-muted/50">
             <tr>
               <th className="px-2 py-1.5 text-left font-medium">Product ID</th>

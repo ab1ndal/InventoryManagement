@@ -29,6 +29,14 @@ export default function PhoneMenu({ items, badgeCounts, userEmail, onLogout }) {
 
   useEffect(() => setOpen(false), [pathname]);
 
+  // Turned sideways, the window is wide enough for the row of links and this menu's button is gone.
+  useEffect(() => {
+    const phone = window.matchMedia?.("(max-width: 639px)");
+    const closeWhenWide = () => !phone.matches && setOpen(false);
+    phone?.addEventListener?.("change", closeWhenWide);
+    return () => phone?.removeEventListener?.("change", closeWhenWide);
+  }, []);
+
   return (
     <div className="hidden phone:flex w-full items-center justify-between gap-2">
       <DialogPrimitive.Root open={open} onOpenChange={setOpen}>

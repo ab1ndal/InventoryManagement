@@ -83,10 +83,13 @@ export default function ItemRow({ item, onUpdate, onRemove, onEdit, salespersonM
           </div>
         )}
       </td>
-      <td className="px-2 py-1 text-xs text-muted-foreground">
+      <td
+        data-label="Salesperson"
+        className={`px-2 py-1 text-xs text-muted-foreground ${item.salesperson_id ? "" : "phone-hide"}`}
+      >
         {item.salesperson_id ? (salespersonMap[item.salesperson_id] ?? "—") : "—"}
       </td>
-      <td className="px-2 py-1 text-center">
+      <td data-label="Quantity" className="px-2 py-1 text-center">
         <div className="flex items-center justify-center gap-1">
           <Input
             type="number"
@@ -120,10 +123,10 @@ export default function ItemRow({ item, onUpdate, onRemove, onEdit, salespersonM
           </div>
         )}
       </td>
-      <td className="px-2 py-1 text-s text-center tabular-nums">
+      <td data-label="MRP" className="px-2 py-1 text-s text-center tabular-nums">
         {money(item.mrp)}{item.unit_type === "meter" && <span className="text-xs text-muted-foreground">/m</span>}
       </td>
-      <td className="px-2 py-1 text-center">
+      <td data-label="Discount" className="px-2 py-1 text-center">
         <div className="flex items-center justify-center gap-1">
           <Input
             type="number"
@@ -182,23 +185,26 @@ export default function ItemRow({ item, onUpdate, onRemove, onEdit, salespersonM
               setDiscountUnit((u) => (u === "pct" ? "amt" : "pct"));
               setDiscountRaw(null);
             }}
-            className="text-xs text-muted-foreground border rounded px-1 py-0.5 hover:bg-gray-100 w-6"
+            className="text-xs text-muted-foreground border rounded px-1 py-0.5 hover:bg-gray-100 w-6 phone:size-11 phone:text-base"
             title="Toggle discount unit"
           >
             {discountUnit === "pct" ? "%" : "₹"}
           </button>
         </div>
       </td>
-      <td className="px-2 py-1 text-center">
+      <td
+        data-label="Alteration"
+        className={`px-2 py-1 text-center ${Number(item.alteration_charge) ? "" : "phone-hide"}`}
+      >
         {money(item.alteration_charge) || 0}
       </td>
       {!isBos && (
-        <td className="px-2 py-1 text-center">
+        <td data-label="GST%" className="px-2 py-1 text-center">
           <Select
             value={String(pricing.gstRate ?? item.gstRate ?? 18)}
             onValueChange={(v) => onUpdate(item._id, { gstRate: Number(v) })}
           >
-            <SelectTrigger className="h-7 w-16 mx-auto">
+            <SelectTrigger className="h-7 w-16 mx-auto phone:h-11 phone:w-24 phone:mx-0">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -211,18 +217,18 @@ export default function ItemRow({ item, onUpdate, onRemove, onEdit, salespersonM
           </Select>
         </td>
       )}
-      <td className="px-2 py-1 text-center tabular-nums">
+      <td data-label="Subtotal" className={`px-2 py-1 text-center tabular-nums ${isBos ? "phone-hide" : ""}`}>
         {money(subtotal)}
       </td>
       {!isBos && (
-        <td className="px-2 py-1 text-center tabular-nums">
+        <td data-label="GST amount" className="px-2 py-1 text-center tabular-nums">
           {money(pricing.gst_amount)}
         </td>
       )}
-      <td className="px-2 py-1 text-center font-medium tabular-nums">
+      <td data-label="Total" className="px-2 py-1 text-center font-medium tabular-nums">
         {isBos ? (
           <>
-            <div className="relative mx-auto w-24">
+            <div className="relative mx-auto w-24 phone:ml-auto phone:mr-0 phone:w-32">
               <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
                 ₹
               </span>
@@ -261,12 +267,12 @@ export default function ItemRow({ item, onUpdate, onRemove, onEdit, salespersonM
         )}
       </td>
       <td className="px-2 py-1 text-center">
-        <div className="flex justify-center gap-1">
+        <div className="flex justify-center gap-1 phone:justify-end">
           {onEdit && (
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8"
+              className="h-8 w-8 phone:size-11"
               aria-label={`Edit ${item.product_name || "item"}`}
               onClick={() =>
                 exchangedQty > 0
@@ -280,7 +286,7 @@ export default function ItemRow({ item, onUpdate, onRemove, onEdit, salespersonM
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 text-destructive hover:text-destructive"
+            className="h-8 w-8 phone:size-11 text-destructive hover:text-destructive"
             aria-label={`Remove ${item.product_name || "item"}`}
             onClick={() =>
               exchangedQty > 0

@@ -254,7 +254,7 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
               Category <span className="text-destructive">*</span>
             </Label>
             <select
-              className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm"
+              className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 phone:py-2.5 text-sm shadow-sm"
               value={categoryId}
               onChange={(e) => {
                 const val = e.target.value;
