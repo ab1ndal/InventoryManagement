@@ -4,7 +4,7 @@ import { supabase } from "../../lib/supabaseClient";
 import { toast } from "sonner";
 import { countQueue } from "./onlineOrders/onlineOrdersApi";
 import { lastCheckedRole } from "../lib/adminAccess";
-import { Toaster } from "../../components/ui/toaster";
+import { TooltipProvider } from "../../components/ui/tooltip";
 import RouteErrorBoundary from "../../components/RouteErrorBoundary";
 
 const navItems = [
@@ -169,10 +169,11 @@ export default function AdminLayout() {
       {/* Content Area */}
       <main className="flex-1 p-2 sm:p-6">
         <RouteErrorBoundary>
-          <Outlet context={{ refreshOrdersNeedingAction }} />
+          <TooltipProvider>
+            <Outlet context={{ refreshOrdersNeedingAction }} />
+          </TooltipProvider>
         </RouteErrorBoundary>
       </main>
-      <Toaster />
     </div>
   );
 }

@@ -33,7 +33,7 @@ jest.mock("../../../lib/supabaseClient", () => ({
   supabase: { from: (t) => mockChain(t), rpc: async () => ({ data: null, error: null }) },
 }));
 jest.mock("../../../lib/activityLog", () => ({ logActivity: () => {} }));
-jest.mock("../../../components/hooks/use-toast", () => ({ useToast: () => ({ toast: () => {} }) }));
+jest.mock("sonner", () => ({ toast: { success: () => {}, error: () => {} } }));
 jest.mock("../ProductRow", () => (props) => <tr><td>{props.product.productid}</td></tr>);
 
 const filters = {

@@ -12,6 +12,12 @@ export const RAIL_PRODUCT_COLUMNS =
   `${CARD_COLUMNS}, ${IN_STOCK_EMBED}`;
 export { IN_STOCK_COLUMN, RAIL_SIZE };
 
+// The browser leaves a far-off rail undrawn, photos included, until the shopper scrolls near it. Lazy
+// loading alone fetched nearly every rail's photos up front. The sizes are the rail's real height on a
+// phone and from `sm` up, held as its space until then: update them if the card or padding changes.
+const DEFER_OFFSCREEN_CLASS =
+  "[content-visibility:auto] [contain-intrinsic-size:auto_422px] sm:[contain-intrinsic-size:auto_506px]";
+
 const ITEM_CLASS = "w-44 flex-shrink-0 sm:w-56";
 
 function ProductSkeleton() {
@@ -53,7 +59,7 @@ export default function ProductRail({
   }
 
   return (
-    <section className={`py-10 sm:py-12 ${tone === "cream" ? "bg-storefront-cream" : "bg-white"}`}>
+    <section className={`${DEFER_OFFSCREEN_CLASS} py-10 sm:py-12 ${tone === "cream" ? "bg-storefront-cream" : "bg-white"}`}>
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-5 flex items-end justify-between gap-4">
           <div>

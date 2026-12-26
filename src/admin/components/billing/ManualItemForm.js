@@ -11,8 +11,7 @@ import {
 } from "../../../components/ui/select";
 import CustomDropdown from "../../../components/CustomDropdown";
 import { supabase } from "../../../lib/supabaseClient";
-import { useToast } from "../../../components/hooks/use-toast";
-import { v4 as uuidv4 } from "uuid";
+import { toast } from "sonner";
 import { encodePriceToZCode, decodeZCodeToPrice } from "../../../utility/zCode";
 
 function getBCXPrefix(date = new Date()) {
@@ -46,7 +45,6 @@ function optionsWith(listed, current) {
 }
 
 export default function ManualItemForm({ onAdd, initialVal, salespersons = [] }) {
-  const { toast } = useToast();
   const isEditing = !!initialVal;
   const [categories, setCategories] = useState([]);
   const [sizes, setSizes] = useState([]);
@@ -98,11 +96,7 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
     ]).then(([s, c]) => {
       if (stale) return;
       if (s.error || c.error) {
-        toast({
-          title: "Could not load sizes and colours",
-          description: (s.error || c.error).message,
-          variant: "destructive",
-        });
+        toast.error("Could not load sizes and colours", { description: (s.error || c.error).message });
       }
       setSizes((s.data || []).map((row) => ({ value: row.code, label: row.label })));
       setColors((c.data || []).map((row) => ({ value: row.code, label: row.code })));
@@ -123,12 +117,12 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
   async function handleSubmit() {
     if (!name.trim()) return;
     if (!categoryId) {
-      toast({ title: "Category is required", variant: "destructive" });
+      toast.error("Category is required");
       return;
     }
     const purchasePrice = decodeZCodeToPrice(zCode);
     if (!zCode.trim() || purchasePrice <= 0) {
-      toast({ title: "A valid Z code (purchase price) is required", variant: "destructive" });
+      toast.error("A valid Z code (purchase price) is required");
       return;
     }
     setSaving(true);
@@ -163,11 +157,11 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
           stock: Number(qty) || 1,
         });
         if (error) throw new Error(error.message);
-        toast({ title: `Manual item added — ${manualItemId}` });
+        toast.success(`Manual item added — ${manualItemId}`);
       }
 
       onAdd({
-        _id: uuidv4(),
+        _id: crypto.randomUUID(),
         source: "manual",
         productid: manualItemId,
         product_name: name.trim(),
@@ -189,7 +183,7 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
         salesperson_id: salespersonId || null,
       });
     } catch (e) {
-      toast({ title: "Failed to add item", description: e.message, variant: "destructive" });
+      toast.error("Failed to add item", { description: e.message });
     } finally {
       setSaving(false);
     }

@@ -3,12 +3,12 @@ import InventoryPage from "../InventoryPage";
 
 jest.mock("../../../lib/supabaseClient", () => ({
   supabase: {
-    auth: { getUser: async () => ({ data: { user: null } }) },
+    auth: { getSession: async () => ({ data: { session: null } }) },
     from: () => ({ select: async () => ({ data: [], error: null }) }),
     rpc: async () => ({ data: null, error: null }),
   },
 }));
-jest.mock("../../../components/hooks/use-toast", () => ({ useToast: () => ({ toast: () => {} }) }));
+jest.mock("sonner", () => ({ toast: { success: () => {}, error: () => {} } }));
 jest.mock("../../../lib/activityLog", () => ({ logActivity: () => {} }));
 jest.mock("../../components/ProductEditDialog", () => () => null);
 // The real table reads Supabase; one filter box bound to the page's filter state is enough

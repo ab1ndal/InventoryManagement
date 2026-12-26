@@ -9,7 +9,7 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { supabase } from "../../lib/supabaseClient";
-import { useToast } from "../../components/hooks/use-toast";
+import { toast } from "sonner";
 import { similarColors } from "../lib/similarColors";
 
 // Deliberate add-new flow for color codes (mirrors AddSizeDialog / AddFabricDialog).
@@ -23,7 +23,6 @@ export default function AddColorDialog({
   onClose,
   onAdded, // (newCode) => void
 }) {
-  const { toast } = useToast();
   const [code, setCode] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -57,15 +56,11 @@ export default function AddColorDialog({
 
     // 23505 = another admin added the same code concurrently — select theirs
     if (error && error.code !== "23505") {
-      toast({
-        variant: "destructive",
-        title: "Could not add color",
-        description: error.message,
-      });
+      toast.error("Could not add color", { description: error.message });
       return;
     }
 
-    toast({ title: "Color added", description: `“${trimmed}” is now available.` });
+    toast.success("Color added", { description: `“${trimmed}” is now available.` });
     onAdded(trimmed);
     onClose();
   };

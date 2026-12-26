@@ -5,9 +5,7 @@ import SalespersonsPage from "./SalespersonsPage";
 import AttributesTab from "../components/attributes/AttributesTab";
 import AdminInvites from "../components/AdminInvites";
 import FiguresDidNotLoad from "../components/FiguresDidNotLoad";
-import { fetchInChunks } from "../lib/fetchInChunks";
-import { fetchAllRows } from "../lib/fetchAllRows";
-import { onlyLiveSales } from "../lib/billStatus";
+import { signedInRole } from "../lib/adminAccess";
 import {
   Table,
   TableBody,
@@ -29,7 +27,7 @@ import {
   TabsTrigger,
   TabsContent,
 } from "../../components/ui/tabs";
-import { toast } from "../../components/hooks/use-toast";
+import { toast } from "sonner";
 import { formatINR } from "../../utility/formatCurrency";
 import { logActivity } from "../../lib/activityLog";
 
@@ -61,74 +59,15 @@ export function MonthlySales() {
   const fetchMonthlySales = async () => {
     setLoading(true);
     try {
-      const bills = await fetchAllRows(() =>
-        onlyLiveSales(supabase.from("bills").select("billid, orderdate, net_amount, payment_amount")).order("billid"),
-      );
-      const items = await fetchAllRows(() =>
-        supabase.from("bill_items").select("billid, product_code, variantid, quantity").order("bill_item_id"),
-      );
-
-      // Separate manual (BCX…) vs regular (BC…) items
-      const manualCodes = [...new Set(
-        items.filter((i) => i.product_code?.startsWith("BCX")).map((i) => i.product_code)
-      )];
-      const variantIds = [...new Set(
-        items.filter((i) => !i.product_code?.startsWith("BCX") && i.variantid).map((i) => i.variantid)
-      )];
-
-      // Fetch purchase prices in parallel
-      const [manualRes, variantCosts] = await Promise.all([
-        manualCodes.length > 0
-          ? supabase.from("manual_items").select("manual_item_id, purchase_price").in("manual_item_id", manualCodes)
-          : { data: [], error: null },
-        fetchInChunks(variantIds, (chunk) =>
-          supabase.from("variant_costs").select("variantid, purchaseprice").in("variantid", chunk)
-        ),
-      ]);
-      if (manualRes.error) throw manualRes.error;
-
-      const manualPriceMap = Object.fromEntries(
-        (manualRes.data || []).map((r) => [r.manual_item_id, r.purchase_price || 0])
-      );
-      const variantPriceMap = Object.fromEntries(
-        variantCosts.map((r) => [r.variantid, r.purchaseprice || 0])
-      );
-
-      // Sum purchase cost per bill
-      const purchaseByBill = {};
-      for (const item of items) {
-        const isManual = item.product_code?.startsWith("BCX");
-        const unitPrice = isManual
-          ? (manualPriceMap[item.product_code] || 0)
-          : (variantPriceMap[item.variantid] || 0);
-        const cost = unitPrice * (item.quantity || 0);
-        purchaseByBill[item.billid] = (purchaseByBill[item.billid] || 0) + cost;
-      }
-
-      // Aggregate by month
-      const monthMap = {};
-      for (const bill of bills) {
-        if (!bill.orderdate) continue;
-        const d = new Date(bill.orderdate);
-        const year = d.getFullYear();
-        const month = d.getMonth(); // 0-indexed
-        const key = `${year}-${String(month).padStart(2, "0")}`;
-        if (!monthMap[key]) {
-          monthMap[key] = { year, month, totalSales: 0, totalPurchase: 0 };
-        }
-        const sale = bill.net_amount != null ? bill.net_amount : (bill.payment_amount || 0);
-        monthMap[key].totalSales += sale;
-        monthMap[key].totalPurchase += purchaseByBill[bill.billid] || 0;
-      }
-
-      // Sort descending (newest first)
-      const sorted = Object.values(monthMap).sort((a, b) =>
-        b.year !== a.year ? b.year - a.year : b.month - a.month
-      );
-      setRows(sorted);
+      const { data, error } = await supabase.rpc("monthly_sales");
+      if (error) throw error;
+      setRows((data || []).map(({ month, sales, cost }) => {
+        const [year, monthNumber] = month.split("-").map(Number);
+        return { year, month: monthNumber - 1, totalSales: Number(sales), totalPurchase: Number(cost) };
+      }));
     } catch (err) {
       console.error("Error fetching monthly sales:", err);
-      toast({ variant: "destructive", title: "Error", description: err.message });
+      toast.error("Error", { description: err.message });
       setLoadFailed(true);
     } finally {
       setLoading(false);
@@ -236,7 +175,7 @@ function UsersTab({ isSuperAdmin }) {
     } catch (error) {
       console.error("Error fetching users:", error);
       setError("Failed to fetch users. Please try again later.");
-      toast({ variant: "destructive", title: "Error", description: error.message });
+      toast.error("Error", { description: error.message });
     } finally {
       setLoading(false);
       isFetching.current = false;
@@ -260,10 +199,10 @@ function UsersTab({ isSuperAdmin }) {
       setUsers((prev) =>
         prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u))
       );
-      toast({ title: "Success", description: "Role updated." });
+      toast.success("Success", { description: "Role updated." });
     } catch (error) {
       console.error("Error updating role:", error);
-      toast({ variant: "destructive", title: "Error", description: "Failed to update role." });
+      toast.error("Error", { description: "Failed to update role." });
     }
   };
 
@@ -284,10 +223,10 @@ function UsersTab({ isSuperAdmin }) {
       setUsers((prev) =>
         prev.map((u) => (u.id === userId ? { ...u, is_active: !currentActive } : u))
       );
-      toast({ title: "Success", description: currentActive ? "User deactivated." : "User reactivated." });
+      toast.success("Success", { description: currentActive ? "User deactivated." : "User reactivated." });
     } catch (error) {
       console.error("Error toggling active:", error);
-      toast({ variant: "destructive", title: "Error", description: "Failed to update user status." });
+      toast.error("Error", { description: "Failed to update user status." });
     }
   };
 
@@ -385,16 +324,9 @@ export default function AdminPage() {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
 
   useEffect(() => {
-    (async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .single();
-      setIsSuperAdmin(data?.role === "superadmin");
-    })();
+    signedInRole(supabase)
+      .then((role) => setIsSuperAdmin(role === "superadmin"))
+      .catch((err) => console.error("[AdminPage] role read failed:", err.message));
   }, []);
 
   return (

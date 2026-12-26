@@ -158,33 +158,19 @@ test("the dashboard hides its figures and says so when they fail to load", async
   expect(screen.queryByText(/Costs/)).not.toBeInTheDocument();
 });
 
-test("Monthly Sales adds up costs for 700 products without one over-long request", async () => {
+test("Monthly Sales shows the months the database added up, with profit", async () => {
+  mockDb.rpcReplies.push({ data: [{ month: "2026-04", sales: 7060, cost: 1400 }], error: null });
   render(<MonthlySales />);
 
-  // 7060 of sales less 700 products at 2 each.
   expect(await screen.findByText(/5,660/)).toBeInTheDocument();
-  expect(mockDb.costLookups).toEqual([300, 300, 100]);
+  expect(screen.getByText(/April/)).toBeInTheDocument();
+  expect(mockDb.rpcCalls.map((c) => c.fn)).toEqual(["monthly_sales"]);
 });
 
 test("Monthly Sales says so when its figures fail, instead of showing no sales", async () => {
-  mockDb.failCosts = true;
+  mockDb.rpcReplies.push({ data: null, error: { message: "network" } });
   render(<MonthlySales />);
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Figures did not load");
   expect(screen.queryByText("No sales data found.")).not.toBeInTheDocument();
-});
-
-test("Monthly Sales counts live sales only, not drafts or cancelled bills", async () => {
-  render(<MonthlySales />);
-
-  expect(await screen.findByText(/7,060/)).toBeInTheDocument();
-  expect(screen.queryByText(/8,460/)).not.toBeInTheDocument();
-});
-
-test("Monthly Sales counts the cost of every bill item past the first 1000", async () => {
-  mockDb.variants = mockVariantList(1074);
-  render(<MonthlySales />);
-
-  // 7060 of sales less 1074 items at 2 each. With only the first 1000 items it showed 5,060.
-  expect(await screen.findByText(/4,912/)).toBeInTheDocument();
 });

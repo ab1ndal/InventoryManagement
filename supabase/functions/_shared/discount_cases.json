@@ -1,0 +1,17 @@
+[
+  {"name":"flat","discount":{"type":"flat","value":200,"max_discount":null,"min_total":0,"rules":null},"subtotal":1000,"expected":200},
+  {"name":"flat with no value","discount":{"type":"flat","value":null,"max_discount":null,"min_total":0,"rules":null},"subtotal":1000,"expected":0},
+  {"name":"flat above the subtotal gives the subtotal","discount":{"type":"flat","value":500,"max_discount":null,"min_total":0,"rules":null},"subtotal":300,"expected":300},
+  {"name":"flat at its minimum","discount":{"type":"flat","value":200,"max_discount":null,"min_total":1000,"rules":null},"subtotal":1000,"expected":200},
+  {"name":"flat a paisa under its minimum","discount":{"type":"flat","value":200,"max_discount":null,"min_total":1000,"rules":null},"subtotal":999.99,"expected":0},
+  {"name":"percentage","discount":{"type":"percentage","value":10,"max_discount":null,"min_total":0,"rules":null},"subtotal":4000,"expected":400},
+  {"name":"percentage capped","discount":{"type":"percentage","value":10,"max_discount":300,"min_total":0,"rules":null},"subtotal":4000,"expected":300},
+  {"name":"percentage with a zero cap gives nothing","discount":{"type":"percentage","value":10,"max_discount":0,"min_total":0,"rules":null},"subtotal":4000,"expected":0},
+  {"name":"percentage rounds down to paise","discount":{"type":"percentage","value":10,"max_discount":null,"min_total":0,"rules":null},"subtotal":333.33,"expected":33.33},
+  {"name":"percentage rounds half a paisa up","discount":{"type":"percentage","value":12.5,"max_discount":null,"min_total":0,"rules":null},"subtotal":100.2,"expected":12.53},
+  {"name":"percentage under its minimum","discount":{"type":"percentage","value":10,"max_discount":null,"min_total":5000,"rules":null},"subtotal":4999,"expected":0},
+  {"name":"conditional from rules","discount":{"type":"conditional","value":null,"max_discount":null,"min_total":0,"rules":{"min_total":3000,"value":250}},"subtotal":3000,"expected":250},
+  {"name":"conditional under its rule","discount":{"type":"conditional","value":null,"max_discount":null,"min_total":0,"rules":{"min_total":3000,"value":250}},"subtotal":2999,"expected":0},
+  {"name":"conditional falls back to the discount's own fields","discount":{"type":"conditional","value":150,"max_discount":null,"min_total":2000,"rules":null},"subtotal":2000,"expected":150},
+  {"name":"conditional capped","discount":{"type":"conditional","value":400,"max_discount":250,"min_total":0,"rules":{"min_total":1000}},"subtotal":1000,"expected":250}
+]

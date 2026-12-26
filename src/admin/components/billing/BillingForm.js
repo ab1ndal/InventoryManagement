@@ -32,6 +32,7 @@ import ItemTable from "./ItemTable";
 import AddItemDialog from "./AddItemDialog";
 import DiscountSelector from "./DiscountSelector";
 import Summary from "./Summary";
+import ExchangePanel from "./ExchangePanel";
 import Notes from "./Notes";
 import BillSlipPhotos from "./BillSlipPhotos";
 import AmountInput from "./AmountInput";
@@ -39,6 +40,9 @@ import SalespersonSelector from "./SalespersonSelector";
 import InvoiceView from "./InvoiceView";
 import PaymentHistory from "./PaymentHistory";
 import { generateInvoicePdf } from "./generateInvoicePdf";
+import { saveBillPdf } from "./billPdf";
+import { fetchLineSizeColors } from "../../lib/lineSizeColors";
+import { discountPeriod } from "../../lib/discountDates";
 import {
   DISCOUNT_COLUMNS,
   loadActiveDiscounts,
@@ -185,10 +189,9 @@ const adjustManualStock = (manualItemId, delta, reason, ref) =>
     p_ref: String(ref),
   });
 
-function isAutoApplyEligible(d, items, today) {
+function isAutoApplyEligible(d, items, billDate) {
   // Date guards (defensive — loadDiscounts already filters, but belt-and-suspenders)
-  if (d.start_date && d.start_date > today) return false;
-  if (d.end_date && d.end_date < today) return false;
+  if (discountPeriod(d, billDate) !== "running") return false;
   // min_total guard
   const total = items.reduce((s, it) => s + priceItem(it).withCharges, 0);
   if (Number(d.min_total || 0) > 0 && total < Number(d.min_total)) return false;
@@ -215,8 +218,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const [isFinalizedBill, setIsFinalizedBill] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
   const [notes, setNotes] = useState("");
-  const [allDiscounts, setAllDiscounts] = useState([]);
-  const [selectedCodes, setSelectedCodes] = useState([]);
+  const [loadedDiscounts, setLoadedDiscounts] = useState([]); // whatever their dates
+  const [chosenCodes, setChosenCodes] = useState([]);
   const [usedCodeSet, setUsedCodeSet] = useState(new Set());
   const [isSaving, setIsSaving] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -258,10 +261,27 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const [backdatedDate, setBackdatedDate] = useState(
     () => (billId ? "" : todayIST()),
   );
+  // Offers go by the bill's date, as bills are often entered weeks after the sale. A blank date
+  // (cleared, or still loading) falls back to today.
+  const offerDate = backdatedDate || todayIST();
+  const allDiscounts = useMemo(
+    () => loadedDiscounts.filter((d) => d.savedOnBill || discountPeriod(d, offerDate) === "running"),
+    [loadedDiscounts, offerDate],
+  );
+  // A chosen offer that did not run on the bill's date is left out but remembered: typing a date
+  // passes through other dates, and the choice must survive them.
+  const endedCodes = useMemo(
+    () => chosenCodes.filter((code) =>
+      loadedDiscounts.some((d) => d.code === code) && !allDiscounts.some((d) => d.code === code)),
+    [chosenCodes, loadedDiscounts, allDiscounts],
+  );
+  const selectedCodes = useMemo(
+    () => chosenCodes.filter((code) => !endedCodes.includes(code)),
+    [chosenCodes, endedCodes],
+  );
   const [appliedStoreCredit, setAppliedStoreCredit] = useState(0);
   const [exchangeCredit, setExchangeCredit] = useState(null); // { amount: number, label: string, exchangeIds: number[] }
   const [exchangeBalanceMode, setExchangeBalanceMode] = useState(null); // "store_credit" | "cash_refund" | null
-  const [exchangeBalanceAcknowledged, setExchangeBalanceAcknowledged] = useState(false);
   // Straight swap at the shop's cost: with nothing paid, the bill comes to exactly the exchange
   // credit (computeBalanceAdjustedTotals' trimToCredit). The Exchange page sets it through
   // exchangeCredit.trimToCredit.
@@ -320,10 +340,10 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   useEffect(() => {
     if (!open) {
       setItems([]);
-      setSelectedCodes([]);
+      setChosenCodes([]);
       setSelectedCustomerId(null);
       setNotes("");
-      setAllDiscounts([]);
+      setLoadedDiscounts([]);
       setIsSaving(false);
       setEditingItem(null);
       setIsFinalizedBill(false);
@@ -334,7 +354,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       setAppliedStoreCredit(0);
       setExchangeCredit(null);
       setExchangeBalanceMode(null);
-      setExchangeBalanceAcknowledged(false);
       setTrimToCredit(false);
       setIsBackdated(false);
       setStockChoiceLocked(false);
@@ -398,17 +417,12 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     const load = async () => {
       setDiscountStatus("loading");
       const { data, error } = await loadActiveDiscounts().catch((err) => ({ data: null, error: err }));
-      const today = todayIST();
-      const usable = (data || []).filter((d) => {
-        if (d.start_date && d.start_date > today) return false;
-        if (d.end_date && d.end_date < today) return false;
-        return true;
-      });
+      const active = data || [];
 
       // A bill keeps the discounts it was saved with, even if one has since ended or been switched
       // off. Without its terms the total would silently go up on the next save.
       const savedElsewhere = billId
-        ? selectedCodes.filter((code) => !usable.some((d) => d.code === code))
+        ? chosenCodes.filter((code) => !active.some((d) => d.code === code))
         : [];
       let savedDiscounts = [];
       let savedError = null;
@@ -416,7 +430,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         const saved = await Promise.resolve(
           supabase.from("discounts").select(DISCOUNT_COLUMNS).in("code", savedElsewhere),
         ).catch((err) => ({ data: null, error: err }));
-        savedDiscounts = (saved.data || []).map((d) => ({ ...d, savedOnBillOnly: true }));
+        savedDiscounts = (saved.data || []).map((d) => ({ ...d, savedOnBill: true, savedOnBillOnly: true }));
         savedError = saved.error;
       }
       if (superseded) return;
@@ -433,7 +447,12 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           description: "Its amount is not in the total shown. Check the total before saving.",
         });
       }
-      setAllDiscounts([...usable, ...savedDiscounts]);
+      const keptOnBill = active.map((d) =>
+        billId && chosenCodes.includes(d.code)
+          ? { ...d, savedOnBill: true, savedOnBillOnly: discountPeriod(d, offerDate) !== "running" }
+          : d,
+      );
+      setLoadedDiscounts([...keptOnBill, ...savedDiscounts]);
       setDiscountStatus("ready");
     };
     load();
@@ -445,13 +464,15 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   // Only auto-apply on new bills — edits load codes from saved applied_codes
   useEffect(() => {
     if (!open || billId || discountStatus !== "ready") return;
-    const today = todayIST();
-    setSelectedCodes(
-      allDiscounts
-        .filter((d) => d.auto_apply && isAutoApplyEligible(d, items, today))
-        .map((d) => d.code),
-    );
-  }, [open, billId, discountStatus, allDiscounts, items]);
+    const auto = allDiscounts
+      .filter((d) => d.auto_apply && isAutoApplyEligible(d, items, offerDate))
+      .map((d) => d.code);
+    // Offers staff ticked stay ticked when the items or the date change.
+    setChosenCodes((prev) => [
+      ...prev.filter((code) => loadedDiscounts.some((d) => d.code === code && !d.auto_apply)),
+      ...auto,
+    ]);
+  }, [open, billId, discountStatus, loadedDiscounts, allDiscounts, items, offerDate]);
 
   useEffect(() => {
     if (!open) return;
@@ -560,27 +581,12 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         setFinalAmount(bill.final_amount != null ? String(bill.final_amount) : "");
 
         // Always set codes from saved state — prevents auto-codes racing in from loadDiscounts
-        setSelectedCodes(bill.applied_codes || []);
+        setChosenCodes(bill.applied_codes || []);
 
         // Fetch size/color for manual items from manual_items table. product_code has no
         // foreign key to it, so this cannot join the bill request.
-        const manualBillItems = billItems.filter(
-          (bi) => !bi.variantid && bi.product_code,
-        );
-        let manualMap = {};
-        if (manualBillItems.length > 0) {
-          const { data: manuals } = await supabase
-            .from("manual_items")
-            .select("manual_item_id, size, color")
-            .in(
-              "manual_item_id",
-              manualBillItems.map((bi) => bi.product_code),
-            );
-          if (superseded) return;
-          manualMap = Object.fromEntries(
-            (manuals || []).map((m) => [m.manual_item_id, m]),
-          );
-        }
+        const manualSizeColorOf = await fetchLineSizeColors(supabase, billItems.filter((bi) => !bi.variantid));
+        if (superseded) return;
 
         savedItemIdsRef.current = new Set(billItems.map((bi) => String(bi.bill_item_id)));
         const exchanged = {};
@@ -621,11 +627,11 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
               (Number(bi.gst_rate) === 18 ? "stitched" : "unstitched"),
             size:
               bi.productsizecolors?.size ||
-              manualMap[bi.product_code]?.size ||
+              manualSizeColorOf(bi).size ||
               null,
             color:
               bi.productsizecolors?.color ||
-              manualMap[bi.product_code]?.color ||
+              manualSizeColorOf(bi).color ||
               null,
             salesperson_id: bi.salesperson_id || null,
           })),
@@ -694,7 +700,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   // Deselect once_per_customer codes this customer already used. Either list can arrive first.
   useEffect(() => {
     if (usedCodeSet.size === 0) return;
-    setSelectedCodes((prev) =>
+    setChosenCodes((prev) =>
       prev.filter((c) => {
         const disc = allDiscounts.find((d) => d.code === c);
         return !(disc && disc.once_per_customer && usedCodeSet.has(c));
@@ -762,7 +768,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
             ? `Bill date cannot be after the first payment (${formatDate(earliestPaymentDate)}).`
             : null;
   const discountsShown =
-    discountsOpen || discountStatus === "failed" || selectedCodes.length > 0 || Boolean(appliedVoucher);
+    discountsOpen || discountStatus === "failed" || endedCodes.length > 0 || selectedCodes.length > 0 || Boolean(appliedVoucher);
 
   // What Cancel would lose. Payment amount is left out once installments exist, since recording one
   // saves it straight away.
@@ -900,6 +906,12 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     [balanceAdjustedComputed, appliedStoreCredit, exchangeCredit],
   );
 
+  const confirmCredits = computeCreditsApplied(
+    balanceAdjustedComputed.grandTotal,
+    appliedStoreCredit,
+    exchangeCredit?.amount,
+  );
+
   const handleApplyVoucher = async () => {
     const code = voucherCode.trim();
     if (!code) return;
@@ -958,28 +970,9 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     if (!invoiceRef.current) throw new Error("InvoiceView ref missing");
 
     const blob = await generateInvoicePdf(invoiceRef.current);
-    const billLabel = pdfBillNumber || activeBillId;
-    // Versioned filename so each regen yields a fresh URL (no CDN/browser cache)
-    const newPath = `bill-${billLabel}-v${Date.now()}.pdf`;
-    // Remove legacy/previous versions (bucket is private; stale files just waste space)
-    await supabase.storage
-      .from("invoices")
-      .remove([`bill-${billLabel}.pdf`, `bill-${activeBillId}.pdf`]);
-
-    const { error: upErr } = await supabase.storage
-      .from("invoices")
-      .upload(newPath, blob, { contentType: "application/pdf", upsert: true });
-
-    if (upErr) throw upErr;
-
-    // Store the bare path (not a public URL) — bucket is private, so callers
-    // must mint a signed URL. BillTable.handleViewPdf/SMS extract this path.
-    const { error: urlErr } = await supabase
-      .from("bills")
-      .update({ pdf_url: newPath })
-      .eq("billid", activeBillId);
-
-    if (urlErr) throw urlErr;
+    const newPath = await saveBillPdf({
+      billId: activeBillId, billNumber: pdfBillNumber, previousPdfUrl: null, blob,
+    });
 
     // Signed URL for the immediate "open in new tab" after finalize
     const { data: signedData } = await supabase.storage
@@ -1323,17 +1316,13 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       });
       return;
     }
-    // Warn cashier to add more items before handling balance
-    if (exchangeBalance > 0 && !exchangeBalanceAcknowledged) {
-      toast.error("Review exchange balance", {
-        description: `Exchange credit has ₹${exchangeBalance.toFixed(2)} excess. Add more items or confirm balance handling in the summary.`,
-      });
+    if (exchangeBalance > 0 && items.length === 0) {
+      toast.error("Add at least one item");
       return;
     }
-    // Require balance mode once acknowledged
     if (exchangeBalance > 0 && !exchangeBalanceMode) {
-      toast.error("Select balance option", {
-        description: `Choose to add ₹${exchangeBalance.toFixed(2)} to store credit or refund as cash.`,
+      toast.error("Exchange credit left over", {
+        description: `${billMoney(exchangeBalance)} is not used on this bill. Add more items, or choose store credit or cash in the Exchange box.`,
       });
       return;
     }
@@ -2056,12 +2045,17 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
               <div className={discountsShown ? "space-y-6" : "hidden"}>
               <section className="space-y-2">
                 <Label>Overall Discounts</Label>
+                {endedCodes.length > 0 && (
+                  <p role="status" className="text-sm text-amber-700">
+                    Not applied, as it was not running on the bill date: {endedCodes.join(", ")}
+                  </p>
+                )}
                 <DiscountSelector
                   discounts={visibleDiscounts}
                   selectedCodes={selectedCodes}
                   categoryMap={categoryMap}
                   onToggle={(code) =>
-                    setSelectedCodes((prev) =>
+                    setChosenCodes((prev) =>
                       prev.includes(code)
                         ? prev.filter((c) => c !== code)
                         : [...prev, code],
@@ -2204,6 +2198,21 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                 </section>
               )}
 
+              <ExchangePanel
+                available={availableExchangeCredit}
+                credit={exchangeCredit}
+                onApply={() => setExchangeCredit(availableExchangeCredit)}
+                onRemove={availableExchangeCredit ? () => setExchangeCredit(null) : undefined}
+                hasItems={items.length > 0}
+                grandTotal={shownComputed.grandTotal}
+                storeCredit={appliedStoreCredit}
+                locked={isFinalizedBill}
+                straightSwap={trimToCredit}
+                onStraightSwapChange={setTrimToCredit}
+                leftoverMode={exchangeBalanceMode}
+                onLeftoverModeChange={setExchangeBalanceMode}
+              />
+
               {/* Payment — show installment history whenever any bill_payments rows exist
                   (a bill flips from "partial" to "finalized" once fully paid, but its
                   payment history must stay visible), otherwise standard single-amount input */}
@@ -2286,42 +2295,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                 </section>
               )}
 
-              {/* Apply pending exchange credit (deferred redemption) */}
-              {availableExchangeCredit && !exchangeCredit && (
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    className="text-xs text-purple-700 hover:text-purple-900 underline"
-                    onClick={() => setExchangeCredit({
-                      amount: availableExchangeCredit.amount,
-                      label: availableExchangeCredit.label,
-                      exchangeIds: availableExchangeCredit.exchangeIds,
-                      items: availableExchangeCredit.items,
-                    })}
-                  >
-                    Apply exchange credit (₹{availableExchangeCredit.amount.toFixed(2)})
-                  </button>
-                </div>
-              )}
-
-              {Number(exchangeCredit?.amount || 0) > 0 && !isFinalizedBill && (
-                <div className="flex items-center justify-end gap-2">
-                  <input
-                    type="checkbox"
-                    id="trim-to-credit"
-                    checked={trimToCredit}
-                    onChange={(e) => setTrimToCredit(e.target.checked)}
-                    className="h-4 w-4 cursor-pointer"
-                  />
-                  <Label
-                    htmlFor="trim-to-credit"
-                    className="cursor-pointer text-sm font-normal text-muted-foreground"
-                  >
-                    Straight swap at our cost (bill equals the exchange credit, nothing to pay)
-                  </Label>
-                </div>
-              )}
-
               {/* Summary — a finalized bill's routine "Save Draft" edit no longer force-fits the
                   total to the (possibly stale) finalAmount, so show the honest `computed` total
                   here to match what will actually be saved (see handleSaveDraft) */}
@@ -2337,11 +2310,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                 }
                 onRemoveVoucher={() => setAppliedVoucher(null)}
                 exchangeCredit={exchangeCredit}
-                onRemoveExchangeCredit={availableExchangeCredit ? () => setExchangeCredit(null) : undefined}
-                exchangeBalanceMode={exchangeBalanceMode}
-                onSetExchangeBalanceMode={setExchangeBalanceMode}
-                exchangeBalanceAcknowledged={exchangeBalanceAcknowledged}
-                onAcknowledgeExchangeBalance={() => setExchangeBalanceAcknowledged(true)}
               />
 
               {shownError && (
@@ -2473,42 +2441,26 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
             {Number(appliedStoreCredit || 0) > 0 && (
               <div>
                 <span className="font-semibold">Paid via Store Credit:</span> −₹
-                {Math.min(
-                  Number(appliedStoreCredit || 0),
-                  balanceAdjustedComputed.grandTotal,
-                ).toFixed(2)}
+                {confirmCredits.storeCreditUsed.toFixed(2)}
               </div>
             )}
             {Number(exchangeCredit?.amount || 0) > 0 && (
               <div>
-                <span className="font-semibold">
-                  Applied: {exchangeCredit.label}:
-                </span>{" "}
-                −₹
-                {Math.min(
-                  Number(exchangeCredit.amount),
-                  Math.max(
-                    0,
-                    balanceAdjustedComputed.grandTotal -
-                      Math.min(
-                        Number(appliedStoreCredit || 0),
-                        balanceAdjustedComputed.grandTotal,
-                      ),
-                  ),
-                ).toFixed(2)}
+                <span className="font-semibold">{exchangeCredit.label}:</span> −₹
+                {confirmCredits.exchangeCreditUsed.toFixed(2)}
               </div>
             )}
-            {Number(appliedStoreCredit || 0) > 0 && (
+            {(Number(appliedStoreCredit || 0) > 0 || Number(exchangeCredit?.amount || 0) > 0) && (
               <div>
-                <span className="font-semibold">Net Payable:</span> ₹
-                {Math.max(
-                  0,
-                  balanceAdjustedComputed.grandTotal -
-                    Math.min(
-                      Number(appliedStoreCredit || 0),
-                      balanceAdjustedComputed.grandTotal,
-                    ),
-                ).toFixed(2)}
+                <span className="font-semibold">Net Payable:</span> ₹{confirmCredits.effectiveTotal.toFixed(2)}
+              </div>
+            )}
+            {exchangeBalance > 0 && !isFinalizedBill && (
+              <div>
+                <span className="font-semibold">
+                  {exchangeBalanceMode === "cash_refund" ? "Give back in cash:" : "Added to store credit:"}
+                </span>{" "}
+                ₹{exchangeBalance.toFixed(2)}
               </div>
             )}
             <div>

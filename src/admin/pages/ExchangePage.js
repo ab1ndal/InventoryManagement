@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { logActivity } from "../../lib/activityLog";
+import { fetchLineSizeColors } from "../lib/lineSizeColors";
 import { toast } from "sonner";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -125,21 +126,8 @@ export default function ExchangePage() {
       setHistoryTotal(count || 0);
 
       // Fetch size/color for manual items (no variantid; product_code = manual_item_id)
-      const manualCodes = (data || [])
-        .map((ex) => ex.bill_items)
-        .filter((bi) => bi && !bi.variantid && bi.product_code)
-        .map((bi) => bi.product_code);
-
-      let manualMap = {};
-      if (manualCodes.length > 0) {
-        const { data: manuals } = await supabase
-          .from("manual_items")
-          .select("manual_item_id, size, color")
-          .in("manual_item_id", manualCodes);
-        manualMap = Object.fromEntries(
-          (manuals || []).map((m) => [m.manual_item_id, { size: m.size, color: m.color }]),
-        );
-      }
+      const manualLines = (data || []).map((ex) => ex.bill_items).filter((bi) => bi && !bi.variantid);
+      const manualSizeColorOf = await fetchLineSizeColors(supabase, manualLines);
 
       // Attach size/color to each exchange's bill_item for uniform render
       const enriched = (data || []).map((ex) => {
@@ -147,7 +135,7 @@ export default function ExchangePage() {
         if (!bi) return ex;
         const sizeColor = bi.variantid
           ? bi.productsizecolors
-          : (manualMap[bi.product_code] || null);
+          : manualSizeColorOf(bi);
         return { ...ex, bill_items: { ...bi, _sizeColor: sizeColor } };
       });
 
@@ -180,20 +168,22 @@ export default function ExchangePage() {
 
       let byName = [];
       if (!byNum || byNum.length === 0) {
-        const { data: custs } = await supabase
+        const { data: custs, error: custErr } = await supabase
           .from("customers")
           .select("customerid")
           .or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%`)
           .limit(50);
+        if (custErr) throw custErr;
         const ids = (custs || []).map(c => c.customerid);
         if (ids.length > 0) {
-          const { data } = await supabase
+          const { data, error: nameErr } = await supabase
             .from("bills")
             .select("billid, bill_number, orderdate, customerid, totalamount, customers(first_name, last_name)")
             .eq("paymentstatus", "finalized")
             .in("customerid", ids)
             .order("orderdate", { ascending: false })
             .limit(20);
+          if (nameErr) throw nameErr;
           byName = data || [];
         }
       }
@@ -291,44 +281,20 @@ export default function ExchangePage() {
 
       const rawItems = items || [];
 
-      // Fetch size/color for inventory items via variantid → productsizecolors
-      const inventoryItems = rawItems.filter((bi) => bi.variantid);
-      let variantMap = {};
-      if (inventoryItems.length > 0) {
-        const { data: variants } = await supabase
-          .from("productsizecolors")
-          .select("variantid, size, color")
-          .in("variantid", inventoryItems.map((bi) => bi.variantid));
-        variantMap = Object.fromEntries((variants || []).map((v) => [v.variantid, v]));
-      }
-
-      // Fetch size/color for manual items via product_code → manual_item_id
-      const manualItems = rawItems.filter((bi) => !bi.variantid && bi.product_code);
-      let manualSizeMap = {};
-      if (manualItems.length > 0) {
-        const { data: manuals } = await supabase
-          .from("manual_items")
-          .select("manual_item_id, size, color")
-          .in("manual_item_id", manualItems.map((bi) => bi.product_code));
-        manualSizeMap = Object.fromEntries((manuals || []).map((m) => [m.manual_item_id, m]));
-      }
-
-      const allItems = rawItems.map((bi) => {
-        const sc = bi.variantid
-          ? variantMap[bi.variantid]
-          : manualSizeMap[bi.product_code];
-        return { ...bi, size: sc?.size || null, color: sc?.color || null };
-      });
+      const sizeColorOf = await fetchLineSizeColors(supabase, rawItems);
+      const allItems = rawItems.map((bi) => ({ ...bi, ...sizeColorOf(bi) }));
 
       const eligibleIds = allItems
         .filter(isExchangeEligible)
         .map(item => item.bill_item_id);
       let existing = [];
       if (eligibleIds.length > 0) {
-        const { data: ex } = await supabase
+        const { data: ex, error: exErr } = await supabase
           .from("exchanges")
           .select("original_bill_item_id, quantity, credit_amount")
           .in("original_bill_item_id", eligibleIds);
+        // Without them, items already returned would be offered for return again.
+        if (exErr) throw exErr;
         existing = ex || [];
       }
       const returnedQtyMap = buildReturnedQtyMap(existing);

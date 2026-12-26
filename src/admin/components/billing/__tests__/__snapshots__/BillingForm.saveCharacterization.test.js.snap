@@ -423,15 +423,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0042.pdf",
-      "bill-42.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0042-v<time>.pdf",
   },
@@ -449,6 +440,15 @@ Array [
       "pdf_url": "bill-FY26-SG0042-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0042.pdf",
+      "bill-42.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -524,15 +524,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0042.pdf",
-      "bill-42.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0042-v<time>.pdf",
   },
@@ -550,6 +541,15 @@ Array [
       "pdf_url": "bill-FY26-SG0042-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0042.pdf",
+      "bill-42.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -625,15 +625,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0042.pdf",
-      "bill-42.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0042-v<time>.pdf",
   },
@@ -651,6 +642,15 @@ Array [
       "pdf_url": "bill-FY26-SG0042-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0042.pdf",
+      "bill-42.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -730,15 +730,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0042.pdf",
-      "bill-42.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0042-v<time>.pdf",
   },
@@ -756,6 +747,15 @@ Array [
       "pdf_url": "bill-FY26-SG0042-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0042.pdf",
+      "bill-42.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -831,15 +831,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0042.pdf",
-      "bill-42.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0042-v<time>.pdf",
   },
@@ -857,6 +848,15 @@ Array [
       "pdf_url": "bill-FY26-SG0042-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0042.pdf",
+      "bill-42.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -932,15 +932,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0042.pdf",
-      "bill-42.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0042-v<time>.pdf",
   },
@@ -958,6 +949,15 @@ Array [
       "pdf_url": "bill-FY26-SG0042-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0042.pdf",
+      "bill-42.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -1033,15 +1033,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0042.pdf",
-      "bill-42.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0042-v<time>.pdf",
   },
@@ -1059,6 +1050,15 @@ Array [
       "pdf_url": "bill-FY26-SG0042-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0042.pdf",
+      "bill-42.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -1134,15 +1134,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0042.pdf",
-      "bill-42.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0042-v<time>.pdf",
   },
@@ -1160,6 +1151,15 @@ Array [
       "pdf_url": "bill-FY26-SG0042-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0042.pdf",
+      "bill-42.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -1235,15 +1235,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0042.pdf",
-      "bill-42.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0042-v<time>.pdf",
   },
@@ -1261,6 +1252,15 @@ Array [
       "pdf_url": "bill-FY26-SG0042-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0042.pdf",
+      "bill-42.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -1341,15 +1341,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0330.pdf",
-      "bill-330.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0330-v<time>.pdf",
   },
@@ -1367,6 +1358,15 @@ Array [
       "pdf_url": "bill-FY26-SG0330-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0330.pdf",
+      "bill-330.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -1447,15 +1447,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0330.pdf",
-      "bill-330.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0330-v<time>.pdf",
   },
@@ -1473,6 +1464,15 @@ Array [
       "pdf_url": "bill-FY26-SG0330-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0330.pdf",
+      "bill-330.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -1553,15 +1553,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0330.pdf",
-      "bill-330.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0330-v<time>.pdf",
   },
@@ -1579,6 +1570,15 @@ Array [
       "pdf_url": "bill-FY26-SG0330-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0330.pdf",
+      "bill-330.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -1655,15 +1655,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0042.pdf",
-      "bill-42.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0042-v<time>.pdf",
   },
@@ -1681,6 +1672,15 @@ Array [
       "pdf_url": "bill-FY26-SG0042-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0042.pdf",
+      "bill-42.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -1760,15 +1760,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0042.pdf",
-      "bill-42.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0042-v<time>.pdf",
   },
@@ -1786,6 +1777,15 @@ Array [
       "pdf_url": "bill-FY26-SG0042-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0042.pdf",
+      "bill-42.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -1865,15 +1865,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0042.pdf",
-      "bill-42.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0042-v<time>.pdf",
   },
@@ -1891,6 +1882,15 @@ Array [
       "pdf_url": "bill-FY26-SG0042-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0042.pdf",
+      "bill-42.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -1972,15 +1972,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0330.pdf",
-      "bill-330.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0330-v<time>.pdf",
   },
@@ -1998,6 +1989,15 @@ Array [
       "pdf_url": "bill-FY26-SG0330-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0330.pdf",
+      "bill-330.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -2085,15 +2085,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0330.pdf",
-      "bill-330.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0330-v<time>.pdf",
   },
@@ -2111,6 +2102,15 @@ Array [
       "pdf_url": "bill-FY26-SG0330-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0330.pdf",
+      "bill-330.pdf",
+    ],
   },
   Object {
     "entry": Object {
@@ -2165,15 +2165,6 @@ Array [
   Object {
     "bucket": "invoices",
     "kind": "storage",
-    "op": "remove",
-    "paths": Array [
-      "bill-FY26-SG0330.pdf",
-      "bill-330.pdf",
-    ],
-  },
-  Object {
-    "bucket": "invoices",
-    "kind": "storage",
     "op": "upload",
     "path": "bill-FY26-SG0330-v<time>.pdf",
   },
@@ -2191,6 +2182,15 @@ Array [
       "pdf_url": "bill-FY26-SG0330-v<time>.pdf",
     },
     "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0330.pdf",
+      "bill-330.pdf",
+    ],
   },
   Object {
     "entry": Object {

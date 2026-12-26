@@ -18,33 +18,107 @@ export function sanitizeSearchQuery(raw) {
     .slice(0, 60);
 }
 
-// Spellings customers use, mapped to one word that appears in the catalogue.
+// Spellings customers use, in English, Hindi and Hindi typed in English letters, mapped to one word
+// that appears in the catalogue or in CONCEPT_WORDS. Collected from Search Console and failed site
+// searches (2026-12-25), plus the common Hindi colour and garment words. "sadi" is saree, "shadi" wedding.
 // Kurti and kurta stay apart: they are different categories.
 const SYNONYM_GROUPS = {
-  saree: ["sari", "saris", "saree", "sarees", "sarie", "saaree"],
-  lehenga: ["lehnga", "lehngas", "lengha", "lenghas", "lehanga", "lehenga", "lehengas", "lahenga"],
-  kurti: ["kurti", "kurtis", "kurtee"],
-  kurta: ["kurta", "kurtas"],
-  suit: ["suit", "suits"],
-  gown: ["gown", "gowns"],
-  sherwani: ["sherwani", "sherwanis", "shervani", "shervanis"],
-  anarkali: ["anarkali", "anarkalis", "anarkalee"],
-  kid: ["kid", "kids", "child", "children", "kiddies"],
+  saree: ["sari", "saris", "saree", "sarees", "sarie", "saaree", "sadi", "saadi", "sadiyan", "साड़ी", "साडी", "साड़ियां", "साड़ियाँ"],
+  lehenga: [
+    "lehnga", "lehngas", "lengha", "lenghas", "lehanga", "lehenga", "lehengas", "lahenga", "lehenge", "langa",
+    "ghagra", "ghaghra", "chaniya", "bride", "dulhan", "लहंगा", "लहंगे", "लेहंगा", "घागरा", "दुल्हन",
+  ],
+  kurti: ["kurti", "kurtis", "kurtee", "कुर्ती", "कुर्तियां"],
+  kurta: ["kurta", "kurtas", "kurte", "कुर्ता", "कुर्ते"],
+  pajama: ["pajama", "pajamas", "pyjama", "pyjamas", "payjama", "पजामा", "पायजामा"],
+  suit: ["suit", "suits", "सूट"],
+  gown: ["gown", "gowns", "गाउन"],
+  sherwani: ["sherwani", "sherwanis", "shervani", "shervanis", "shirwani", "silwani", "achkan", "शेरवानी"],
+  jodhpuri: ["jodhpuri", "jodpuri", "जोधपुरी"],
+  bandhgala: ["bandhgala", "bandgala", "bandhagala", "बंदगला"],
+  sadri: ["sadri", "koti", "सदरी"],
+  anarkali: ["anarkali", "anarkalis", "anarkalee", "अनारकली"],
+  dupatta: ["dupatta", "dupattas", "chunni", "chunri", "odhni", "दुपट्टा", "चुनरी"],
+  gharara: ["gharara", "garara"],
+  sharara: ["sharara", "शरारा"],
+  salwar: ["salwar", "shalwar", "सलवार"],
+  patiala: ["patiala", "patiyala"],
+  chikankari: ["chikankari", "chikan", "chiken", "chikenkari", "lucknowi", "lakhnavi", "चिकनकारी"],
+  georgette: ["georgette", "jorjet", "jorjat", "जॉर्जेट"],
+  resham: ["resham", "रेशम"],
+  woolen: ["woolen", "woollen", "wollen"],
+  kameez: ["kameez", "kamiz", "punjabi"],
+  leheriya: ["leheriya", "lehariya", "lahariya", "lehriya"],
+  banarasi: ["banarasi", "banarsi", "बनारसी"],
+  bandhej: ["bandhej", "bandhani", "bandhni"],
+  embroider: ["kadhai", "kadhayi", "embroidery", "embroidered"],
+  velvet: ["velvet", "makhmal"],
+  mul: ["mul", "malmal", "mulmul"],
+  silk: ["silk", "सिल्क"],
+  cotton: ["cotton", "कॉटन", "सूती"],
+  kid: ["kid", "kids", "child", "children", "kiddies", "boy", "boys", "bacche", "bachhe", "baccho", "bachon", "बच्चे", "बच्चों"],
+  women: ["women", "womens", "woman", "ladies", "lady", "girl", "girls", "ladki", "लेडीज", "महिला"],
+  men: ["men", "mens", "man", "gents", "male", "ladka", "जेंट्स"],
+  groom: ["groom", "grooms", "dulha", "दूल्हा"],
   // Occasion and season words shoppers type; expanded by CONCEPT_WORDS below.
-  winter: ["winter", "winters", "warm", "woollen"],
-  wedding: ["wedding", "weddings", "shaadi", "shadi", "marriage", "bridal"],
+  winter: ["winter", "winters", "warm", "sardi", "सर्दी"],
+  wedding: ["wedding", "weddings", "shaadi", "shadi", "marriage", "bridal", "vivah", "nikah", "nikkah", "शादी", "विवाह"],
   party: ["party", "parties", "partywear", "cocktail"],
   festive: ["festive", "festival", "festivals", "diwali"],
   formal: ["formal", "formals", "office"],
   // Function colours: the haldi outfit is yellow, the mehndi one green.
-  yellow: ["yellow", "haldi"],
-  green: ["green", "mehndi", "mehendi", "mehandi"],
+  yellow: ["yellow", "haldi", "peela", "pila", "peeli", "हल्दी", "पीला", "पीली"],
+  green: ["green", "mehndi", "mehendi", "mehandi", "hara", "hari", "मेहंदी", "हरा", "हरी"],
+  red: ["red", "lal", "laal", "लाल"],
+  blue: ["blue", "neela", "nila", "neeli", "नीला", "नीली"],
+  black: ["black", "kala", "kaala", "काला", "काली"],
+  white: ["white", "safed", "सफेद", "सफ़ेद"],
+  pink: ["pink", "gulabi", "गुलाबी"],
+  purple: ["purple", "jamuni", "baingani", "जामुनी", "बैंगनी"],
+  orange: ["orange", "narangi", "kesariya", "नारंगी", "केसरिया"],
+  gold: ["gold", "sunehra", "sunehri", "सुनहरा", "सुनहरी"],
+  maroon: ["maroon", "mehroon", "mahroon", "मैरून"],
+  firozi: ["firozi", "firoji", "फिरोजी"],
 };
+// Words that say nothing about the product. Every word must match, so "saree for women price" or
+// "साड़ी का प्राइस" would otherwise find nothing.
+const FILLER_WORDS = new Set([
+  "for", "the", "and", "with", "of", "in", "on", "ka", "ki", "ke", "ko", "liye", "aur", "wala", "wali", "wale",
+  "design", "designs", "new", "latest", "price", "prices", "photo", "photos", "online", "shopping",
+  "का", "की", "के", "को", "लिए", "और", "वाला", "वाली", "वाले", "डिजाइन", "डिज़ाइन", "न्यू", "नई", "प्राइस",
+]);
+// The same Hindi letter can arrive as one character or two (ड़); compare them in one form.
+const canonicalForm = (word) => word.normalize("NFC");
 const SYNONYM_LOOKUP = Object.fromEntries(
   Object.entries(SYNONYM_GROUPS).flatMap(([canonical, spellings]) =>
-    spellings.map((s) => [s, canonical])
+    spellings.map((s) => [canonicalForm(s), canonical])
   )
 );
+
+// Hinglish has no fixed spelling: "saaree", "sarhi" and "sarri" are one word. This writes a word the
+// way it sounds, so any of them meets a spelling listed above. "sh" stays apart from "s": "shadi" is a
+// wedding and "sadi" a saree.
+const soundOf = (word) =>
+  word
+    .replace(/ph/g, "f")
+    .replace(/([bcdgjkrt])h/g, "$1")
+    .replace(/w/g, "v")
+    .replace(/z/g, "j")
+    .replace(/ee|ii|ie|ey|y/g, "i")
+    .replace(/oo|ou/g, "u")
+    .replace(/(.)\1+/g, "$1");
+const SOUND_MIN_CHARS = 4;
+const SOUND_LOOKUP = {};
+Object.entries(SYNONYM_LOOKUP).forEach(([spelling, canonical]) => {
+  if (!/^[a-z]+$/.test(spelling) || spelling.length < SOUND_MIN_CHARS) return;
+  const sound = soundOf(spelling);
+  // Two different words with one sound: guess neither.
+  SOUND_LOOKUP[sound] = sound in SOUND_LOOKUP && SOUND_LOOKUP[sound] !== canonical ? null : canonical;
+});
+const bySound = (word) =>
+  word.length >= SOUND_MIN_CHARS && /^[a-z]+$/.test(word) ? SOUND_LOOKUP[soundOf(word)] : null;
+
+const FILLERS = new Set([...FILLER_WORDS].map(canonicalForm));
 
 // Occasion and season words rarely appear in product text ("winter" matched
 // nothing while "woolen" matched 12), so each stands for any of the catalogue
@@ -56,6 +130,13 @@ const CONCEPT_WORDS = {
   party: ["party", "gown", "cord"],
   festive: ["festive", "lehenga", "sharara", "sherwani"],
   formal: ["formal", "blazer", "coat", "shirt"],
+  groom: ["groom", "sherwani", "jodhpuri", "indo-western"],
+  bandhgala: ["bandhgala", "jodhpuri"],
+  sadri: ["sadri", "nehru"],
+  kameez: ["kameez", "salwar", "patiala"],
+  bandhej: ["bandhej", "bandhani"],
+  men: ["sherwani", "jodhpuri", "indo-western", "nehru", "pajama", "short kurta", "shirt", "blazer", "piece suit"],
+  women: ["saree", "lehenga", "kurti", "gown", "dupatta", "skirt", "sharara", "anarkali"],
 };
 
 // The catalogue words a normalised search word stands for: its concept words,
@@ -68,20 +149,21 @@ export function expandConcept(word) {
 // "s"/"es" so "dupattas" finds "dupatta". Words with digits (product codes)
 // are left alone.
 export function normaliseWord(word) {
-  const w = (word || "").toLowerCase();
-  if (SYNONYM_LOOKUP[w]) return SYNONYM_LOOKUP[w];
+  const w = canonicalForm((word || "").toLowerCase());
+  const known = SYNONYM_LOOKUP[w] || bySound(w);
+  if (known) return known;
   if (/\d/.test(w) || w.length <= 3) return w;
   if (/(sses|ches|shes|xes)$/.test(w)) return w.slice(0, -2);
   if (/s$/.test(w) && !/(ss|us|is)$/.test(w)) return w.slice(0, -1);
   return w;
 }
 
-// Words of a sanitised query, normalised, without repeats or single letters.
+// Words of a sanitised query, normalised, without repeats, single letters or filler words. A query of
+// filler words alone keeps them, so it still searches for something.
 export function splitSearchWords(clean) {
-  const words = (clean || "")
-    .split(" ")
-    .map(normaliseWord)
-    .filter((w) => w.length >= 2);
+  const typed = (clean || "").split(" ").filter((w) => w.length >= 2);
+  const meaningful = typed.filter((w) => !FILLERS.has(canonicalForm(w.toLowerCase())));
+  const words = (meaningful.length ? meaningful : typed).map(normaliseWord);
   return [...new Set(words)].slice(0, SEARCH_MAX_WORDS);
 }
 

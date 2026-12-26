@@ -2,7 +2,6 @@
 import React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { v4 as uuidv4 } from "uuid";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { supabase } from "../../lib/supabaseClient";
@@ -169,7 +168,7 @@ export default function CustomerForm(props) {
   const handleSubmit = async (values) => {
     try {
       const ulid =
-        stableDefaults.customer_ulid || uuidv4().replace(/-/g, "").slice(0, 26);
+        stableDefaults.customer_ulid || crypto.randomUUID().replace(/-/g, "").slice(0, 26);
 
       // Check for duplicate phone numbers only when creating new
       const cleanedPhone = values.phone

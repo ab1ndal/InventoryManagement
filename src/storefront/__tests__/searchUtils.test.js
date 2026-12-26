@@ -246,3 +246,53 @@ describe("buildSearchFilters", () => {
       );
   });
 });
+
+describe("Hindi and Hinglish searches", () => {
+  it.each([
+    ["sadi", ["saree"]],
+    ["shadi", ["wedding"]],
+    ["lal ghagra", ["red", "lehenga"]],
+    ["safed kurta gents", ["white", "kurta", "men"]],
+    ["साड़ी का प्राइस", ["saree"]],
+    ["लहंगा डिज़ाइन", ["lehenga"]],
+    ["जोधपुरी सूट दूल्हा", ["jodhpuri", "suit", "groom"]],
+    ["सदरी की डिजाइन", ["sadri"]],
+    ["Velvet suits for women", ["velvet", "suit", "women"]],
+    ["banarsi saree new design", ["banarasi", "saree"]],
+  ])("%s -> %j", (query, words) => {
+    expect(splitSearchWords(query)).toEqual(words);
+  });
+
+  it.each([
+    ["saaarii", "saree"],
+    ["sarhi", "saree"],
+    ["lehengaa", "lehenga"],
+    ["kurthi", "kurti"],
+    ["kurtaa", "kurta"],
+    ["shervaani", "sherwani"],
+    ["jodhpuree", "jodhpuri"],
+    ["dupata", "dupatta"],
+    ["gulaabi", "pink"],
+    ["shaadii", "wedding"],
+    ["saadii", "saree"],
+  ])("hears %s as %s", (typed, word) => {
+    expect(normaliseWord(typed)).toBe(word);
+  });
+
+  it.each(["shirt", "skirt", "print", "jacket", "kota", "patola", "net"])("leaves %s alone", (word) => {
+    expect(normaliseWord(word)).toBe(word);
+  });
+
+  it("reads a Hindi letter the same whether typed as one character or two", () => {
+    expect(normaliseWord("सा\u0921\u093cी")).toBe("saree");
+    expect(normaliseWord("सा\u095cी")).toBe("saree");
+  });
+
+  it("searches filler words when there is nothing else", () => {
+    expect(splitSearchWords("new design")).toEqual(["new", "design"]);
+  });
+
+  it("finds bandhgala suits from the common spelling", () => {
+    expect(expandConcept(normaliseWord("bandgala"))).toEqual(["bandhgala", "jodhpuri"]);
+  });
+});

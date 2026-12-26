@@ -18,7 +18,7 @@ Go to **Admin → Discounts**. Click **New Discount** to create, or click an exi
 | **Type** | Yes | Determines how the discount is calculated. See type guide below. |
 | **Category** | No | Restricts the discount to items in this product category. Leave blank to apply to all items. |
 | **Min Spend (₹)** | Yes (default 0) | Bill subtotal must reach this amount before the discount activates. Use `0` for no minimum. |
-| **Start Date / End Date** | No | Optional validity window. Outside these dates the discount is hidden from billing. |
+| **Start Date / End Date** | No | Optional validity window, both days included. A bill offers the discounts that were running on its Bill Date, even if it is entered later. |
 | **Max Discount (₹)** | No | Caps the total rupee savings regardless of what the formula produces. |
 | **Once Per Customer** | — | Check this to allow each customer to use the code only once. The billing form hides it for customers who've already used it. |
 | **Exclusive** | — | Check this if the discount cannot be combined with other discounts on the same bill. |
@@ -125,14 +125,14 @@ Prevents stacking with other discounts on the same bill. If you apply an exclusi
 
 ### Auto-Apply
 The billing form automatically pre-selects this discount when:
-- Today falls within Start Date / End Date
+- The Bill Date falls within Start Date / End Date
 - The bill total meets Min Spend
 - For Buy X Get Y: enough qualifying items are in the bill
 
 Staff can still manually uncheck an auto-applied discount.
 
 ### Active
-Inactive discounts are never shown in the billing form. Use this to temporarily disable a promotion without deleting its history.
+Inactive discounts are never shown in the billing form. Use this to temporarily disable a promotion without deleting its history. Leave an ended promotion Active so late-entered bills can still use it: its End Date already stops it on later bills and on the website.
 
 ---
 

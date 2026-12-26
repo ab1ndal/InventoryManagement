@@ -10,7 +10,7 @@ import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import FamilyChips from "./attributes/FamilyChips";
 import { supabase } from "../../lib/supabaseClient";
-import { useToast } from "../../components/hooks/use-toast";
+import { toast } from "sonner";
 import { buildFamilyIndex, toggleInArray } from "../../utility/attributeFamilies";
 
 // Deliberate add-new flow for fabric codes (mirrors AddSizeDialog). A fabric is
@@ -24,7 +24,6 @@ export default function AddFabricDialog({
   onClose,
   onAdded,
 }) {
-  const { toast } = useToast();
   const [code, setCode] = useState("");
   const [families, setFamilies] = useState([]);
   const [newFamily, setNewFamily] = useState("");
@@ -79,15 +78,11 @@ export default function AddFabricDialog({
 
     // 23505 = another admin added the same code concurrently — select theirs
     if (error && error.code !== "23505") {
-      toast({
-        variant: "destructive",
-        title: "Could not add fabric",
-        description: error.message,
-      });
+      toast.error("Could not add fabric", { description: error.message });
       return;
     }
 
-    toast({ title: "Fabric added", description: `“${trimmed}” is now available.` });
+    toast.success("Fabric added", { description: `“${trimmed}” is now available.` });
     onAdded(trimmed);
     onClose();
   };

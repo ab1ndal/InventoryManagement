@@ -6,7 +6,12 @@ const mockInsert = jest.fn();
 const mockDeleteEq = jest.fn();
 const mockToast = jest.fn();
 
-jest.mock("../../../components/hooks/use-toast", () => ({ toast: (...a) => mockToast(...a) }));
+jest.mock("sonner", () => ({
+  toast: {
+    success: (title, options) => mockToast({ title, ...options }),
+    error: (title, options) => mockToast({ title, ...options, variant: "destructive" }),
+  },
+}));
 jest.mock("../../../lib/activityLog", () => ({ logActivity: jest.fn() }));
 jest.mock("../../../lib/supabaseClient", () => ({
   supabase: {

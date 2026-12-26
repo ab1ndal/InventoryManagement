@@ -52,8 +52,11 @@ jest.mock("../../../lib/supabaseClient", () => ({
 }));
 jest.mock("../../../lib/activityLog", () => ({ logActivity: () => {} }));
 const mockToasts = [];
-jest.mock("../../../components/hooks/use-toast", () => ({
-  useToast: () => ({ toast: (t) => mockToasts.push(t) }),
+jest.mock("sonner", () => ({
+  toast: {
+    success: (title, options) => mockToasts.push({ title, ...options }),
+    error: (title, options) => mockToasts.push({ title, ...options, variant: "destructive" }),
+  },
 }));
 jest.mock("../billing/generateInvoicePdf", () => ({
   generateInvoicePdf: () => Promise.resolve(new Blob(["pdf"])),

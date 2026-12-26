@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../../lib/supabaseClient";
-import { useToast } from "../../../components/hooks/use-toast";
+import { toast } from "sonner";
 import { Input } from "../../../components/ui/input";
 import { Button } from "../../../components/ui/button";
 import {
@@ -13,7 +13,6 @@ import { toggleInArray } from "../../../utility/attributeFamilies";
 // New colors (added via AddColorDialog) arrive with empty families[] and are
 // invisible to the storefront filter until bucketed here.
 export default function ColorsManager() {
-  const { toast } = useToast();
   const [colors, setColors] = useState([]);      // {code, families}
   const [families, setFamilies] = useState([]);   // {family, hex, sort_order}
   const [loading, setLoading] = useState(true);
@@ -30,7 +29,7 @@ export default function ColorsManager() {
       supabase.from("color_families").select("family, hex, sort_order").order("sort_order"),
     ]);
     if (c.error || f.error) {
-      toast({ variant: "destructive", title: "Load failed", description: (c.error || f.error).message });
+      toast.error("Load failed", { description: (c.error || f.error).message });
     } else {
       setColors(c.data); setFamilies(f.data);
     }
@@ -65,7 +64,7 @@ export default function ColorsManager() {
     const { error } = await supabase.from("colors").update({ families: next }).eq("code", code);
     if (error) {
       setColors((prev) => prev.map((c) => (c.code === code ? { ...c, families: prevFamilies } : c)));
-      toast({ variant: "destructive", title: "Update failed", description: error.message });
+      toast.error("Update failed", { description: error.message });
     }
   }
 
@@ -75,7 +74,7 @@ export default function ColorsManager() {
     const { error } = await supabase.from("color_families").update({ hex }).eq("family", family);
     if (error) {
       setFamilies((prev) => prev.map((f) => (f.family === family ? { ...f, hex: prevHex } : f)));
-      toast({ variant: "destructive", title: "Hex update failed", description: error.message });
+      toast.error("Hex update failed", { description: error.message });
     }
   }
 
@@ -87,11 +86,11 @@ export default function ColorsManager() {
       .from("color_families")
       .insert({ family: name, hex: newHex, sort_order: sort });
     if (error) {
-      toast({ variant: "destructive", title: "Could not add family", description: error.message });
+      toast.error("Could not add family", { description: error.message });
       return;
     }
     setNewFamily("");
-    toast({ title: "Family added", description: `“${name}” is now a filter group.` });
+    toast.success("Family added", { description: `“${name}” is now a filter group.` });
     load();
   }
 

@@ -1,5 +1,6 @@
 // Everything a finalized bill's PDF needs, read back from what was stored.
 import { supabase } from "../../../lib/supabaseClient";
+import { fetchLineSizeColors } from "../../lib/lineSizeColors";
 import { rehydrateBillTotals } from "./rehydrateBill";
 import { backCalcDiscountPct } from "./stockHelpers";
 
@@ -47,36 +48,27 @@ export function savePdfPaths({ billId, billNumber, previousPdfUrl, now }) {
   return { newPath: `bill-${label}-v${now}.pdf`, oldPaths };
 }
 
+// The PDF drawn from these reads replaces the bill's good one, so any failed read stops it.
+async function read(query) {
+  const { data, error } = await query;
+  if (error) throw error;
+  return data;
+}
+
 export async function loadBillPdfData(billId) {
-  const { data: billRow, error: billErr } = await supabase
-    .from("bills")
-    .select("applied_codes, payment_amount, net_amount, paymentstatus, saleslocationid, salesmethodid, store_credit_used, exchange_credit_used, exchange_source_bill, orderdate, customerid, bill_number, document_type, totalamount, gst_total, discount_total, taxable_total, pdf_url")
-    .eq("billid", billId)
-    .single();
-  if (billErr) throw billErr;
+  const billRow = await read(
+    supabase
+      .from("bills")
+      .select("applied_codes, payment_amount, net_amount, paymentstatus, saleslocationid, salesmethodid, store_credit_used, exchange_credit_used, exchange_source_bill, orderdate, customerid, bill_number, document_type, totalamount, gst_total, discount_total, taxable_total, pdf_url")
+      .eq("billid", billId)
+      .single(),
+  );
 
   // Stable order so the reprint lines up with what was printed originally
-  const { data: billItems } = await supabase.from("bill_items").select("*").eq("billid", billId).order("bill_item_id");
+  const billItems = (await read(supabase.from("bill_items").select("*").eq("billid", billId).order("bill_item_id"))) || [];
+  const sizeColorOf = await fetchLineSizeColors(supabase, billItems);
 
-  const inventoryItems = (billItems || []).filter((bi) => bi.variantid);
-  let variantMap = {};
-  if (inventoryItems.length > 0) {
-    const { data: variants } = await supabase
-      .from("productsizecolors").select("variantid, size, color")
-      .in("variantid", inventoryItems.map((bi) => bi.variantid));
-    variantMap = Object.fromEntries((variants || []).map((v) => [v.variantid, v]));
-  }
-
-  const manualItems = (billItems || []).filter((bi) => !bi.variantid && bi.product_code);
-  let manualMap = {};
-  if (manualItems.length > 0) {
-    const { data: manuals } = await supabase
-      .from("manual_items").select("manual_item_id, size, color")
-      .in("manual_item_id", manualItems.map((bi) => bi.product_code));
-    manualMap = Object.fromEntries((manuals || []).map((m) => [m.manual_item_id, m]));
-  }
-
-  const items = (billItems || []).map((bi) => ({
+  const items = billItems.map((bi) => ({
     _id: String(bi.bill_item_id),
     source: bi.variantid ? "inventory" : "manual",
     variantid: bi.variantid || null,
@@ -89,58 +81,49 @@ export async function loadBillPdfData(billId) {
     quickDiscountPct: backCalcDiscountPct(bi.discount_total, bi.mrp, bi.quantity),
     gstRate: bi.gst_rate ?? 18,
     stitchType: bi.stitch_type || "unstitched",
-    size: variantMap[bi.variantid]?.size || manualMap[bi.product_code]?.size || null,
-    color: variantMap[bi.variantid]?.color || manualMap[bi.product_code]?.color || null,
+    ...sizeColorOf(bi),
   }));
 
   const appliedCodes = billRow.applied_codes || [];
-  let allDiscounts = [];
-  if (appliedCodes.length > 0) {
-    const { data: discData } = await supabase
-      .from("discounts").select("id, code, type, value, max_discount, category, exclusive, auto_apply, min_total, start_date, end_date, active, rules")
-      .in("code", appliedCodes);
-    allDiscounts = discData || [];
-  }
+  const allDiscounts = appliedCodes.length > 0
+    ? (await read(
+        supabase
+          .from("discounts").select("id, code, type, value, max_discount, category, exclusive, auto_apply, min_total, start_date, end_date, active, rules")
+          .in("code", appliedCodes),
+      )) || []
+    : [];
 
-  let customer = null;
-  if (billRow.customerid) {
-    const { data: cust } = await supabase
-      .from("customers").select("first_name, last_name").eq("customerid", billRow.customerid).single();
-    customer = cust;
-  }
-  const { data: order, error: orderErr } = await supabase
-    .from("orders").select("contact_name").eq("bill_id", billId).maybeSingle();
-  if (orderErr) throw orderErr;
+  const customer = billRow.customerid
+    ? await read(supabase.from("customers").select("first_name, last_name").eq("customerid", billRow.customerid).maybeSingle())
+    : null;
+  const order = await read(supabase.from("orders").select("contact_name").eq("bill_id", billId).maybeSingle());
 
-  const { data: spData } = await supabase
-    .from("bill_salespersons").select("salesperson_id").eq("billid", billId);
-  let salespersonNames = [];
-  if (spData?.length) {
-    const { data: spNames } = await supabase
-      .from("salespersons").select("name").in("salesperson_id", spData.map((r) => r.salesperson_id));
-    salespersonNames = (spNames || []).map((r) => r.name);
-  }
+  const spData = await read(supabase.from("bill_salespersons").select("salesperson_id").eq("billid", billId));
+  const spNames = spData?.length
+    ? await read(supabase.from("salespersons").select("name").in("salesperson_id", spData.map((r) => r.salesperson_id)))
+    : [];
+  const salespersonNames = (spNames || []).map((r) => r.name);
 
-  let paymentMethod = "";
-  if (billRow.salesmethodid) {
-    const { data: meth } = await supabase
-      .from("salesmethods").select("methodname").eq("salesmethodid", billRow.salesmethodid).single();
-    paymentMethod = meth?.methodname || "";
-  }
+  const method = billRow.salesmethodid
+    ? await read(supabase.from("salesmethods").select("methodname").eq("salesmethodid", billRow.salesmethodid).maybeSingle())
+    : null;
+  const paymentMethod = method?.methodname || "";
 
-  let appliedVoucher = null;
-  const { data: voucherRow } = await supabase
-    .from("vouchers").select("voucher_id, value").eq("redeemed_billid", billId).maybeSingle();
-  if (voucherRow) appliedVoucher = { voucher_id: voucherRow.voucher_id, value: Number(voucherRow.value ?? 0) };
+  const voucherRow = await read(
+    supabase.from("vouchers").select("voucher_id, value").eq("redeemed_billid", billId).maybeSingle(),
+  );
+  const appliedVoucher = voucherRow
+    ? { voucher_id: voucherRow.voucher_id, value: Number(voucherRow.value ?? 0) }
+    : null;
 
   // Payment history (needed for partial bill PDF)
-  let billPayments = [];
-  const { data: paymentsData } = await supabase
-    .from("bill_payments")
-    .select("payment_id, amount, kind, salesmethodid, recorded_at, salesmethods(methodname)")
-    .eq("billid", billId)
-    .order("recorded_at", { ascending: true });
-  if (paymentsData) billPayments = paymentsData;
+  const billPayments = (await read(
+    supabase
+      .from("bill_payments")
+      .select("payment_id, amount, kind, salesmethodid, recorded_at, salesmethods(methodname)")
+      .eq("billid", billId)
+      .order("recorded_at", { ascending: true }),
+  )) || [];
 
   const exchangeCredit = billRow.exchange_credit_used > 0
     ? { amount: Number(billRow.exchange_credit_used), sourceBillNumber: billRow.exchange_source_bill }
@@ -148,7 +131,7 @@ export async function loadBillPdfData(billId) {
 
   // A reprint must reproduce what the customer was charged, so read the stored
   // numbers rather than re-pricing the items (see rehydrateBill.js).
-  const { computed, lines, discountLines } = rehydrateBillTotals(billRow, billItems || [], allDiscounts, items);
+  const { computed, lines, discountLines } = rehydrateBillTotals(billRow, billItems, allDiscounts, items);
 
   return {
     previousPdfUrl: billRow.pdf_url,

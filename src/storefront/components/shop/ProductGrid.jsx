@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from "react";
 import ProductCard from "../ProductCard";
 import useItemListView from "../../hooks/useItemListView";
+import { GRID_PAGE_SIZE } from "../../lib/earlyReads";
 
 function ProductSkeleton() {
   return (
-    <div aria-hidden="true">
+    <div aria-hidden="true" data-testid="product-placeholder">
       <div className="aspect-[3/4] bg-storefront-border/40 animate-pulse" />
       <div className="mt-3 space-y-2 p-4 pt-3">
         <div className="h-3 bg-storefront-border/40 animate-pulse rounded-sm w-3/4" />
@@ -18,6 +19,9 @@ function ProductSkeleton() {
 // footer can be reached on big collections.
 const AUTO_LOAD_LIMIT = 48;
 
+// About two phone screens, so the next page is usually there before the shopper is.
+const LOAD_AHEAD = "1200px 0px";
+
 export default function ProductGrid({
   products,
   loading,
@@ -30,6 +34,8 @@ export default function ProductGrid({
   const sentinelRef = useRef(null);
   useItemListView(list, products, loading);
   const autoLoad = products.length < AUTO_LOAD_LIMIT;
+  // Holds the next page's place, so its products do not push the footer off the shopper's screen.
+  const placeholders = hasMore && (autoLoad || loadingMore) ? GRID_PAGE_SIZE : 0;
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -40,7 +46,7 @@ export default function ProductGrid({
           fetchNextPage();
         }
       },
-      { rootMargin: "200px" }
+      { rootMargin: LOAD_AHEAD }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
@@ -71,18 +77,21 @@ export default function ProductGrid({
 
   return (
     <>
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-5">
-        {products.map((p, i) => (
-          <ProductCard key={p.productid} product={p} priority={i < 4} photoColors={photoColors} list={list} position={i} />
-        ))}
+      <div className="relative">
+        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-5">
+          {products.map((p, i) => (
+            <ProductCard key={p.productid} product={p} priority={i < 4} photoColors={photoColors} list={list} position={i} />
+          ))}
+        </div>
+        {/* Sentinel for infinite scroll */}
+        <div ref={sentinelRef} className="absolute bottom-0 h-1 w-full" aria-hidden="true" />
       </div>
 
-      {/* Sentinel for infinite scroll */}
-      <div ref={sentinelRef} className="h-1" aria-hidden="true" />
-
-      {loadingMore && (
-        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-5 mt-4">
-          {Array.from({ length: 4 }).map((_, i) => (
+      {placeholders > 0 && (
+        <div
+          className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-5 mt-3 lg:mt-5"
+        >
+          {Array.from({ length: placeholders }).map((_, i) => (
             <ProductSkeleton key={i} />
           ))}
         </div>

@@ -8,6 +8,7 @@ const mockCustomers = [
 // Plain functions: CRA resetMocks wipes jest.fn implementations between tests.
 let mockUpdates = [];
 let mockStartedReads = [];
+let mockSpend = { data: [], error: null };
 let mockHeldCustomerReads = null;
 
 const mockChain = (table) => {
@@ -43,6 +44,10 @@ const mockChain = (table) => {
 jest.mock("../../../lib/supabaseClient", () => ({
   supabase: {
     from: (t) => mockChain(t),
+    rpc: (fn) => {
+      mockStartedReads.push(fn);
+      return Promise.resolve(mockSpend);
+    },
     auth: { getSession: async () => ({ data: { session: null } }) },
   },
 }));
@@ -52,13 +57,14 @@ jest.mock("sonner", () => ({ toast: { success: () => {}, error: () => {}, warnin
 beforeEach(() => {
   mockUpdates = [];
   mockStartedReads = [];
+  mockSpend = { data: [], error: null };
   mockHeldCustomerReads = null;
 });
 
-test("loads bills alongside customers instead of after them", async () => {
+test("loads spend alongside customers instead of after them", async () => {
   mockHeldCustomerReads = [];
   render(<CustomerTable />);
-  await waitFor(() => expect(mockStartedReads).toContain("bills"));
+  await waitFor(() => expect(mockStartedReads).toContain("customer_spend"));
   expect(screen.queryByText("Asha")).not.toBeInTheDocument();
   mockHeldCustomerReads.forEach((release) => release());
   expect(await screen.findByText("Asha")).toBeInTheDocument();
@@ -108,4 +114,18 @@ test("Clear filters empties a typed filter and is off when nothing is filtered",
   expect(screen.getByLabelText("First name")).toHaveValue("");
   expect(clear).toBeDisabled();
   expect(await screen.findByText("Asha")).toBeInTheDocument();
+});
+
+test("shows what each customer spent", async () => {
+  mockSpend = { data: [{ customerid: 1, total_spend: 4500.5, last_purchased_at: "2026-10-01T00:00:00" }], error: null };
+  render(<CustomerTable />);
+  expect(await screen.findByText("₹4,500.50")).toBeInTheDocument();
+  expect(within(screen.getByRole("row", { name: /Bina/ })).queryByText("Did not load")).not.toBeInTheDocument();
+});
+
+test("says spend did not load instead of showing zero", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  mockSpend = { data: null, error: { message: "network" } };
+  render(<CustomerTable />);
+  expect(await screen.findAllByText("Did not load")).toHaveLength(2);
 });

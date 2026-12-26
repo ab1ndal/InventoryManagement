@@ -13,7 +13,6 @@ import {
   FilterText,
   countActiveFilters,
 } from "./filters/FilterControls";
-//import { useToast } from "../../components/hooks/use-toast";
 
 const ROWS_PER_PAGE = 100;
 
@@ -46,7 +45,6 @@ const FLAG_FILTERS = [
 ];
 
 export default function MockupTable({ canEdit }) {
-  //const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [rows, setRows] = useState([]);
   const [totalCount, setTotalCount] = useState(0);

@@ -66,4 +66,20 @@ describe("ProductGrid", () => {
     );
     expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument();
   });
+
+  it("holds the next page's place before it is requested, so the footer does not jump", () => {
+    const props = { loading: false, loadingMore: false, fetchNextPage: () => {} };
+    const { rerender } = render(<ProductGrid {...props} products={productsOf(24)} hasMore />);
+    expect(screen.getAllByTestId("product-placeholder")).toHaveLength(24);
+    rerender(<ProductGrid {...props} products={productsOf(30)} hasMore={false} />);
+    expect(screen.queryByTestId("product-placeholder")).not.toBeInTheDocument();
+  });
+
+  it("holds the place after Load more is tapped, but not before", () => {
+    const props = { loading: false, hasMore: true, products: productsOf(48), fetchNextPage: () => {} };
+    const { rerender } = render(<ProductGrid {...props} loadingMore={false} />);
+    expect(screen.queryByTestId("product-placeholder")).not.toBeInTheDocument();
+    rerender(<ProductGrid {...props} loadingMore />);
+    expect(screen.getAllByTestId("product-placeholder")).toHaveLength(24);
+  });
 });

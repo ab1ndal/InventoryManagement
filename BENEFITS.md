@@ -1,0 +1,49 @@
+# What each update is good for
+
+Newest first. Add a short entry when an update goes live: who it helps and how, in plain words.
+No sales, margin or customer figures: this repository is public.
+
+## December 2026
+
+### Search understands Hindi and Hinglish ([#352](https://github.com/ab1ndal/InventoryManagement/pull/352))
+- Shoppers can search the way they speak: "lal ghagra", "safed kurta", "chunni" or "साड़ी".
+- Different spellings of the same word find the same products.
+- Extra words such as "ka price" or "new design" no longer empty the results.
+
+### Zoom and swipe on product photos ([#351](https://github.com/ab1ndal/InventoryManagement/pull/351))
+- Shoppers can tap an enlarged photo to see the fabric and work up close, and swipe to the next one.
+
+### Product lists stay still while loading ([#350](https://github.com/ab1ndal/InventoryManagement/pull/350))
+- The page no longer jumps under a shopper's finger when more products load.
+
+### Offers follow the bill's date ([#349](https://github.com/ab1ndal/InventoryManagement/pull/349))
+- A bill entered weeks late gets the offers the customer was given on the day of the sale.
+- An offer that started after the sale is no longer added to an older bill.
+- If a ticked offer was not running on the bill date, the screen says so.
+- Offers staff have ticked stay ticked when they add items or change the date.
+
+### Discounts start on their first day ([#348](https://github.com/ab1ndal/InventoryManagement/pull/348))
+- Customers get an offer in the shop from its first day, as on the website.
+- The shop, website and database are checked against the same discount examples, so a customer is
+  less likely to be charged differently in the shop and online.
+
+### Faster Monthly Sales and Customers pages ([#347](https://github.com/ab1ndal/InventoryManagement/pull/347))
+- Both pages no longer slow down with every bill added.
+- Months follow the shop's dates wherever the page is opened, including from the US.
+- If customer spend cannot be read, the page says so instead of showing zero for everyone.
+
+### One place for admin messages ([#346](https://github.com/ab1ndal/InventoryManagement/pull/346))
+- Messages always appear in the same place, so staff are less likely to miss one.
+
+### Code clean-up ([#345](https://github.com/ab1ndal/InventoryManagement/pull/345))
+- Less code to maintain, and a fix to a shared helper reaches every screen that uses it.
+
+### Clearer exchanges on the bill screen ([#344](https://github.com/ab1ndal/InventoryManagement/pull/344))
+- Staff see the whole exchange in one box: what came back, what it is worth, and what is left to
+  pay or give back.
+- Leftover credit takes one choice instead of two steps.
+- Net Payable and "You save" show the right amounts to read out to the customer.
+
+### Safer bill PDFs ([#343](https://github.com/ab1ndal/InventoryManagement/pull/343))
+- A dropped connection cannot replace a good bill PDF with an empty one, or leave a bill without one.
+- Staff see that the PDF failed and can try again.

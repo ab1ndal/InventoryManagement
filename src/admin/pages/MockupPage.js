@@ -1,8 +1,8 @@
 // src/admin/pages/MockupPage.js
 import React, { useEffect, useState, Suspense, lazy } from "react";
 import { supabase } from "../../lib/supabaseClient";
+import { signedInRole } from "../lib/adminAccess";
 import MockupTable from "../components/MockupTable";
-//import { Toaster } from "../../components/ui/toaster";
 import { Button } from "../../components/ui/button";
 import TotalValuePage from "./TotalValuePage";
 import {
@@ -45,24 +45,10 @@ export default function MockupPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const loadRole = async () => {
-      setLoading(true);
-      const { data: auth } = await supabase.auth.getUser();
-      const uid = auth?.user?.id;
-      if (!uid) {
-        setRole(null);
-        setLoading(false);
-        return;
-      }
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", uid)
-        .single();
-      setRole(profile?.role || null);
-      setLoading(false);
-    };
-    loadRole();
+    signedInRole(supabase)
+      .then(setRole)
+      .catch((err) => console.error("[MockupPage] role read failed:", err.message))
+      .finally(() => setLoading(false));
   }, []);
 
   if (loading) {

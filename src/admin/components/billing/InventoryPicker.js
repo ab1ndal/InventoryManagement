@@ -11,7 +11,6 @@ import {
 } from "../../../components/ui/select";
 import { Button } from "../../../components/ui/button";
 import { supabase } from "../../../lib/supabaseClient";
-import { v4 as uuidv4 } from "uuid";
 import { sortVariantsBySizeColor } from "../../../utility/sortVariants";
 import AddVariantStock from "./AddVariantStock";
 
@@ -323,7 +322,7 @@ export default function InventoryPicker({ onPicked, initialVal, isBackdated, sal
                 (v) => v.variantid === variantId,
               );
               onPicked({
-                _id: uuidv4(),
+                _id: crypto.randomUUID(),
                 source: "inventory",
                 productid: selected.productid,
                 variantid: variantId,
