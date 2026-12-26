@@ -189,9 +189,9 @@ const adjustManualStock = (manualItemId, delta, reason, ref) =>
     p_ref: String(ref),
   });
 
-function isAutoApplyEligible(d, items, today) {
+function isAutoApplyEligible(d, items, billDate) {
   // Date guards (defensive — loadDiscounts already filters, but belt-and-suspenders)
-  if (discountPeriod(d, today) !== "running") return false;
+  if (discountPeriod(d, billDate) !== "running") return false;
   // min_total guard
   const total = items.reduce((s, it) => s + priceItem(it).withCharges, 0);
   if (Number(d.min_total || 0) > 0 && total < Number(d.min_total)) return false;
@@ -218,8 +218,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const [isFinalizedBill, setIsFinalizedBill] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
   const [notes, setNotes] = useState("");
-  const [allDiscounts, setAllDiscounts] = useState([]);
-  const [selectedCodes, setSelectedCodes] = useState([]);
+  const [loadedDiscounts, setLoadedDiscounts] = useState([]); // whatever their dates
+  const [chosenCodes, setChosenCodes] = useState([]);
   const [usedCodeSet, setUsedCodeSet] = useState(new Set());
   const [isSaving, setIsSaving] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -260,6 +260,24 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   // before the bill loads would overwrite the saved date with it.
   const [backdatedDate, setBackdatedDate] = useState(
     () => (billId ? "" : todayIST()),
+  );
+  // Offers go by the bill's date, as bills are often entered weeks after the sale. A blank date
+  // (cleared, or still loading) falls back to today.
+  const offerDate = backdatedDate || todayIST();
+  const allDiscounts = useMemo(
+    () => loadedDiscounts.filter((d) => d.savedOnBill || discountPeriod(d, offerDate) === "running"),
+    [loadedDiscounts, offerDate],
+  );
+  // A chosen offer that did not run on the bill's date is left out but remembered: typing a date
+  // passes through other dates, and the choice must survive them.
+  const endedCodes = useMemo(
+    () => chosenCodes.filter((code) =>
+      loadedDiscounts.some((d) => d.code === code) && !allDiscounts.some((d) => d.code === code)),
+    [chosenCodes, loadedDiscounts, allDiscounts],
+  );
+  const selectedCodes = useMemo(
+    () => chosenCodes.filter((code) => !endedCodes.includes(code)),
+    [chosenCodes, endedCodes],
   );
   const [appliedStoreCredit, setAppliedStoreCredit] = useState(0);
   const [exchangeCredit, setExchangeCredit] = useState(null); // { amount: number, label: string, exchangeIds: number[] }
@@ -322,10 +340,10 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   useEffect(() => {
     if (!open) {
       setItems([]);
-      setSelectedCodes([]);
+      setChosenCodes([]);
       setSelectedCustomerId(null);
       setNotes("");
-      setAllDiscounts([]);
+      setLoadedDiscounts([]);
       setIsSaving(false);
       setEditingItem(null);
       setIsFinalizedBill(false);
@@ -399,16 +417,12 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     const load = async () => {
       setDiscountStatus("loading");
       const { data, error } = await loadActiveDiscounts().catch((err) => ({ data: null, error: err }));
-      const today = todayIST();
-      const usable = (data || []).filter((d) => {
-        if (discountPeriod(d, today) !== "running") return false;
-        return true;
-      });
+      const active = data || [];
 
       // A bill keeps the discounts it was saved with, even if one has since ended or been switched
       // off. Without its terms the total would silently go up on the next save.
       const savedElsewhere = billId
-        ? selectedCodes.filter((code) => !usable.some((d) => d.code === code))
+        ? chosenCodes.filter((code) => !active.some((d) => d.code === code))
         : [];
       let savedDiscounts = [];
       let savedError = null;
@@ -416,7 +430,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         const saved = await Promise.resolve(
           supabase.from("discounts").select(DISCOUNT_COLUMNS).in("code", savedElsewhere),
         ).catch((err) => ({ data: null, error: err }));
-        savedDiscounts = (saved.data || []).map((d) => ({ ...d, savedOnBillOnly: true }));
+        savedDiscounts = (saved.data || []).map((d) => ({ ...d, savedOnBill: true, savedOnBillOnly: true }));
         savedError = saved.error;
       }
       if (superseded) return;
@@ -433,7 +447,12 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           description: "Its amount is not in the total shown. Check the total before saving.",
         });
       }
-      setAllDiscounts([...usable, ...savedDiscounts]);
+      const keptOnBill = active.map((d) =>
+        billId && chosenCodes.includes(d.code)
+          ? { ...d, savedOnBill: true, savedOnBillOnly: discountPeriod(d, offerDate) !== "running" }
+          : d,
+      );
+      setLoadedDiscounts([...keptOnBill, ...savedDiscounts]);
       setDiscountStatus("ready");
     };
     load();
@@ -445,13 +464,15 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   // Only auto-apply on new bills — edits load codes from saved applied_codes
   useEffect(() => {
     if (!open || billId || discountStatus !== "ready") return;
-    const today = todayIST();
-    setSelectedCodes(
-      allDiscounts
-        .filter((d) => d.auto_apply && isAutoApplyEligible(d, items, today))
-        .map((d) => d.code),
-    );
-  }, [open, billId, discountStatus, allDiscounts, items]);
+    const auto = allDiscounts
+      .filter((d) => d.auto_apply && isAutoApplyEligible(d, items, offerDate))
+      .map((d) => d.code);
+    // Offers staff ticked stay ticked when the items or the date change.
+    setChosenCodes((prev) => [
+      ...prev.filter((code) => loadedDiscounts.some((d) => d.code === code && !d.auto_apply)),
+      ...auto,
+    ]);
+  }, [open, billId, discountStatus, loadedDiscounts, allDiscounts, items, offerDate]);
 
   useEffect(() => {
     if (!open) return;
@@ -560,7 +581,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         setFinalAmount(bill.final_amount != null ? String(bill.final_amount) : "");
 
         // Always set codes from saved state — prevents auto-codes racing in from loadDiscounts
-        setSelectedCodes(bill.applied_codes || []);
+        setChosenCodes(bill.applied_codes || []);
 
         // Fetch size/color for manual items from manual_items table. product_code has no
         // foreign key to it, so this cannot join the bill request.
@@ -679,7 +700,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   // Deselect once_per_customer codes this customer already used. Either list can arrive first.
   useEffect(() => {
     if (usedCodeSet.size === 0) return;
-    setSelectedCodes((prev) =>
+    setChosenCodes((prev) =>
       prev.filter((c) => {
         const disc = allDiscounts.find((d) => d.code === c);
         return !(disc && disc.once_per_customer && usedCodeSet.has(c));
@@ -747,7 +768,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
             ? `Bill date cannot be after the first payment (${formatDate(earliestPaymentDate)}).`
             : null;
   const discountsShown =
-    discountsOpen || discountStatus === "failed" || selectedCodes.length > 0 || Boolean(appliedVoucher);
+    discountsOpen || discountStatus === "failed" || endedCodes.length > 0 || selectedCodes.length > 0 || Boolean(appliedVoucher);
 
   // What Cancel would lose. Payment amount is left out once installments exist, since recording one
   // saves it straight away.
@@ -2024,12 +2045,17 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
               <div className={discountsShown ? "space-y-6" : "hidden"}>
               <section className="space-y-2">
                 <Label>Overall Discounts</Label>
+                {endedCodes.length > 0 && (
+                  <p role="status" className="text-sm text-amber-700">
+                    Not applied, as it was not running on the bill date: {endedCodes.join(", ")}
+                  </p>
+                )}
                 <DiscountSelector
                   discounts={visibleDiscounts}
                   selectedCodes={selectedCodes}
                   categoryMap={categoryMap}
                   onToggle={(code) =>
-                    setSelectedCodes((prev) =>
+                    setChosenCodes((prev) =>
                       prev.includes(code)
                         ? prev.filter((c) => c !== code)
                         : [...prev, code],

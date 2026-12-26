@@ -5,6 +5,12 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Offers follow the bill's date ([#349](https://github.com/ab1ndal/InventoryManagement/pull/349))
+- A bill entered weeks late gets the offers the customer was given on the day of the sale.
+- An offer that started after the sale is no longer added to an older bill.
+- If a ticked offer was not running on the bill date, the screen says so.
+- Offers staff have ticked stay ticked when they add items or change the date.
+
 ### Discounts start on their first day ([#348](https://github.com/ab1ndal/InventoryManagement/pull/348))
 - Customers get an offer in the shop from its first day, as on the website.
 - The shop, website and database are checked against the same discount examples, so a customer is

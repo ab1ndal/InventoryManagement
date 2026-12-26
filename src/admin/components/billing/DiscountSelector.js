@@ -91,7 +91,7 @@ export default function DiscountSelector({ discounts, selectedCodes, onToggle, c
   if (discounts.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No active offers available.
+        No offers were running on the bill date.
       </p>
     );
   }
