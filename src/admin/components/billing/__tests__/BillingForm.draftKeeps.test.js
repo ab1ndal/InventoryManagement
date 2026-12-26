@@ -2,6 +2,7 @@ import { act, render, screen, fireEvent, waitFor } from "@testing-library/react"
 import BillingForm from "../BillingForm";
 import { clearBillingLookups } from "../billingLookups";
 import { addSlipPhoto } from "../../../lib/billSlipPhotos";
+import { UPLOAD_LIMIT_MS } from "../BillSlipPhotos";
 import { resizePhoto } from "../../onlineOrders/resizePhoto";
 import { toast } from "sonner";
 
@@ -50,7 +51,7 @@ jest.mock("../../../lib/billSlipPhotos", () => ({
   listSlipPhotos: () => Promise.resolve([]),
 }));
 jest.mock("../../onlineOrders/resizePhoto", () => ({ resizePhoto: jest.fn() }));
-jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn(), warning: jest.fn() } }));
+jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn(), warning: jest.fn(), info: jest.fn() } }));
 jest.mock("../../../../lib/activityLog", () => ({ logActivity: () => {} }));
 jest.mock("../SalespersonSelector", () => ({ setSelectedIds }) => (
   <button type="button" onClick={() => setSelectedIds([3])}>
@@ -135,10 +136,46 @@ test("a photo that fails keeps the form open with Retry, does not stop the other
   expect(screen.getByRole("button", { name: "Save Draft" })).toBeDisabled();
 
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
-  expect(await screen.findByText(/its photos are saved/)).toBeInTheDocument();
+  expect(await screen.findByText(/no photos are waiting/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(closes).toEqual([false]);
   expect(onSubmit).toHaveBeenCalledTimes(1);
+});
+
+test("cannot be closed while the bill and its photos are still saving", async () => {
+  let finishUpload;
+  addSlipPhoto.mockReturnValue(new Promise((resolve) => (finishUpload = resolve)));
+  openBill();
+  pick(slip("one.jpg"));
+  await screen.findByText("saves with the bill");
+  await saveDraft();
+  await waitFor(() => expect(addSlipPhoto).toHaveBeenCalled());
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(toast.info).toHaveBeenCalledWith("Still saving this bill", expect.anything());
+  expect(screen.queryByText("Discard Unsaved Changes?")).not.toBeInTheDocument();
+  expect(closes).toEqual([]);
+  await act(async () => finishUpload({ id: "a1" }));
+  await waitFor(() => expect(closes).toEqual([false]));
+});
+
+test("an upload that never answers ends as a failed photo", async () => {
+  addSlipPhoto.mockReturnValue(new Promise(() => {}));
+  openBill();
+  pick(slip("one.jpg"));
+  await screen.findByText("saves with the bill");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save Draft" })).toBeEnabled());
+  jest.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Save Draft" }));
+    for (let i = 0; i < 50 && !addSlipPhoto.mock.calls.length; i += 1) await act(async () => jest.advanceTimersByTime(1));
+    expect(addSlipPhoto).toHaveBeenCalledTimes(1);
+    await act(async () => jest.advanceTimersByTime(UPLOAD_LIMIT_MS));
+  } finally {
+    jest.useRealTimers();
+  }
+  expect(await screen.findByText(/did not upload/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
 });
 
 test("Cancel asks first when only a photo was added", async () => {

@@ -10,6 +10,17 @@ import { resizePhoto } from "../onlineOrders/resizePhoto";
 // The CLI shrinks to the same size (scripts/admin-cli/slipPhoto.mjs).
 const SLIP_MAX_SIDE_PX = 2000;
 
+// The bill form cannot close during a save, so an upload that never answers must end as a failed one.
+export const UPLOAD_LIMIT_MS = 90000;
+
+function withinUploadLimit(upload) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("The upload took too long. Check the internet, then press Retry.")), UPLOAD_LIMIT_MS);
+  });
+  return Promise.race([upload, limit]).finally(() => clearTimeout(timer));
+}
+
 /** "FY26-000554", then "FY26-000554 (2)" ...; drafts have no number yet, so "Bill Photo 1" ... */
 export function billPhotoName(billNumber, index) {
   if (!billNumber) return `Bill Photo ${index + 1}`;
@@ -72,7 +83,7 @@ const BillSlipPhotos = forwardRef(function BillSlipPhotos({ billId, billNumber =
         for (const item of waitingRef.current.filter((w) => !w.failed)) {
           const { file } = item;
           try {
-            await addSlipPhoto(supabase, id, { body: file, contentType: file.type, size: file.size });
+            await withinUploadLimit(addSlipPhoto(supabase, id, { body: file, contentType: file.type, size: file.size }));
             setWaiting((prev) => prev.filter((w) => w !== item));
             saved += 1;
           } catch (err) {

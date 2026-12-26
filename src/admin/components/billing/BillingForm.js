@@ -815,6 +815,11 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   };
 
   const requestClose = () => {
+    // This form is reused for the next bill, which a save finishing late would close or lock.
+    if (isSaving) {
+      toast.info("Still saving this bill", { description: "The window closes by itself when it is done." });
+      return;
+    }
     // Everything is saved once the last photo is, though the form still differs from how it opened.
     if (unfinishedBill?.photos && waitingPhotoCount === 0) {
       closeForm();
@@ -1102,7 +1107,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           title: "Bill saved, but not every photo",
           description: `Bill ${unfinishedBill.number} is saved. Do not enter it again. ${waitingPhotoCount} bill photo${waitingPhotoCount === 1 ? "" : "s"} did not upload: press Retry beside it under Bill Photo before closing.`,
         }
-      : { title: "All saved", description: `Bill ${unfinishedBill.number} and its photos are saved. You can close this window.` }
+      : { title: "Bill saved", description: `Bill ${unfinishedBill.number} is saved and no photos are waiting. You can close this window.` }
     : unfinishedBill
     ? {
         title: "Bill not finished",
@@ -2387,7 +2392,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                     </span>
                   )}
                 </div>
-                <Button variant="outline" onClick={requestClose}>
+                <Button variant="outline" disabled={isSaving} onClick={requestClose}>
                   Cancel
                 </Button>
                 <Button disabled={isSaving || saveBlocked} onClick={() => handleSaveDraft()}>
