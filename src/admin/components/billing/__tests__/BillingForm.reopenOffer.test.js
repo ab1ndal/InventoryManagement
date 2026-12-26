@@ -1,0 +1,125 @@
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import BillingForm from "../BillingForm";
+import { clearBillingLookups } from "../billingLookups";
+
+// Opening a saved bill and saving it again must not change what the customer owes: the offer is
+// already inside each stored line discount, and a spent voucher is recorded only on the voucher.
+
+const mockToasts = [];
+jest.mock("sonner", () => ({
+  toast: { error: (title) => mockToasts.push(title), success: () => {}, warning: () => {} },
+}));
+
+Object.defineProperty(global, "crypto", {
+  configurable: true,
+  value: { randomUUID: () => "00000000-0000-4000-8000-000000000001" },
+});
+
+
+let mockBill;
+let mockVoucher;
+let mockVoucherBill;
+let mockDiscounts;
+let mockEditReply;
+const mockEdits = [];
+const CUSTOMERS = {
+  7: { first_name: "Asha", last_name: "", phone: "999", store_credit: 0, discount_usage: [], exchanges: [] },
+};
+
+const mockChain = (table) => {
+  let customerId = null;
+  const chain = {
+    select: () => chain,
+    eq: (col, v) => {
+      if (col === "customerid") customerId = v;
+      if (col === "redeemed_billid") mockVoucherBill = v;
+      return chain;
+    },
+    in: () => chain,
+    is: () => chain,
+    not: () => chain,
+    order: () => chain,
+    limit: () => chain,
+    insert: () => chain,
+    delete: () => chain,
+    update: () => chain,
+    single: () =>
+      Promise.resolve({
+        data: table === "bills" ? mockBill : table === "customers" ? CUSTOMERS[customerId] : null,
+        error: null,
+      }),
+    maybeSingle: () => Promise.resolve({ data: table === "vouchers" ? mockVoucher : null, error: null }),
+    then: (res, rej) => Promise.resolve({ data: table === "discounts" ? mockDiscounts : [], error: null }).then(res, rej),
+  };
+  return chain;
+};
+
+jest.mock("../../../../lib/supabaseClient", () => ({
+  supabase: {
+    from: (table) => mockChain(table),
+    rpc: (name, args) => {
+      if (name === "bill_edit") mockEdits.push(args);
+      return Promise.resolve(name === "bill_edit" ? mockEditReply : { data: null, error: null });
+    },
+    auth: { getSession: async () => ({ data: { session: null } }) },
+  },
+}));
+
+const savedBill = (over) => ({
+  orderdate: "2026-09-30T00:00:00", customerid: 7, customers: CUSTOMERS[7], paymentstatus: "finalized", finalized: true,
+  payment_amount: 2200, net_amount: 2200, salesmethodid: 1, store_credit_used: 0, applied_codes: [], document_type: "bos",
+  bill_payments: [], bill_salespersons: [], linked_exchanges: [],
+  // MRP 1000 + 2000, 300 off the second line, then 500 off the bill shared 185.19 / 314.81.
+  bill_items: [
+    { bill_item_id: 11, product_name: "Kurti", quantity: 1, mrp: 1000, discount_total: 185.19, total: 814.81, stitch_type: "unstitched" },
+    { bill_item_id: 12, product_name: "Saree", quantity: 1, mrp: 2000, discount_total: 614.81, total: 1385.19, stitch_type: "unstitched" },
+  ],
+  ...over,
+});
+
+const saveChanges = () => screen.getByRole("button", { name: /^Save (Changes|Draft)$/ });
+
+beforeEach(() => {
+  mockToasts.length = 0;
+  mockEdits.length = 0;
+  mockVoucher = null;
+  mockVoucherBill = null;
+  mockDiscounts = [{ id: 1, code: "FLAT500", type: "flat", value: 500, active: true }];
+  mockEditReply = { data: { billid: 330, excess: null }, error: null };
+  clearBillingLookups();
+});
+
+const openAndSave = async () => {
+  const onSubmit = jest.fn();
+  render(<BillingForm billId={330} open onOpenChange={() => {}} onSubmit={onSubmit} />);
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
+  fireEvent.click(saveChanges());
+  await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+  return mockEdits[0].p_payload;
+};
+
+test.each([["finalized", true], ["draft", false]])("saving a reopened %s bill again takes its offer off once", async (paymentstatus, finalized) => {
+  mockBill = savedBill({ applied_codes: ["FLAT500"], paymentstatus, finalized });
+  const saved = await openAndSave();
+  expect(saved.bill).toMatchObject({ totalamount: 2200, net_amount: 2200, discount_total: 800, applied_codes: ["FLAT500"] });
+  expect(saved.items.map((i) => i.discount_total)).toEqual([185.19, 614.81]);
+});
+
+test("splitting out the offer is not an unsaved change", async () => {
+  mockBill = savedBill({ applied_codes: ["FLAT500"] });
+  const onOpenChange = jest.fn();
+  render(<BillingForm billId={330} open onOpenChange={onOpenChange} />);
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+test("a finalized bill still counts the voucher spent on it, which cannot be removed", async () => {
+  mockBill = savedBill({ payment_amount: 2150, net_amount: 2150 });
+  mockVoucher = { voucher_id: "V1", value: 50 };
+  const saved = await openAndSave();
+  expect(mockVoucherBill).toBe(330);
+  expect(saved.bill).toMatchObject({ totalamount: 2150, net_amount: 2150 });
+  expect(screen.getByText(/Voucher #V1: ₹50.00 applied/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Remove voucher" })).toBeNull();
+});

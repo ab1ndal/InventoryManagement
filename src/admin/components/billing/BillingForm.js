@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
-import { computeBillTotals, computeBalanceAdjustedTotals, priceItem, computeAlterationDeposit } from "./billUtils";
+import { computeBillTotals, computeBalanceAdjustedTotals, priceItem, separateSavedOffer, computeAlterationDeposit } from "./billUtils";
 import { buildBillItemsPayload, computeStockDelta, describeStockShortfalls, backCalcDiscountPct, exchangedLineProblems, linesWithSavedIds, manualStockTake } from "./stockHelpers";
 import { isWebsiteMethod, paymentStatusAfterEdit, editExcess, excessCountsExchangeTwice, PAID_IN_FULL_TOLERANCE } from "./paymentHelpers";
 import { computeCreditsApplied, computeExchangeBalance } from "./exchangeHelpers";
@@ -240,6 +240,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   // Names from the opened bill: it may list someone no longer in the active salespeople list.
   const [billSalespersonNames, setBillSalespersonNames] = useState({});
   const [billLoaded, setBillLoaded] = useState(false);
+  // Stored discount of each reopened line, until the bill's offer has been split out of it.
+  const savedLineDiscountsRef = useRef(null);
   const [discountStatus, setDiscountStatus] = useState("loading"); // 'loading'|'ready'|'failed'
   const [discountAttempt, setDiscountAttempt] = useState(0);
   const [loadedCustomerId, setLoadedCustomerId] = useState(null);
@@ -377,6 +379,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       setBillPaymentStatus("draft");
       setBillPayments([]);
       savedItemIdsRef.current = new Set();
+      savedLineDiscountsRef.current = null;
       setExchangedById({});
       setExchangeCreditGiven(0);
       setAddPaymentAmount("");
@@ -447,7 +450,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       }
       if (savedDiscounts.length < savedElsewhere.length) {
         toast.warning("A discount on this bill no longer exists", {
-          description: "Its amount is not in the total shown. Check the total before saving.",
+          description: "Its amount is kept in the discount on each item. Check the total before saving.",
         });
       }
       const keptOnBill = active.map((d) =>
@@ -455,6 +458,19 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           ? { ...d, savedOnBill: true, savedOnBillOnly: discountPeriod(d, offerDate) !== "running" }
           : d,
       );
+      if (savedLineDiscountsRef.current) {
+        const savedLineDiscounts = savedLineDiscountsRef.current;
+        savedLineDiscountsRef.current = null;
+        const split = (list) =>
+          separateSavedOffer(list, savedLineDiscounts, chosenCodes, [...keptOnBill, ...savedDiscounts]);
+        setItems(split);
+        // Not an edit by staff, so the form must not think it has unsaved changes.
+        for (const ref of [cleanSnapshotRef, cleanPricingRef]) {
+          if (ref.current === null) continue;
+          const [cleanItems, ...rest] = JSON.parse(ref.current);
+          ref.current = JSON.stringify([split(cleanItems), ...rest]);
+        }
+      }
       setLoadedDiscounts([...keptOnBill, ...savedDiscounts]);
       setDiscountStatus("ready");
     };
@@ -567,6 +583,21 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           });
         }
 
+        // The bills row does not name its voucher; the voucher names the bill it was spent on.
+        if ((bill.paymentstatus || "draft") !== "draft") {
+          const { data: spentVoucher, error: voucherErr } = await supabase
+            .from("vouchers")
+            .select("voucher_id, value")
+            .eq("redeemed_billid", billId)
+            .limit(1)
+            .maybeSingle();
+          if (superseded) return;
+          if (voucherErr) throw voucherErr;
+          if (spentVoucher) {
+            setAppliedVoucher({ voucher_id: spentVoucher.voucher_id, value: Number(spentVoucher.value ?? 0), spent: true });
+          }
+        }
+
         // Set form state from bill
         if (bill.customers) {
           preloadedCustomerRef.current = bill.customerid;
@@ -592,6 +623,9 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         if (superseded) return;
 
         savedItemIdsRef.current = new Set(billItems.map((bi) => String(bi.bill_item_id)));
+        savedLineDiscountsRef.current = Object.fromEntries(
+          billItems.map((bi) => [String(bi.bill_item_id), Number(bi.discount_total || 0)]),
+        );
         const exchanged = {};
         let creditGiven = 0;
         for (const bi of billItems) {
@@ -2130,7 +2164,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                       Voucher #{appliedVoucher.voucher_id}: ₹
                       {Number(appliedVoucher.value).toFixed(2)} applied
                     </span>
-                    <button
+                    {!appliedVoucher.spent && <button
                       type="button"
                       className="ml-2 text-blue-600 hover:text-blue-900"
                       aria-label="Remove voucher"
@@ -2140,7 +2174,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                       }}
                     >
                       ✕
-                    </button>
+                    </button>}
                   </div>
                 ) : (
                   <>
@@ -2370,7 +2404,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                 onApplyStoreCredit={() =>
                   setAppliedStoreCredit(customerStoreCreditBalance)
                 }
-                onRemoveVoucher={() => setAppliedVoucher(null)}
+                onRemoveVoucher={appliedVoucher?.spent ? undefined : () => setAppliedVoucher(null)}
                 exchangeCredit={exchangeCredit}
               />
 

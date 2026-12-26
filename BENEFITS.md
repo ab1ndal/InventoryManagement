@@ -5,6 +5,10 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Reopening a bill no longer changes what the customer owes ([#358](https://github.com/ab1ndal/InventoryManagement/pull/358))
+- Opening a saved bill that has an offer and saving it again takes the offer off once. Before, it could be taken off twice.
+- A finished bill that used a voucher still counts the voucher when it is opened again.
+
 ### Admin menu, bills and dashboard fit a phone ([#356](https://github.com/ab1ndal/InventoryManagement/pull/356))
 - On a phone, the admin menu is one button that opens a full list, instead of a strip that had to be dragged sideways.
 - Each bill is a card with its total, status and large named buttons (Edit, PDF, WhatsApp, Cancel). Nothing is cut off at the side.
