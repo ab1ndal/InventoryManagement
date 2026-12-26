@@ -327,7 +327,7 @@ async function planReturn(client, ex, { customerid, date }) {
 }
 
 // Credit recorded earlier (the Exchange page, or a bill create that failed after recording) and
-// not spent yet: the bill screen's "Apply exchange credit". Nothing is returned again.
+// not spent yet: the bill screen's "Use on this bill" (ExchangePanel). Nothing is returned again.
 async function planRecorded(client, ex, { customerid }) {
   const rows = await one(
     client

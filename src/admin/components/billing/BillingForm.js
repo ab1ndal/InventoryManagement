@@ -32,6 +32,7 @@ import ItemTable from "./ItemTable";
 import AddItemDialog from "./AddItemDialog";
 import DiscountSelector from "./DiscountSelector";
 import Summary from "./Summary";
+import ExchangePanel from "./ExchangePanel";
 import Notes from "./Notes";
 import BillSlipPhotos from "./BillSlipPhotos";
 import AmountInput from "./AmountInput";
@@ -263,7 +264,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const [appliedStoreCredit, setAppliedStoreCredit] = useState(0);
   const [exchangeCredit, setExchangeCredit] = useState(null); // { amount: number, label: string, exchangeIds: number[] }
   const [exchangeBalanceMode, setExchangeBalanceMode] = useState(null); // "store_credit" | "cash_refund" | null
-  const [exchangeBalanceAcknowledged, setExchangeBalanceAcknowledged] = useState(false);
   // Straight swap at the shop's cost: with nothing paid, the bill comes to exactly the exchange
   // credit (computeBalanceAdjustedTotals' trimToCredit). The Exchange page sets it through
   // exchangeCredit.trimToCredit.
@@ -336,7 +336,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       setAppliedStoreCredit(0);
       setExchangeCredit(null);
       setExchangeBalanceMode(null);
-      setExchangeBalanceAcknowledged(false);
       setTrimToCredit(false);
       setIsBackdated(false);
       setStockChoiceLocked(false);
@@ -887,6 +886,12 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     [balanceAdjustedComputed, appliedStoreCredit, exchangeCredit],
   );
 
+  const confirmCredits = computeCreditsApplied(
+    balanceAdjustedComputed.grandTotal,
+    appliedStoreCredit,
+    exchangeCredit?.amount,
+  );
+
   const handleApplyVoucher = async () => {
     const code = voucherCode.trim();
     if (!code) return;
@@ -1291,17 +1296,13 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       });
       return;
     }
-    // Warn cashier to add more items before handling balance
-    if (exchangeBalance > 0 && !exchangeBalanceAcknowledged) {
-      toast.error("Review exchange balance", {
-        description: `Exchange credit has ₹${exchangeBalance.toFixed(2)} excess. Add more items or confirm balance handling in the summary.`,
-      });
+    if (exchangeBalance > 0 && items.length === 0) {
+      toast.error("Add at least one item");
       return;
     }
-    // Require balance mode once acknowledged
     if (exchangeBalance > 0 && !exchangeBalanceMode) {
-      toast.error("Select balance option", {
-        description: `Choose to add ₹${exchangeBalance.toFixed(2)} to store credit or refund as cash.`,
+      toast.error("Exchange credit left over", {
+        description: `${billMoney(exchangeBalance)} is not used on this bill. Add more items, or choose store credit or cash in the Exchange box.`,
       });
       return;
     }
@@ -2172,6 +2173,21 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                 </section>
               )}
 
+              <ExchangePanel
+                available={availableExchangeCredit}
+                credit={exchangeCredit}
+                onApply={() => setExchangeCredit(availableExchangeCredit)}
+                onRemove={availableExchangeCredit ? () => setExchangeCredit(null) : undefined}
+                hasItems={items.length > 0}
+                grandTotal={shownComputed.grandTotal}
+                storeCredit={appliedStoreCredit}
+                locked={isFinalizedBill}
+                straightSwap={trimToCredit}
+                onStraightSwapChange={setTrimToCredit}
+                leftoverMode={exchangeBalanceMode}
+                onLeftoverModeChange={setExchangeBalanceMode}
+              />
+
               {/* Payment — show installment history whenever any bill_payments rows exist
                   (a bill flips from "partial" to "finalized" once fully paid, but its
                   payment history must stay visible), otherwise standard single-amount input */}
@@ -2254,42 +2270,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                 </section>
               )}
 
-              {/* Apply pending exchange credit (deferred redemption) */}
-              {availableExchangeCredit && !exchangeCredit && (
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    className="text-xs text-purple-700 hover:text-purple-900 underline"
-                    onClick={() => setExchangeCredit({
-                      amount: availableExchangeCredit.amount,
-                      label: availableExchangeCredit.label,
-                      exchangeIds: availableExchangeCredit.exchangeIds,
-                      items: availableExchangeCredit.items,
-                    })}
-                  >
-                    Apply exchange credit (₹{availableExchangeCredit.amount.toFixed(2)})
-                  </button>
-                </div>
-              )}
-
-              {Number(exchangeCredit?.amount || 0) > 0 && !isFinalizedBill && (
-                <div className="flex items-center justify-end gap-2">
-                  <input
-                    type="checkbox"
-                    id="trim-to-credit"
-                    checked={trimToCredit}
-                    onChange={(e) => setTrimToCredit(e.target.checked)}
-                    className="h-4 w-4 cursor-pointer"
-                  />
-                  <Label
-                    htmlFor="trim-to-credit"
-                    className="cursor-pointer text-sm font-normal text-muted-foreground"
-                  >
-                    Straight swap at our cost (bill equals the exchange credit, nothing to pay)
-                  </Label>
-                </div>
-              )}
-
               {/* Summary — a finalized bill's routine "Save Draft" edit no longer force-fits the
                   total to the (possibly stale) finalAmount, so show the honest `computed` total
                   here to match what will actually be saved (see handleSaveDraft) */}
@@ -2305,11 +2285,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                 }
                 onRemoveVoucher={() => setAppliedVoucher(null)}
                 exchangeCredit={exchangeCredit}
-                onRemoveExchangeCredit={availableExchangeCredit ? () => setExchangeCredit(null) : undefined}
-                exchangeBalanceMode={exchangeBalanceMode}
-                onSetExchangeBalanceMode={setExchangeBalanceMode}
-                exchangeBalanceAcknowledged={exchangeBalanceAcknowledged}
-                onAcknowledgeExchangeBalance={() => setExchangeBalanceAcknowledged(true)}
               />
 
               {shownError && (
@@ -2441,42 +2416,26 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
             {Number(appliedStoreCredit || 0) > 0 && (
               <div>
                 <span className="font-semibold">Paid via Store Credit:</span> −₹
-                {Math.min(
-                  Number(appliedStoreCredit || 0),
-                  balanceAdjustedComputed.grandTotal,
-                ).toFixed(2)}
+                {confirmCredits.storeCreditUsed.toFixed(2)}
               </div>
             )}
             {Number(exchangeCredit?.amount || 0) > 0 && (
               <div>
-                <span className="font-semibold">
-                  Applied: {exchangeCredit.label}:
-                </span>{" "}
-                −₹
-                {Math.min(
-                  Number(exchangeCredit.amount),
-                  Math.max(
-                    0,
-                    balanceAdjustedComputed.grandTotal -
-                      Math.min(
-                        Number(appliedStoreCredit || 0),
-                        balanceAdjustedComputed.grandTotal,
-                      ),
-                  ),
-                ).toFixed(2)}
+                <span className="font-semibold">{exchangeCredit.label}:</span> −₹
+                {confirmCredits.exchangeCreditUsed.toFixed(2)}
               </div>
             )}
-            {Number(appliedStoreCredit || 0) > 0 && (
+            {(Number(appliedStoreCredit || 0) > 0 || Number(exchangeCredit?.amount || 0) > 0) && (
               <div>
-                <span className="font-semibold">Net Payable:</span> ₹
-                {Math.max(
-                  0,
-                  balanceAdjustedComputed.grandTotal -
-                    Math.min(
-                      Number(appliedStoreCredit || 0),
-                      balanceAdjustedComputed.grandTotal,
-                    ),
-                ).toFixed(2)}
+                <span className="font-semibold">Net Payable:</span> ₹{confirmCredits.effectiveTotal.toFixed(2)}
+              </div>
+            )}
+            {exchangeBalance > 0 && !isFinalizedBill && (
+              <div>
+                <span className="font-semibold">
+                  {exchangeBalanceMode === "cash_refund" ? "Give back in cash:" : "Added to store credit:"}
+                </span>{" "}
+                ₹{exchangeBalance.toFixed(2)}
               </div>
             )}
             <div>
