@@ -24,7 +24,7 @@ import { GOOGLE_REVIEW_URL } from "../../storefront/lib/siteConfig";
 const ROWS_PER_PAGE = 50;
 
 // On a phone each bill is a card, and a row button carries its name: there is no hover to show it.
-const rowActionClass = "phone:h-12 phone:w-auto phone:min-w-0 phone:flex-1 phone:flex-col phone:gap-0.5 phone:px-0";
+const rowActionClass = "phone:h-12 phone:w-auto phone:min-w-0 phone:flex-auto phone:flex-col phone:gap-0.5 phone:px-0";
 const RowActionText = ({ children }) => (
   <span className="hidden phone:block text-xs font-normal leading-none tracking-tight">{children}</span>
 );
