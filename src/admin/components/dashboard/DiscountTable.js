@@ -17,7 +17,7 @@ export default function DiscountTable({ current, loading }) {
   ];
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-5">
+    <div className="bg-white rounded-xl border border-gray-200 p-5 phone:p-3">
       <h3 className="text-sm font-semibold text-gray-700 mb-3">Discount Impact</h3>
       <div className="flex items-baseline justify-between mb-3">
         <span className="text-xs text-gray-500">Total Discount</span>

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { countQueue } from "./onlineOrders/onlineOrdersApi";
 import { lastCheckedRole } from "../lib/adminAccess";
 import { TooltipProvider } from "../../components/ui/tooltip";
+import PhoneMenu from "./PhoneMenu";
 import RouteErrorBoundary from "../../components/RouteErrorBoundary";
 
 const navItems = [
@@ -83,6 +84,13 @@ export default function AdminLayout() {
 
   const badgeCounts = { ordersNeedingAction };
 
+  // Turns on the phone rules in index.css. On <html>, not the layout, because dialogs and
+  // dropdowns are drawn outside it.
+  useEffect(() => {
+    document.documentElement.classList.add("admin-app");
+    return () => document.documentElement.classList.remove("admin-app");
+  }, []);
+
   // On a narrow screen the active item (and the red count) can sit off-screen; bring it into view.
   useEffect(() => {
     menuRef.current
@@ -123,11 +131,12 @@ export default function AdminLayout() {
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
       {/* Top Navigation Bar */}
-      <nav className="sticky top-0 z-40 bg-white border-b shadow px-3 sm:px-6 py-4 flex items-center gap-3 sm:gap-6">
+      <nav className="sticky top-0 z-40 bg-white border-b shadow px-3 sm:px-6 py-4 phone:py-1.5 flex items-center gap-3 sm:gap-6">
+        <PhoneMenu items={visibleNavItems} badgeCounts={badgeCounts} userEmail={userEmail} onLogout={handleLogout} />
         <div
           ref={menuRef}
           style={MENU_SCROLL_CUE}
-          className="flex space-x-6 overflow-x-auto whitespace-nowrap flex-1 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex phone:hidden space-x-6 overflow-x-auto whitespace-nowrap flex-1 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {visibleNavItems.map((item) => (
             <NavLink
@@ -155,7 +164,7 @@ export default function AdminLayout() {
         </div>
 
         {/* User Info and Logout */}
-        <div className="flex items-center space-x-4 text-sm text-gray-600 shrink-0">
+        <div className="flex phone:hidden items-center space-x-4 text-sm text-gray-600 shrink-0">
           {userEmail && <span className="hidden xl:inline">{userEmail}</span>}
           <button
             onClick={handleLogout}

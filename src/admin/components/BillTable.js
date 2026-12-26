@@ -23,6 +23,12 @@ import { GOOGLE_REVIEW_URL } from "../../storefront/lib/siteConfig";
 
 const ROWS_PER_PAGE = 50;
 
+// On a phone each bill is a card, and a row button carries its name: there is no hover to show it.
+const rowActionClass = "phone:h-12 phone:w-auto phone:min-w-14 phone:flex-col phone:gap-0.5 phone:px-1";
+const RowActionText = ({ children }) => (
+  <span className="hidden phone:block text-xs font-normal leading-none">{children}</span>
+);
+
 const DEFAULT_SORT = { key: "bill_number", dir: "desc" };
 
 const SORTABLE_COLUMNS = {
@@ -33,6 +39,14 @@ const SORTABLE_COLUMNS = {
   discount_total: "discount_total",
   paymentstatus: "paymentstatus",
 };
+
+const PHONE_SORTS = [
+  { value: "bill_number:desc", label: "Newest number" },
+  { value: "orderdate:desc", label: "Latest date" },
+  { value: "orderdate:asc", label: "Oldest date" },
+  { value: "totalamount:desc", label: "Highest total" },
+  { value: "totalamount:asc", label: "Lowest total" },
+];
 
 // Order and labels match the Status badge in each row.
 const STATUS_OPTIONS = [
@@ -587,7 +601,7 @@ export default function BillTable({ onEdit }) {
           placeholder="Search by bill #, customer name, or phone"
           value={searchInput}
           onChange={setSearchInput}
-          className="max-w-xs"
+          className="max-w-xs phone:max-w-none"
         />
         <FilterSelect
           label="Bill type"
@@ -611,7 +625,7 @@ export default function BillTable({ onEdit }) {
           {statusMenuOpen && (
             <div className="absolute left-0 z-20 mt-1 w-48 rounded border bg-white p-2 shadow-md space-y-1">
               {STATUS_OPTIONS.map((o) => (
-                <label key={o.value} className="flex items-center gap-2 text-sm cursor-pointer px-1 py-0.5 rounded hover:bg-muted">
+                <label key={o.value} className="flex phone:min-h-11 items-center gap-2 text-sm cursor-pointer px-1 py-0.5 rounded hover:bg-muted">
                   <input
                     type="checkbox"
                     checked={statusFilter.includes(o.value)}
@@ -632,6 +646,24 @@ export default function BillTable({ onEdit }) {
             </div>
           )}
         </div>
+        {/* The sortable column headings are not shown on a phone. */}
+        <FilterSelect
+          label="Sort bills"
+          value={`${sort.key}:${sort.dir}`}
+          onChange={(v) => {
+            const [key, dir] = v.split(":");
+            setPage(1);
+            setSort({ key, dir });
+          }}
+          className="hidden phone:block"
+        >
+          {!PHONE_SORTS.some((o) => o.value === `${sort.key}:${sort.dir}`) && (
+            <option value={`${sort.key}:${sort.dir}`}>Sorted by column</option>
+          )}
+          {PHONE_SORTS.map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </FilterSelect>
       </FilterBar>
 
       {/* Table */}
@@ -641,8 +673,8 @@ export default function BillTable({ onEdit }) {
             <Loader2 className="animate-spin" />
           </div>
         ) : (
-          <table className={`w-full text-sm ${loading ? "opacity-60" : ""}`}>
-            <thead className="bg-muted">
+          <table className={`w-full text-sm phone:block ${loading ? "opacity-60" : ""}`}>
+            <thead className="bg-muted phone:hidden">
               <tr>
                 <th
                   className="p-2 text-left cursor-pointer select-none hover:bg-muted-foreground/10"
@@ -686,10 +718,13 @@ export default function BillTable({ onEdit }) {
                 <th className="p-2 text-center">Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="phone:block">
               {bills.map((b) => (
-                <tr key={b.billid} className="border-t">
-                  <td className="p-2 whitespace-nowrap">
+                <tr
+                  key={b.billid}
+                  className="border-t phone:grid phone:grid-cols-[minmax(0,1fr)_auto] phone:gap-x-3 phone:gap-y-1 phone:p-3 phone:first:border-t-0"
+                >
+                  <td className="p-2 whitespace-nowrap phone:order-3 phone:flex phone:flex-wrap phone:items-baseline phone:gap-x-2 phone:p-0">
                     <div>{b.bill_number || b.billid}</div>
                     {b.bill_number && (
                       <div className="text-xs text-muted-foreground">
@@ -701,7 +736,7 @@ export default function BillTable({ onEdit }) {
                       {b.document_type === "invoice" ? "Invoice" : "BoS"}
                     </div>
                   </td>
-                  <td className="p-2">
+                  <td className="p-2 phone:order-1 phone:p-0 phone:text-base phone:font-semibold">
                     {b.customers
                       ? `${b.customers.first_name} ${b.customers.last_name || ""}`.trim()
                       : "—"}
@@ -711,13 +746,13 @@ export default function BillTable({ onEdit }) {
                       {b.document_type === "invoice" ? "Tax Invoice" : "Bill of Supply"}
                     </Badge>
                   </td>
-                  <td className="p-2 whitespace-nowrap">
+                  <td className="p-2 whitespace-nowrap phone:order-5 phone:p-0 phone:text-muted-foreground">
                     {b.orderdate ? formatDate(b.orderdate) : "—"}
                   </td>
-                  <td className="p-2 text-right whitespace-nowrap">
+                  <td className="p-2 text-right whitespace-nowrap phone:order-2 phone:p-0 phone:text-base phone:font-semibold phone:tabular-nums">
                     {formatINR(b.totalamount || 0, 2)}
                     {b.discount_total > 0 && (
-                      <div className="text-xs text-muted-foreground tabular-nums">
+                      <div className="text-xs font-normal text-muted-foreground tabular-nums">
                         {formatINR(b.discount_total, 0)} off
                       </div>
                     )}
@@ -730,7 +765,8 @@ export default function BillTable({ onEdit }) {
                       ? formatINR(b.discount_total, 2)
                       : "—"}
                   </td>
-                  <td className="p-2 text-right whitespace-nowrap">
+                  <td className="p-2 text-right whitespace-nowrap phone:order-6 phone:p-0">
+                    <span className="hidden phone:inline text-muted-foreground">Received </span>
                     {b.amount_received != null
                       ? formatINR(b.amount_received, 2)
                       : "—"}
@@ -755,7 +791,7 @@ export default function BillTable({ onEdit }) {
                       </div>
                     )}
                   </td>
-                  <td className="p-2 text-center">
+                  <td className="p-2 text-center phone:order-4 phone:p-0 phone:text-right">
                     <Badge
                       variant={
                         b.paymentstatus === "finalized"
@@ -784,42 +820,44 @@ export default function BillTable({ onEdit }) {
                       </div>
                     )}
                   </td>
-                  <td className="p-2">
+                  <td className="p-2 phone:order-7 phone:col-span-2 phone:p-0 phone:pt-1">
                     {/* Two short rows on narrow windows, one row when there is room. */}
-                    <div className="grid grid-cols-3 gap-0.5 justify-items-center xl:flex xl:gap-1 xl:justify-center">
+                    <div className="grid grid-cols-3 gap-0.5 justify-items-center phone:flex phone:justify-between xl:flex xl:gap-1 xl:justify-center">
                       {isWebsiteMethod(b.salesmethods) ? (
                         <span
-                          className="inline-flex h-9 w-9 items-center justify-center text-muted-foreground"
+                          className={`inline-flex h-9 w-9 items-center justify-center text-muted-foreground ${rowActionClass}`}
                           title="Online order bill: manage it in Online Orders"
                         >
                           <Globe className="h-4 w-4" />
+                          <RowActionText>Online</RowActionText>
                         </span>
                       ) : !isEditableBill(b) ? (
                         <span
-                          className="inline-flex h-9 w-9 items-center justify-center text-muted-foreground"
+                          className={`inline-flex h-9 w-9 items-center justify-center text-muted-foreground ${rowActionClass}`}
                           title="Cancelled bill: create a new bill instead"
                           aria-label="Cancelled bill, cannot be edited"
                         >
                           <Pencil className="h-4 w-4 opacity-30" />
+                          <RowActionText>Locked</RowActionText>
                         </span>
                       ) : (
                         <Button
                           size="icon"
                           variant="ghost"
+                          className={rowActionClass}
                           onClick={() => onEdit(b.billid)}
                           title="Edit bill"
                           aria-label="Edit bill"
                         >
                           <Pencil className="h-4 w-4" />
+                          <RowActionText>Edit</RowActionText>
                         </Button>
                       )}
                       <Button
                         size="icon"
                         variant="ghost"
                         disabled={!b.pdf_url}
-                        className={
-                          !b.pdf_url ? "opacity-40 cursor-not-allowed" : ""
-                        }
+                        className={`${rowActionClass} ${!b.pdf_url ? "opacity-40 cursor-not-allowed" : ""}`}
                         title={
                           b.pdf_url
                             ? "View invoice PDF"
@@ -829,12 +867,13 @@ export default function BillTable({ onEdit }) {
                         onClick={() => handleViewPdf(b)}
                       >
                         <FileText className="h-4 w-4" />
+                        <RowActionText>PDF</RowActionText>
                       </Button>
                       <Button
                         size="icon"
                         variant="ghost"
                         disabled={!b.pdf_url || sendingSms.has(b.billid)}
-                        className={!b.pdf_url ? "opacity-40 cursor-not-allowed" : ""}
+                        className={`${rowActionClass} ${!b.pdf_url ? "opacity-40 cursor-not-allowed" : ""}`}
                         title={b.pdf_url ? "Send bill on WhatsApp" : "Finalize bill first to send on WhatsApp"}
                         aria-label="Send bill on WhatsApp"
                         onClick={() => handleSendSms(b)}
@@ -842,6 +881,7 @@ export default function BillTable({ onEdit }) {
                         {sendingSms.has(b.billid)
                           ? <Loader2 className="h-4 w-4 animate-spin" />
                           : <MessageCircle className="h-4 w-4" />}
+                        <RowActionText>WhatsApp</RowActionText>
                       </Button>
                       {/* A cancelled bill keeps finalized, but the PDF has no cancelled mark, so a new
                           one would print it as a valid sale. */}
@@ -849,6 +889,7 @@ export default function BillTable({ onEdit }) {
                         <Button
                           size="icon"
                           variant="ghost"
+                          className={rowActionClass}
                           disabled={regeningBills.has(b.billid)}
                           title="Regenerate PDF"
                           aria-label="Regenerate PDF"
@@ -859,13 +900,14 @@ export default function BillTable({ onEdit }) {
                           ) : (
                             <RefreshCw className="h-4 w-4" />
                           )}
+                          <RowActionText>New PDF</RowActionText>
                         </Button>
                       )}
                       {b.paymentstatus !== "cancelled" && !isWebsiteMethod(b.salesmethods) && (
                         <Button
                           size="icon"
                           variant="ghost"
-                          className="hover:text-destructive"
+                          className={`hover:text-destructive ${rowActionClass}`}
                           title={
                             b.finalized
                               ? "Cancel finalized bill"
@@ -875,17 +917,20 @@ export default function BillTable({ onEdit }) {
                           onClick={() => openCancelFlow(b)}
                         >
                           <Ban className="h-4 w-4" />
+                          <RowActionText>Cancel</RowActionText>
                         </Button>
                       )}
                       {isDeletableDraft(b) && !isWebsiteMethod(b.salesmethods) && (
                         <Button
                           size="icon"
                           variant="ghost"
+                          className={rowActionClass}
                           title="Delete draft"
                           aria-label="Delete draft"
                           onClick={() => handleDelete(b)}
                         >
                           <Trash2 className="h-4 w-4" />
+                          <RowActionText>Delete</RowActionText>
                         </Button>
                       )}
                     </div>

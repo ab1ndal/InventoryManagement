@@ -149,12 +149,12 @@ export default function DashboardPage() {
         <>
           <KpiCards current={current} prior={prior} loading={loading} showComparison={showComparison} />
 
-          <div className="grid grid-cols-[2fr_1fr] gap-4">
+          <div className="grid grid-cols-[2fr_1fr] gap-4 phone:grid-cols-[minmax(0,1fr)]">
             <RevenueChart current={current} prior={prior} range={filter ?? { startYear: 0, fromIdx: 0, toIdx: 11 }} loading={loading} showComparison={showComparison} />
             <CategoryBreakdown current={current} loading={loading} />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4 phone:grid-cols-[minmax(0,1fr)]">
             <DiscountTable current={current} loading={loading} />
           </div>
         </>

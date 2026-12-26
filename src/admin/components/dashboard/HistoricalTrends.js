@@ -159,7 +159,7 @@ export default function HistoricalTrends() {
   ];
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-5">
+    <div className="bg-white rounded-xl border border-gray-200 p-5 phone:p-3">
       <h3 className="text-sm font-semibold text-gray-700 mb-3">Historical Trends</h3>
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="mb-4">

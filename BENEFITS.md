@@ -5,6 +5,12 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Admin menu, bills and dashboard fit a phone ([#356](https://github.com/ab1ndal/InventoryManagement/pull/356))
+- On a phone, the admin menu is one button that opens a full list, instead of a strip that had to be dragged sideways.
+- Each bill is a card with its total, status and large named buttons (Edit, PDF, WhatsApp, Cancel). Nothing is cut off at the side.
+- Dashboard figures no longer overlap, and the page no longer zooms in when a box is tapped on an iPhone.
+- "View PDF" opens on an iPhone, where the browser used to block it without a message.
+
 ### Bill photos are kept when a bill is saved as a draft ([#355](https://github.com/ab1ndal/InventoryManagement/pull/355))
 - Photos added to a new bill now stay with it when staff press Save Draft. Before, they were lost without a message.
 - If a photo does not upload, the bill stays open with a Retry button, and the other photos still save.
