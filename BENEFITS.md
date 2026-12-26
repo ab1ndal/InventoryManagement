@@ -5,6 +5,17 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Search understands Hindi and Hinglish ([#352](https://github.com/ab1ndal/InventoryManagement/pull/352))
+- Shoppers can search the way they speak: "lal ghagra", "safed kurta", "chunni" or "साड़ी".
+- Different spellings of the same word find the same products.
+- Extra words such as "ka price" or "new design" no longer empty the results.
+
+### Zoom and swipe on product photos ([#351](https://github.com/ab1ndal/InventoryManagement/pull/351))
+- Shoppers can tap an enlarged photo to see the fabric and work up close, and swipe to the next one.
+
+### Product lists stay still while loading ([#350](https://github.com/ab1ndal/InventoryManagement/pull/350))
+- The page no longer jumps under a shopper's finger when more products load.
+
 ### Offers follow the bill's date ([#349](https://github.com/ab1ndal/InventoryManagement/pull/349))
 - A bill entered weeks late gets the offers the customer was given on the day of the sale.
 - An offer that started after the sale is no longer added to an older bill.
