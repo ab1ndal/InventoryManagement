@@ -5,6 +5,10 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Drafts remember the voucher, store credit and exchange ([#361](https://github.com/ab1ndal/InventoryManagement/pull/361))
+- A bill saved as a draft now opens with the voucher, store credit and exchange staff chose. Before, they had to be added again.
+- Nothing is used up until the bill is finished. If a voucher or credit was used elsewhere meanwhile, the form says so.
+
 ### Older bills keep their total when opened again ([#359](https://github.com/ab1ndal/InventoryManagement/pull/359))
 - Bills from before July 2026 have GST inside their total. The bill form now counts it, so saving one again no longer lowers the total.
 

@@ -4,6 +4,7 @@ import { computeBillTotals, computeBalanceAdjustedTotals, priceItem, separateSav
 import { buildBillItemsPayload, computeStockDelta, describeStockShortfalls, backCalcDiscountPct, exchangedLineProblems, linesWithSavedIds, manualStockTake } from "./stockHelpers";
 import { isWebsiteMethod, paymentStatusAfterEdit, editExcess, excessCountsExchangeTwice, PAID_IN_FULL_TOLERANCE } from "./paymentHelpers";
 import { computeCreditsApplied, computeExchangeBalance } from "./exchangeHelpers";
+import { buildDraftCredits, exchangeCreditFrom, loadDraftCredits, voucherProblem } from "./draftCredits";
 import { BILL_STATUS, billStatusFields } from "../../lib/billStatus";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
@@ -145,28 +146,12 @@ const CUSTOMER_SELECT =
 // Everything the form needs about a bill, in one request, so opening one costs one round trip.
 const BILL_SELECT =
   "orderdate, customerid, notes, payment_amount, final_amount, saleslocationid, salesmethodid, bill_number, " +
-  "finalized, pdf_url, paymentstatus, stock_reduced, net_amount, totalamount, gst_total, store_credit_used, exchange_credit_used, exchange_source_bill, " +
+  "finalized, pdf_url, paymentstatus, stock_reduced, net_amount, totalamount, gst_total, store_credit_used, exchange_credit_used, exchange_source_bill, draft_credits, " +
   `document_type, applied_codes, customers(${CUSTOMER_SELECT}), ` +
   "bill_payments(payment_id, amount, kind, salesmethodid, recorded_at, notes, salesmethods(methodname)), " +
   "bill_items(*, productsizecolors(size, color), exchanges(quantity, credit_amount)), " +
   "bill_salespersons(salesperson_id, salespersons(name)), " +
   "linked_exchanges:exchanges(exchangeid, credit_amount, quantity, product_name, bill_items(product_name))";
-
-function pendingExchangeCredit(exchanges) {
-  if (!exchanges?.length) return null;
-  const total = exchanges.reduce((s, e) => s + Number(e.credit_amount || 0), 0);
-  const bills = [...new Set(exchanges.map((e) => e.bill_items?.bills?.bill_number).filter(Boolean))];
-  return {
-    amount: total,
-    exchangeIds: exchanges.map((e) => e.exchangeid),
-    label: `Exchange Credit${bills.length ? ` — Bill${bills.length > 1 ? "s" : ""} #${bills.join(", #")}` : ""}`,
-    items: exchanges.map((e) => ({
-      product_name: e.bill_items?.product_name || e.product_name || "Unknown",
-      returnQty: Number(e.quantity || 0),
-      creditAmount: Number(e.credit_amount || 0),
-    })),
-  };
-}
 
 // Online orders change productsizecolors.stock, customers.store_credit and vouchers
 // concurrently with this screen, so each of those writes is one atomic DB call
@@ -256,6 +241,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const [firstPaymentDate, setFirstPaymentDate] = useState("");
   const cleanSnapshotRef = useRef(null);
   const cleanPricingRef = useRef(null);
+  // What the opened draft has saved in draft_credits, so an unchanged one is not written again.
+  const savedDraftCreditsRef = useRef(null);
   // Set when the bill's own response already carried this customer, so no second fetch is needed.
   const preloadedCustomerRef = useRef(null);
   const [effectiveBillId, setEffectiveBillId] = useState(null);
@@ -384,6 +371,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       setBillPaymentStatus("draft");
       setBillPayments([]);
       savedItemIdsRef.current = new Set();
+      savedDraftCreditsRef.current = null;
       linesBeforeSplitRef.current = null;
       setExchangedById({});
       setExchangeCreditGiven(0);
@@ -620,6 +608,16 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           }
         }
 
+        const isDraft = (bill.paymentstatus || "draft") === "draft";
+        const kept = isDraft && bill.draft_credits
+          ? await loadDraftCredits(supabase, bill.draft_credits, {
+              customerId: bill.customerid,
+              storeCreditBalance: bill.customers?.store_credit,
+              today: todayIST(),
+            })
+          : null;
+        if (superseded) return;
+
         // Set form state from bill
         if (bill.customers) {
           preloadedCustomerRef.current = bill.customerid;
@@ -629,6 +627,22 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         // A finalized bill has already taken its credit from the customer, so it keeps that amount
         // rather than today's balance. A draft has taken none yet, so it offers the balance like a new bill.
         if (bill.finalized) setAppliedStoreCredit(Number(bill.store_credit_used ?? 0));
+        savedDraftCreditsRef.current = isDraft ? bill.draft_credits ?? null : null;
+        if (kept) {
+          setAppliedVoucher(kept.voucher);
+          setVoucherCode(kept.voucherCode);
+          if (kept.voucherCode) setDiscountsOpen(true);
+          if (kept.exchangeCredit) setExchangeCredit(kept.exchangeCredit);
+          setTrimToCredit(kept.straightSwap);
+          setExchangeBalanceMode(kept.leftoverMode);
+          if (kept.storeCredit !== null) setAppliedStoreCredit(kept.storeCredit);
+          if (kept.changed.length > 0) {
+            toast.warning("This draft has changed since it was saved", {
+              description: `${kept.changed.join(" ")} Check the total before finishing it.`,
+              duration: 20000,
+            });
+          }
+        }
         setSelectedCustomerId(bill.customerid || null);
         setNotes(bill.notes || "");
         setSalesLocationId(bill.saleslocationid || null);
@@ -726,7 +740,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     // A finalized bill keeps the credit it took (loadBill sets it): another customer's balance was
     // never taken, and bill_edit refuses store credit going up.
     if (!isFinalizedBill) setAppliedStoreCredit(balance);
-    setAvailableExchangeCredit(exchangeCreditProp ? null : pendingExchangeCredit(data?.exchanges));
+    setAvailableExchangeCredit(exchangeCreditProp ? null : exchangeCreditFrom(data?.exchanges));
     // D-05: hides once_per_customer discounts already used. This bill's own use does not count,
     // or reopening it would drop the discount it was finalized with.
     setUsedCodeSet(
@@ -858,6 +872,9 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     waitingPhotoCount,
     // A new bill fills in Walk-In by itself once the list arrives, so that is not an edit.
     billId ? salesLocationId : null,
+    voucherCode.trim(),
+    trimToCredit,
+    exchangeBalanceMode,
   ]);
 
   // What a bill's PDF is priced from, so recording a payment can tell whether it was edited.
@@ -1008,30 +1025,9 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         .eq("voucher_id", code)
         .maybeSingle();
       if (error) throw error;
-      if (!data) {
-        setVoucherError("Voucher code not found or already redeemed.");
-        return;
-      }
-      if (data.redeemed) {
-        setVoucherError("Voucher code not found or already redeemed.");
-        return;
-      }
-      if (data.held_order_id != null) {
-        setVoucherError("This voucher is reserved for an online order");
-        return;
-      }
-      if (data.expiry_date && data.expiry_date < today) {
-        setVoucherError("This voucher has expired.");
-        return;
-      }
-      if (
-        data.customerid !== null &&
-        data.customerid !== undefined &&
-        selectedCustomerId !== null &&
-        selectedCustomerId !== undefined &&
-        String(data.customerid) !== String(selectedCustomerId)
-      ) {
-        setVoucherError("This voucher is assigned to a different customer.");
+      const problem = voucherProblem(data, selectedCustomerId, today);
+      if (problem) {
+        setVoucherError(problem);
         return;
       }
       // Valid
@@ -1078,17 +1074,31 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     onSubmit?.();
   };
 
-  // A draft row has no place for these, so staff must hear that they will need entering again.
-  const warnNotKeptOnDraft = () => {
-    const lost = [
-      appliedVoucher && `voucher #${appliedVoucher.voucher_id}`,
-      !appliedVoucher && voucherCode.trim() && `voucher code ${voucherCode.trim()}`,
-      selectedCustomerId && Number(appliedStoreCredit) !== Number(customerStoreCreditBalance) && "the store credit amount you set",
-      exchangeCredit && "the exchange credit",
-    ].filter(Boolean);
-    if (!lost.length) return;
-    toast.warning("Not kept on the draft", {
-      description: `Add again when you finish this bill: ${lost.join(", ")}.`,
+  const draftCredits = () =>
+    buildDraftCredits({
+      voucherId: appliedVoucher?.voucher_id,
+      voucherCode,
+      customerId: selectedCustomerId,
+      storeCredit: appliedStoreCredit,
+      storeCreditBalance: customerStoreCreditBalance,
+      exchangeCredit,
+      straightSwap: trimToCredit,
+      leftoverMode: exchangeBalanceMode,
+    });
+
+  // bill_edit does not write draft_credits, so an opened draft's go in a second request. They are
+  // choices, not money: if this fails the draft is still right, but staff must hear of it.
+  const keepDraftCredits = async (id) => {
+    const next = draftCredits();
+    if (JSON.stringify(next) === JSON.stringify(savedDraftCreditsRef.current)) return;
+    const { error } = await supabase.from("bills").update({ draft_credits: next }).eq("billid", id);
+    if (!error) {
+      savedDraftCreditsRef.current = next;
+      return;
+    }
+    console.error("Failed to save draft credits:", error.message);
+    toast.warning("Voucher and credit not updated on the draft", {
+      description: "The rest of the draft is saved. Check the voucher, store credit and exchange when you finish this bill.",
       duration: 20000,
     });
   };
@@ -1309,7 +1319,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           toast.success(`Give the customer ${billMoney(edited.excess.amount)} back — recorded as a refund on the bill`);
         }
         logActivity({ action: "update", entityType: "bill", entityId: effectiveBillNumber || billId, summary: `Edited draft bill #${effectiveBillNumber || "(no number)"} for ${customerName || "walk-in"} — ${money(totalsToUse.grandTotal)}, ${items.length} items` });
-        if (!isFinalizedBill && billPaymentStatus === "draft") warnNotKeptOnDraft();
+        if (!isFinalizedBill && billPaymentStatus === "draft") await keepDraftCredits(billId);
         await closeAfterPhotos(billId, effectiveBillNumber || `#${billId}`);
         return;
       }
@@ -1346,6 +1356,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         .insert({
           customerid: selectedCustomerId || null,
           stock_reduced: !isBackdated,
+          draft_credits: draftCredits(),
           notes: notes || null,
           document_type: docType,
           totalamount: computed.grandTotal,
@@ -1422,7 +1433,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         });
       }
       logActivity({ action: "create", entityType: "bill", entityId: bill.bill_number || bill.billid, summary: `Created draft bill #${bill.bill_number || "(no number)"} for ${customerName || "walk-in"} — ${money(computed.grandTotal)}, ${items.length} items` });
-      warnNotKeptOnDraft();
       await closeAfterPhotos(bill.billid, bill.bill_number || `#${bill.billid}`);
     } catch (e) {
       toast.error(e.message);

@@ -20,6 +20,8 @@ Object.defineProperty(global, "crypto", {
 let mockBill;
 let mockVoucher;
 let mockVoucherBill;
+let mockUpdates;
+let mockExchanges;
 let mockDiscounts;
 let mockDiscountsGate;
 let mockEditReply;
@@ -44,7 +46,10 @@ const mockChain = (table) => {
     limit: () => chain,
     insert: () => chain,
     delete: () => chain,
-    update: () => chain,
+    update: (row) => {
+      mockUpdates.push({ table, row });
+      return chain;
+    },
     single: () =>
       Promise.resolve({
         data: table === "bills" ? mockBill : table === "customers" ? CUSTOMERS[customerId] : null,
@@ -52,7 +57,7 @@ const mockChain = (table) => {
       }),
     maybeSingle: () => Promise.resolve({ data: table === "vouchers" ? mockVoucher : null, error: null }),
     then: (res, rej) => (table === "discounts" ? mockDiscountsGate : Promise.resolve())
-      .then(() => ({ data: table === "discounts" ? mockDiscounts : [], error: null })).then(res, rej),
+      .then(() => ({ data: table === "discounts" ? mockDiscounts : table === "exchanges" ? mockExchanges : [], error: null })).then(res, rej),
   };
   return chain;
 };
@@ -88,6 +93,8 @@ beforeEach(() => {
   mockEdits.length = 0;
   mockVoucher = null;
   mockVoucherBill = null;
+  mockUpdates = [];
+  mockExchanges = [];
   mockDiscounts = [{ id: 1, code: "FLAT500", type: "flat", value: 500, active: true }];
   mockDiscountsGate = Promise.resolve();
   mockEditReply = { data: { billid: 330, excess: null }, error: null };
@@ -168,4 +175,33 @@ test("an older bill that cannot be brought back to its saved total says so", asy
   render(<BillingForm billId={330} open onOpenChange={() => {}} />);
   await waitFor(() => expect(saveChanges()).toBeEnabled());
   expect(mockWarnings).toContain("This older bill does not add up to its saved total");
+});
+
+const DRAFT = { paymentstatus: "draft", finalized: false, payment_amount: null, net_amount: null };
+const FREE_VOUCHER = { voucher_id: "V1", customerid: null, expiry_date: null, value: 50, redeemed: false, held_order_id: null };
+
+test("a draft opens with the voucher and exchange it was saved with, and saving it changes nothing", async () => {
+  mockVoucher = FREE_VOUCHER;
+  mockExchanges = [{ exchangeid: 11, credit_amount: 300, quantity: 1, bill_items: { product_name: "Dupatta", bills: { bill_number: "T-1" } } }];
+  mockBill = savedBill({ ...DRAFT, draft_credits: { voucher_id: "V1", exchange_ids: [11] } });
+  const saved = await openAndSave();
+  // 3000 less 800 line discounts, less the 50 voucher; 300 of it comes from the exchange.
+  expect(saved.bill).toMatchObject({ totalamount: 2150, net_amount: 1850, store_credit_used: 0 });
+  expect(mockUpdates).toEqual([]);
+  expect(mockWarnings).toEqual([]);
+});
+
+test("a draft whose voucher was used elsewhere says so and forgets it on the next save", async () => {
+  mockVoucher = { ...FREE_VOUCHER, redeemed: true };
+  mockBill = savedBill({ ...DRAFT, draft_credits: { voucher_id: "V1" } });
+  const saved = await openAndSave();
+  expect(saved.bill.totalamount).toBe(2200);
+  expect(mockWarnings).toEqual(["This draft has changed since it was saved"]);
+  expect(mockUpdates).toEqual([{ table: "bills", row: { draft_credits: null } }]);
+});
+
+test("a finished bill ignores draft choices", async () => {
+  mockBill = savedBill({ draft_credits: { store_credit: 0, voucher_code: "V9" } });
+  await openAndSave();
+  expect(mockUpdates).toEqual([]);
 });
