@@ -5,6 +5,9 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Older bills keep their total when opened again ([#359](https://github.com/ab1ndal/InventoryManagement/pull/359))
+- Bills from before July 2026 have GST inside their total. The bill form now counts it, so saving one again no longer lowers the total.
+
 ### Reopening a bill no longer changes what the customer owes ([#358](https://github.com/ab1ndal/InventoryManagement/pull/358))
 - Opening a saved bill that has an offer and saving it again takes the offer off once. Before, it could be taken off twice.
 - A finished bill that used a voucher still counts the voucher when it is opened again.
