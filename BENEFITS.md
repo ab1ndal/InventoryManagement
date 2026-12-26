@@ -5,6 +5,10 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Products show sooner on product and list pages ([#353](https://github.com/ab1ndal/InventoryManagement/pull/353))
+- On a slow phone, the photo, name and price appear one to two seconds sooner, instead of a blank page.
+- Shoppers can open a product from the list before the rest of the page has loaded.
+
 ### Drive photos show on the phone app ([#341](https://github.com/ab1ndal/InventoryManagement/pull/341))
 - Photos staff add to a product's Google Drive folder by hand now show in the phone app.
 - Staff can pick a colour for each of those photos on the phone.

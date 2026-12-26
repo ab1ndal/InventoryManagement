@@ -13,6 +13,8 @@ import { orderImagesByStock } from "./stock";
 // productid -> Promise<string[]> of full image URLs, in-stock colours first.
 // Cached so a product rendered in multiple places is queried only once.
 const cache = new Map();
+// The same lists where they are already known, so a card can draw its photo in its first paint.
+const knownPaths = new Map();
 
 // image url -> its `productcolor` tag, filled as images load, so the product
 // page can show the photo of the colour a shopper picks.
@@ -134,8 +136,12 @@ export function primeProductImages(rows) {
     for (const img of images) if (img.productcolor) colorByUrl.set(img.imageurl, img.productcolor);
     const paths = orderImagesByStock(images, row.productsizecolors).map((img) => img.imageurl);
     cache.set(row.productid, Promise.resolve(paths));
+    knownPaths.set(row.productid, paths);
   }
 }
+
+// The product's image URLs when primeProductImages has them, else null (ask getProductImagePaths).
+export const knownProductImagePaths = (productid) => knownPaths.get(productid) ?? null;
 
 export function getProductImagePaths(productid) {
   if (!productid) return Promise.resolve([]);

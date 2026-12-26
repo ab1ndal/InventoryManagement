@@ -33,6 +33,7 @@ import {
   productMetaDescription,
 } from "../storefront/lib/seoText";
 import { categoryGroup, rankSimilar } from "../storefront/lib/similarProducts";
+import { FIRST_CARDS, listScreenHtml, productScreenHtml } from "./firstScreen";
 import { homeHeroHtml } from "./homeHero";
 import { ABOUT } from "../storefront/pages/aboutContent";
 import { CUSTOMIZE } from "../storefront/pages/customizeContent";
@@ -46,17 +47,18 @@ import {
 } from "../storefront/pages/allProductsContent";
 import { DELIVERY_ESTIMATE, RETURNS_BADGE } from "../storefront/lib/deliveryEstimate";
 import { compareSizes, formatSize } from "../storefront/lib/sizes";
-import { orderImagesByColour, orderImagesByStock } from "../storefront/lib/stock";
+import { isSoldOut, orderImagesByColour, orderImagesByStock } from "../storefront/lib/stock";
+import { isPlainList } from "../storefront/hooks/shopUrlState";
 import { FREE_SHIPPING_THRESHOLD } from "../storefront/lib/freeShipping";
 import { categoryAudience } from "./audience";
 import { SITE_NAME, SITE_URL, esc } from "./html";
 
 const LISTED_PRODUCTS = 48;
 const LIST_FIELDS =
-  "public_id,productid,name:display_title,retailprice,productimages(imageurl,displayorder,productcolor),productsizecolors(stock,color)";
+  "public_id,productid,name:display_title,retailprice,fabric,productimages(imageurl,displayorder,productcolor),productsizecolors(stock,color)";
 // The same pool the product page's "More like this" ranks.
 const SIMILAR_CANDIDATES = 200;
-const SIMILAR_FIELDS = `${LIST_FIELDS},fabric,categoryid`;
+const SIMILAR_FIELDS = `${LIST_FIELDS},categoryid`;
 
 // States only what /policies/returns says: 7 days from delivery, sent back at the customer's cost or
 // brought to the shop, item price refunded (store credit is the customer's option, not the rule).
@@ -174,6 +176,32 @@ const gridPreloads = (products, colours = null) =>
     .map((p) => firstImage(p, GRID_PHOTO_WIDTH, colours))
     .filter(Boolean)
     .map((href) => ({ href }));
+
+// What productScreenHtml and listScreenHtml draw for a photo, or null without one.
+const screenPhoto = (img, name, width, position, total) =>
+  img && {
+    src: imageUrl(img.imageurl, { width }),
+    blurSrc: imageUrl(img.imageurl, { width: 150 }),
+    alt: productImageAlt(name, img.productcolor, position, total),
+  };
+
+// Only for a list the app will show in this same order, with nothing filtered or sorted by the address.
+function listScreen(title, products, search, colours = null) {
+  if (!products.length || !isPlainList(new URLSearchParams(search))) return "";
+  const cards = products.slice(0, FIRST_CARDS).map((p) => {
+    const images = orderImagesByColour(sortedImages(p), colours);
+    const name = p.name.replace(/-/g, " ");
+    return {
+      href: productPath(p),
+      name,
+      photo: screenPhoto(images[0], name, GRID_PHOTO_WIDTH, 1, images.length),
+      price: rupees(p.retailprice),
+      fabric: p.fabric,
+      soldOut: isSoldOut(p.productsizecolors),
+    };
+  });
+  return listScreenHtml({ title, cards });
+}
 
 const itemList = (products) => ({
   "@context": "https://schema.org",
@@ -394,10 +422,11 @@ async function homePage(rest) {
   };
 }
 
-async function shopPage(rest) {
+async function shopPage(search, rest) {
   const products = await rest(
     `products?select=${LIST_FIELDS}&order=added_seq.desc&limit=${LISTED_PRODUCTS}`
   );
+  const firstScreen = listScreen("Shop", products, search);
   return {
     status: 200,
     title: SHOP_TITLE,
@@ -405,7 +434,8 @@ async function shopPage(rest) {
     canonical: "/shop",
     preloadImages: gridPreloads(products),
     earlyRead: gridRead(),
-    bodyHtml: frame(`<h1>Shop</h1>${productList(products)}`),
+    fontsWait: Boolean(firstScreen),
+    bodyHtml: firstScreen + frame(`<h1>Shop</h1>${productList(products)}`),
     jsonLd: [itemList(products)],
   };
 }
@@ -477,7 +507,7 @@ async function lowestPrice(collection, rest) {
   return rows[0]?.retailprice ?? null;
 }
 
-async function collectionPage(slug, rest) {
+async function collectionPage(slug, search, rest) {
   const collection = getCollection(slug);
   if (!collection) return NOT_FOUND;
   const path = `/collections/${slug}`;
@@ -486,6 +516,7 @@ async function collectionPage(slug, rest) {
     rest(`products?${collectionQuery(collection, "", colorCodes)}&order=added_seq.desc&limit=${LISTED_PRODUCTS}`),
     lowestPrice(collection, rest),
   ]);
+  const firstScreen = newestFirstInApp(collection) ? listScreen(collection.title, products, search, colorCodes) : "";
   return {
     status: 200,
     title: collection.seoTitle,
@@ -497,7 +528,8 @@ async function collectionPage(slug, rest) {
     earlyRead: newestFirstInApp(collection) && collection.categoryIds && !collection.colors && !collection.sizes
       ? gridRead(collection.categoryIds)
       : null,
-    bodyHtml: frame(`<h1>${esc(collection.title)}</h1>${productList(products, colorCodes)}`),
+    fontsWait: Boolean(firstScreen),
+    bodyHtml: firstScreen + frame(`<h1>${esc(collection.title)}</h1>${productList(products, colorCodes)}`),
     jsonLd: [
       breadcrumbs(["Home", "/"], ["Collections", "/collections"], [collection.title, path]),
       ...(products.length ? [itemList(products)] : []),
@@ -556,6 +588,18 @@ async function productPage(param, search, rest) {
   // The product page's delivery line and returns badge, which it shows on the same terms.
   const service = [inStock && DELIVERY_ESTIMATE, RETURNS_BADGE].filter(Boolean).join(" · ");
 
+  const firstScreen = image
+    ? productScreenHtml({
+        backTo: group ? `/collections/${group.slug}` : "/shop",
+        backLabel: group ? group.title : "Shop",
+        photo: screenPhoto(images[0], product.name, PRODUCT_PHOTO_WIDTH, 1, images.length),
+        photoCount: images.length,
+        name: product.name,
+        price: rupees(price),
+        soldOut: isSoldOut(product.productsizecolors),
+      })
+    : "";
+
   return {
     status: 200,
     title: product.name,
@@ -565,7 +609,8 @@ async function productPage(param, search, rest) {
     image,
     preloadImages: image ? [{ href: image }] : [],
     earlyRead: productRead(product.public_id),
-    bodyHtml: frame(
+    fontsWait: Boolean(firstScreen),
+    bodyHtml: firstScreen + frame(
       link(group ? `/collections/${group.slug}` : "/shop", group ? group.title : "Shop") +
         `<h1>${esc(product.name)}</h1>` +
         images
@@ -626,11 +671,11 @@ async function productPage(param, search, rest) {
 export async function describePage(rawPath, rest, search = "") {
   const path = `/${rawPath}`.replace(/\/{2,}/g, "/").replace(/(.)\/$/, "$1");
   if (path === "/") return homePage(rest);
-  if (path === "/shop") return shopPage(rest);
+  if (path === "/shop") return shopPage(search, rest);
   if (path === "/all-products") return allProductsPage(rest);
   if (STATIC_PAGES[path]) return STATIC_PAGES[path]();
   const collection = path.match(/^\/collections\/([^/]+)$/);
-  if (collection) return collectionPage(collection[1], rest);
+  if (collection) return collectionPage(collection[1], search, rest);
   const product = path.match(/^\/product\/([^/]+)$/);
   if (product) return productPage(product[1], search, rest);
   return NOT_FOUND;

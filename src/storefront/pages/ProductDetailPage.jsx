@@ -17,6 +17,7 @@ import { useProduct } from "../hooks/useProduct";
 import { SHOP_PHONE_TEL } from "../lib/siteConfig";
 import { useVariantAvailability } from "../hooks/useVariantAvailability";
 import { getProductImagePaths, imageUrl, imageColor } from "../lib/productImage";
+import { GALLERY_FRAME } from "../lib/galleryFrame";
 import { PRODUCT_PHOTO_WIDTH } from "../lib/imageVariant";
 import BlurFillImage from "../components/BlurFillImage";
 import VariantPicker from "../components/product/VariantPicker";
@@ -33,6 +34,7 @@ import { useCart } from "../context/CartContext";
 import Seo from "../components/Seo";
 import BrowseOptions from "../components/BrowseOptions";
 import LoadError from "../components/shop/LoadError";
+import ServerScreen from "../components/ServerScreen";
 import { DELIVERY_ESTIMATE, PRICE_NOTE, RETURNS_BADGE, stockNote, heldNote } from "../lib/deliveryEstimate";
 import { stripMarkdown, whatsappProductUrl } from "../lib/productText";
 import { missingChoiceLabel, missingChoiceRow } from "../lib/variantChoice";
@@ -40,7 +42,7 @@ import { productImageAlt, productMetaDescription } from "../lib/seoText";
 import { categoryGroup } from "../lib/similarProducts";
 import { isSoldOut } from "../lib/stock";
 import { parseProductParam, productPath } from "../lib/productPath";
-import { serverPageContent } from "../lib/serverPage";
+import { serverPageContent, serverScreen } from "../lib/serverPage";
 import { trackEvent } from "../lib/analytics";
 import { viewItemPayload } from "../lib/ecommerceEvents";
 import usePhotoViewTracking from "../hooks/usePhotoViewTracking";
@@ -58,20 +60,6 @@ function unique(values) {
 
 const HIGHLIGHT_MS = 2500;
 
-// The main photo's frame, shared with the loading state so the page holds the
-// same space before and after the product arrives. Beside the thumbnail rail
-// (sm+) self-start stops the row stretching it to the rail's height. Stacked on
-// phones it must keep the default stretch: self-start there sizes the frame
-// from its contents, so it stays collapsed until the photo has downloaded.
-// Phones cap the frame's height so the name and price show on the first
-// screen, not only the photo (half of phone product views lasted under 10s);
-// the frame stays full width and BlurFillImage picks the fit for the new shape.
-// The 18rem floor keeps the photo large on short screens. The reserve includes
-// the 2rem trust line above the name. Short screens (landscape phones) have no
-// sticky header, so the frame fits the screen above the sticky cart bar instead.
-const GALLERY_FRAME =
-  "flex-1 sm:self-start aspect-[3/4] max-h-[max(18rem,calc(100svh-35rem))] sm:max-h-none md:max-w-[calc((100svh-182px)*0.75)] short:max-h-[calc(100svh-7rem)] short:md:max-w-none bg-storefront-cream";
-
 function BackToShopLink({ group }) {
   return (
     <Link
@@ -87,6 +75,10 @@ function BackToShopLink({ group }) {
 // Holds the product page's layout so nothing moves when the content arrives:
 // the photo frame keeps its place and the footer stays below the fold.
 function ProductLoading() {
+  const location = useLocation();
+  const drawn = serverScreen(location, { ignoreSearch: true });
+  // The product is already on screen, drawn by the server: a spinner would blank it.
+  if (drawn) return <ServerScreen element={drawn} className="min-h-svh" />;
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-8 pb-28 min-h-svh">
       <BackToShopLink />

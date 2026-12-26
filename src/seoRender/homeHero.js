@@ -11,7 +11,7 @@ const attributes = (pairs) =>
     .map(([name, value]) => ` ${name.toLowerCase()}="${esc(value)}"`)
     .join("");
 
-const HEADER_SPACE =
+export const HEADER_SPACE =
   `<div class="h-8 bg-storefront-charcoal"></div>` +
   `<div class="border-b border-transparent md:border-storefront-border"><div class="h-14 md:h-[72px]"></div></div>` +
   `<div class="hidden md:block border-b border-storefront-border bg-storefront-card"><div class="h-11"></div></div>` +

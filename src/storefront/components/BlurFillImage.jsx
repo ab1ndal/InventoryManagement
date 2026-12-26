@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { imageUrl } from "../lib/productImage";
 import { chooseFit } from "../lib/imageFit";
 
@@ -34,13 +34,22 @@ export default function BlurFillImage({
   const fg = imageUrl(path, { width });
   const bg = imageUrl(path, { width: 150 });
 
-  function onLoad(e) {
+  const imgRef = useRef(null);
+
+  function show(img) {
     if (fit === "auto") {
-      const img = e.currentTarget;
       setMode(chooseFit(img.naturalWidth, img.naturalHeight, img.clientWidth, img.clientHeight));
     }
     setLoaded(true);
   }
+
+  // A first-screen photo the browser already holds (the server drew it) shows in the first paint: waiting
+  // for the load event would blank it for a moment.
+  useLayoutEffect(() => {
+    const img = imgRef.current;
+    if (eager && img.complete && img.naturalWidth > 0) show(img);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const cover = mode === "cover";
 
@@ -56,12 +65,14 @@ export default function BlurFillImage({
         />
       )}
       <img
+        ref={imgRef}
         src={fg}
         alt={alt}
         loading={eager ? "eager" : "lazy"}
+        decoding={eager ? "sync" : undefined}
         fetchPriority={priority ? "high" : undefined}
         draggable={false}
-        onLoad={onLoad}
+        onLoad={(e) => show(e.currentTarget)}
         className={`relative w-full h-full ${
           cover ? "object-cover object-top" : "object-contain"
         } ${eager ? "" : "transition-opacity duration-500"} ${

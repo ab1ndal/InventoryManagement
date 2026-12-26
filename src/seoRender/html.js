@@ -70,6 +70,15 @@ function earlyReadTag(read, anonKey) {
   );
 }
 
+// Text the server draws would fetch the web fonts (about 200 KB) ahead of the app's script and hold it back
+// by a second on a slow phone. So on those pages they wait until the script has run, which is when they
+// were fetched before the server drew any text. DOMContentLoaded comes after deferred scripts, run or failed.
+// `window.` is needed: a bare addEventListener in an inline handler is the link's own.
+const FONT_LINK_ONLOAD = /onload=(["'])this\.onload=null[;,]\s*this\.rel=(["'])stylesheet\2\1/;
+const FONT_LINK_WAITS =
+  `onload="var l=this,f=function(){l.rel='stylesheet'};l.onload=null;` +
+  `performance.getEntriesByType('navigation')[0].domContentLoadedEventStart?f():window.addEventListener('DOMContentLoaded',f)"`;
+
 export function renderHtml(shell, page, anonKey) {
   if (!shell.includes(ROOT_DIV) || !shell.includes("<head>") || !shell.includes("</head>")) {
     throw new Error("shell is missing the root div or head");
@@ -80,7 +89,7 @@ export function renderHtml(shell, page, anonKey) {
     headTags(page) +
     (page.jsonLd || []).map(jsonLdTag).join("");
   // Function replacers: page text may hold "$&", which a plain string replacement would expand.
-  return stripped
+  return (page.fontsWait ? stripped.replace(FONT_LINK_ONLOAD, () => FONT_LINK_WAITS) : stripped)
     .replace("<head>", () => `<head>${HIDE_WHEN_JS}${earlyReadTag(page.earlyRead, anonKey)}`)
     .replace("</head>", () => `${head}</head>`)
     .replace(ROOT_DIV, () => `<div id="root">${page.bodyHtml || ""}</div>`);
