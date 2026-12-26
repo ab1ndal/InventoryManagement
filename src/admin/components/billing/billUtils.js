@@ -234,6 +234,72 @@ function applyOverallDiscounts(items, codes, allDiscounts) {
 }
 
 /**
+ * Splits the offer back out of a reopened bill's line discounts.
+ *
+ * bill_items stores one discount per line: the line's own discount plus its share of the offer.
+ * Reading all of it back as the line's own and then applying the offer again takes the offer off
+ * twice. The offer's amount is not stored, so this finds the pre-offer line amounts for which the
+ * offer brings the bill back to what was saved. The offer was shared in proportion to the lines,
+ * so scaling every saved line by the same factor undoes it.
+ *
+ * @param {Array} items - reopened lines, quickDiscountPct holding the whole stored discount
+ * @param {Object} savedDiscounts - stored discount_total by line _id
+ * @returns {{ items: Array, drift: number }} drift is how far the bill still lands from its saved
+ *   amount, which happens when the offer's terms changed after it was saved
+ */
+export function separateSavedOffer(items, savedDiscounts, codes, allDiscounts) {
+  const lines = items.map((it) => {
+    const { base, alteration, itemDisc } = priceItem(it);
+    const full = base + alteration;
+    return { base, full, net: full - Number(savedDiscounts[it._id] ?? itemDisc) };
+  });
+  const sum = (list) => list.reduce((s, n) => s + n, 0);
+  const net = sum(lines.map((l) => l.net));
+  const full = sum(lines.map((l) => l.full));
+
+  const withPreOffer = (amounts) => items.map((it, i) => ({
+    ...it,
+    quickDiscountPct: lines[i].base > 0
+      ? (Math.max(0, round2(lines[i].full - amounts[i])) / lines[i].base) * 100
+      : it.quickDiscountPct,
+  }));
+  // Line amounts adding up to `total`; none may pass its undiscounted amount, so what does not fit
+  // goes to the lines that still have room.
+  const spread = (total) => {
+    const scale = net > 0 ? total / net : 0;
+    const amounts = lines.map((l) => Math.min(l.full, l.net * scale));
+    const missing = total - sum(amounts);
+    const room = full - sum(amounts);
+    return room > 0 ? amounts.map((a, i) => a + ((lines[i].full - a) * missing) / room) : amounts;
+  };
+
+  // Only an answer that brings the bill back to its saved amount is right. An offer can have more
+  // than one: a minimum total met before the line discounts may not be met after them, in which case
+  // the bill was saved without the offer and its lines are already correct.
+  let best = null;
+  const consider = (candidate) => {
+    const offer = applyOverallDiscounts(candidate, codes, allDiscounts);
+    const drift = sum(candidate.map((it) => priceItem(it).withCharges)) - offer - net;
+    if (!best || Math.abs(drift) < Math.abs(best.drift) - 0.02) best = { items: candidate, drift };
+    return offer;
+  };
+  const undiscounted = withPreOffer(lines.map((l) => l.full));
+  const largestOffer = applyOverallDiscounts(undiscounted, codes, allDiscounts);
+  if (largestOffer <= 0) return { items, drift: 0 };
+  // Down from the largest offer, then up from none.
+  for (const start of [largestOffer, 0]) {
+    let offer = start;
+    for (let i = 0; i < 200; i += 1) {
+      const next = consider(withPreOffer(spread(Math.min(full, net + offer))));
+      if (Math.abs(next - offer) < 0.005) break;
+      offer = next;
+    }
+  }
+  consider(items);
+  return best;
+}
+
+/**
  * Identifies which item units are "free" in a buy_x_get_y discount.
  * Returns array of { itemIndex, unitPrice } for the cheapest eligible units.
  * Used by both valueOfDiscount (for amount) and InvoiceView (for FREE labels).
