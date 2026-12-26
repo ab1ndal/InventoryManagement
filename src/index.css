@@ -37,3 +37,27 @@ button {
     display: none;
   }
 }
+
+/* Admin screens on a phone. AdminLayout puts .admin-app on <html>; 639px matches the
+   `phone` screen in tailwind.config.js. */
+@media (max-width: 639px) {
+  /* Below 16px, iPhone Safari zooms the page when a box is tapped and leaves it zoomed. */
+  .admin-app :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: 16px;
+  }
+  .admin-app :is([data-slot="button"], [role="tab"]) {
+    min-height: 2.5rem;
+  }
+  /* More tabs than fit scroll inside their own strip instead of widening the page. */
+  .admin-app [role="tablist"] {
+    max-width: 100%;
+    height: auto;
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+  /* A dialog taller than the screen scrolls, so its buttons can always be reached. */
+  .admin-app [role="dialog"] {
+    max-height: 100dvh;
+    overflow-y: auto;
+  }
+}

@@ -6,7 +6,7 @@ import { Button } from "../../../components/ui/button";
 // readers (placeholders vanish once typed), admin-blue focus. Text and number boxes fill
 // their cell or slot; dropdowns size to their options so a bar of them stays on one line.
 export const filterControlClass =
-  "h-8 rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-800 placeholder:text-gray-500 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
+  "h-8 phone:h-11 rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-800 placeholder:text-gray-500 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
 
 // Number boxes: no spin arrows (they eat narrow columns), decimal keypad on touch, and the
 // mouse wheel scrolls the page instead of stepping a focused value.
@@ -86,7 +86,7 @@ export function FilterBar({ children, activeCount = 0, onClear, className = "" }
           </span>
         )}
         {onClear && (
-          <Button type="button" variant="outline" size="sm" className="h-8" disabled={activeCount === 0} onClick={onClear}>
+          <Button type="button" variant="outline" size="sm" className="h-8 phone:h-11" disabled={activeCount === 0} onClick={onClear}>
             <X aria-hidden="true" />
             Clear filters
           </Button>

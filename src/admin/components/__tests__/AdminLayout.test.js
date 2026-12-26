@@ -1,4 +1,4 @@
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, within } from "@testing-library/react";
 import { MemoryRouter, Link, Routes, Route } from "react-router-dom";
 import AdminLayout from "../AdminLayout";
 
@@ -52,4 +52,41 @@ test("the user's email is hidden below the xl breakpoint", async () => {
   const email = await screen.findByText("staff@example.com");
   expect(email).toHaveClass("hidden", "xl:inline");
   expect(email).not.toHaveClass("sm:inline");
+});
+
+describe("phone menu", () => {
+  const openMenu = async () => {
+    await act(async () => screen.getByRole("button", { name: /^Menu, / }).click());
+    return screen.getByRole("dialog", { name: "Menu" });
+  };
+
+  test("names the open screen, lists every allowed screen and closes when one is picked", async () => {
+    renderAt("/admin/bills");
+    await screen.findAllByLabelText("3 need action");
+    expect(screen.getByRole("button", { name: "Menu, Bills is open" })).toBeInTheDocument();
+
+    const drawer = await openMenu();
+    const names = within(drawer).getAllByRole("link").map((a) => a.textContent);
+    expect(names).toEqual(expect.arrayContaining(["Inventory", "Bills", "Online Orders3", "Customers", "Reviews"]));
+    // Superadmin screens stay out of an admin's menu.
+    expect(names).not.toContain("Dashboard");
+
+    await act(async () => within(drawer).getByRole("link", { name: "Customers" }).click());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Menu, Customers is open" })).toBeInTheDocument();
+  });
+
+  test("Logout is in the drawer", async () => {
+    renderAt("/admin/bills");
+    await screen.findAllByLabelText("3 need action");
+    expect(within(await openMenu()).getByRole("button", { name: "Logout" })).toBeInTheDocument();
+  });
+
+  test("the phone rules are on only while an admin screen is open", async () => {
+    const { unmount } = renderAt("/admin/bills");
+    await screen.findAllByLabelText("3 need action");
+    expect(document.documentElement).toHaveClass("admin-app");
+    unmount();
+    expect(document.documentElement).not.toHaveClass("admin-app");
+  });
 });

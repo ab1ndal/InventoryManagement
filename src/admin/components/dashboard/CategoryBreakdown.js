@@ -25,7 +25,7 @@ export default function CategoryBreakdown({ current, loading }) {
   const totalRevenue = allRows.reduce((s, r) => s + r.revenue, 0);
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-5">
+    <div className="bg-white rounded-xl border border-gray-200 p-5 phone:p-3">
       <h3 className="text-sm font-semibold text-gray-700 mb-3">Category Breakdown</h3>
       {rows.length === 0 ? (
         <div className="text-sm text-gray-400">No category data</div>

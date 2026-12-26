@@ -1,4 +1,5 @@
 // Everything a finalized bill's PDF needs, read back from what was stored.
+import { toast } from "sonner";
 import { supabase } from "../../../lib/supabaseClient";
 import { fetchLineSizeColors } from "../../lib/lineSizeColors";
 import { rehydrateBillTotals } from "./rehydrateBill";
@@ -177,7 +178,21 @@ export async function saveBillPdf({ billId, billNumber, previousPdfUrl, blob }) 
 }
 
 export async function openBillPdf(pdfUrl) {
+  // Opened before the await: Safari drops a tab that is opened after one, without saying so.
+  const win = window.open("", "_blank");
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(pdfPath(pdfUrl), 3600);
-  if (error) throw error;
-  window.open(data.signedUrl, "_blank");
+  if (error) {
+    win?.close();
+    throw error;
+  }
+  if (win) {
+    win.opener = null;
+    win.location = data.signedUrl;
+    return;
+  }
+  // Still blocked, as after the wait for a new PDF: a press on the message is allowed to open it.
+  toast("Bill PDF is ready", {
+    duration: 20000,
+    action: { label: "Open PDF", onClick: () => window.open(data.signedUrl, "_blank") },
+  });
 }

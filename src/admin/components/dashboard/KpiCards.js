@@ -25,12 +25,12 @@ const marginTone = (margin) =>
 
 function Card({ title, value, subtitle, tone = "bg-white border-gray-200", children }) {
   return (
-    <div className={`rounded-xl border p-5 ${tone}`} data-testid={`kpi-${title}`}>
+    <div className={`min-w-0 rounded-xl border p-5 phone:p-3 ${tone}`} data-testid={`kpi-${title}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-gray-500">{title}</span>
         {children}
       </div>
-      <div className="mt-2 text-2xl font-semibold text-gray-900">{value}</div>
+      <div className="mt-2 text-2xl phone:text-xl font-semibold text-gray-900">{value}</div>
       {subtitle && <div className="mt-1 text-xs text-gray-400">{subtitle}</div>}
     </div>
   );
@@ -49,7 +49,7 @@ export default function KpiCards({ current, prior, loading, showComparison }) {
   const badge = (c, p, inverse) => (showComparison ? <Badge change={chg(c, p)} inverse={inverse} /> : null);
 
   return (
-    <div className="grid grid-cols-6 gap-3">
+    <div className="grid grid-cols-6 gap-3 phone:grid-cols-2">
       <Card title="Revenue" value={formatINR(cur.revenue)} subtitle={vsPrior}>
         {badge(cur.revenue, pri.revenue)}
       </Card>

@@ -102,7 +102,7 @@ export default function RevenueChart({ current, prior, range, loading, showCompa
   };
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-5">
+    <div className="bg-white rounded-xl border border-gray-200 p-5 phone:p-3">
       <h3 className="text-sm font-semibold text-gray-700 mb-2">Monthly Revenue &amp; Margin</h3>
       <Plot
         data={data}
