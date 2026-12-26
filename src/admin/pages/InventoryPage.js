@@ -4,7 +4,7 @@ import { supabase } from "../../lib/supabaseClient";
 import ProductTable from "../components/ProductTable";
 import ProductEditDialog from "../components/ProductEditDialog";
 import { Button } from "../../components/ui/button";
-import { useToast } from "../../components/hooks/use-toast";
+import { toast } from "sonner";
 import { useTableFilters } from "../hooks/useTableFilters";
 import { FilterBar, countActiveFilters } from "../components/filters/FilterControls";
 import { signedInRole } from "../lib/adminAccess";
@@ -36,7 +36,6 @@ const InventoryPage = () => {
   const [categories, setCategories] = useState([]);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [role, setRole] = useState(null);
-  const { toast } = useToast();
   const { filters, setFilters, debouncedFilters, resetFilters } = useTableFilters(INITIAL_FILTERS);
   const triggerRefresh = () => setRefreshFlag((prev) => prev + 1);
   const tableRef = useRef(null);
@@ -129,17 +128,12 @@ const InventoryPage = () => {
         tableRef.current.addProductToTable(fullProduct, variantData);
       }
 
-      toast({
-        title: `Product Added - ${fullProduct.productid}`,
+      toast.success(`Product Added - ${fullProduct.productid}`, {
         description: `Successfully added ${fullProduct.name}`,
       });
     } catch (err) {
       console.error(err);
-      toast({
-        variant: "destructive",
-        title: "Adding Product Failed",
-        description: err.message,
-      });
+      toast.error("Adding Product Failed", { description: err.message });
       throw err; // Keeps the dialog open with what was entered.
     }
   };

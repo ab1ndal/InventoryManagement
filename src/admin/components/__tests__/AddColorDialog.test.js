@@ -12,7 +12,7 @@ jest.mock("../../../lib/supabaseClient", () => ({
     }),
   },
 }));
-jest.mock("../../../components/hooks/use-toast", () => ({ useToast: () => ({ toast: () => {} }) }));
+jest.mock("sonner", () => ({ toast: { success: () => {}, error: () => {} } }));
 
 beforeEach(() => {
   mockDb.inserts = [];

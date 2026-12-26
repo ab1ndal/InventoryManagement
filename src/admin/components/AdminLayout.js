@@ -4,7 +4,6 @@ import { supabase } from "../../lib/supabaseClient";
 import { toast } from "sonner";
 import { countQueue } from "./onlineOrders/onlineOrdersApi";
 import { lastCheckedRole } from "../lib/adminAccess";
-import { Toaster } from "../../components/ui/toaster";
 import { TooltipProvider } from "../../components/ui/tooltip";
 import RouteErrorBoundary from "../../components/RouteErrorBoundary";
 
@@ -175,7 +174,6 @@ export default function AdminLayout() {
           </TooltipProvider>
         </RouteErrorBoundary>
       </main>
-      <Toaster />
     </div>
   );
 }

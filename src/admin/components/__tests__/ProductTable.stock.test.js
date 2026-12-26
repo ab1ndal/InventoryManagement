@@ -60,8 +60,11 @@ jest.mock("../../../lib/supabaseClient", () => ({
   },
 }));
 jest.mock("../../../lib/activityLog", () => ({ logActivity: () => {} }));
-jest.mock("../../../components/hooks/use-toast", () => ({
-  useToast: () => ({ toast: (t) => mockToasts.push(t) }),
+jest.mock("sonner", () => ({
+  toast: {
+    success: (title, options) => mockToasts.push({ title, ...options }),
+    error: (title, options) => mockToasts.push({ title, ...options, variant: "destructive" }),
+  },
 }));
 // The edit dialog is not under test; the row hands the edited product straight
 // to ProductTable's save handler.

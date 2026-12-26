@@ -8,7 +8,7 @@ jest.mock("../../../lib/supabaseClient", () => ({
     rpc: async () => ({ data: null, error: null }),
   },
 }));
-jest.mock("../../../components/hooks/use-toast", () => ({ useToast: () => ({ toast: () => {} }) }));
+jest.mock("sonner", () => ({ toast: { success: () => {}, error: () => {} } }));
 jest.mock("../../../lib/activityLog", () => ({ logActivity: () => {} }));
 jest.mock("../../components/ProductEditDialog", () => () => null);
 // The real table reads Supabase; one filter box bound to the page's filter state is enough

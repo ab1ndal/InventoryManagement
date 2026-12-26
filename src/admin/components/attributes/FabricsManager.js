@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../../lib/supabaseClient";
-import { useToast } from "../../../components/hooks/use-toast";
+import { toast } from "sonner";
 import { Input } from "../../../components/ui/input";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -11,7 +11,6 @@ import { buildFamilyIndex, toggleInArray } from "../../../utility/attributeFamil
 // Assign filter families to fabric codes. Vocabulary is derived from the
 // families already in use; a new family is introduced by typing it below.
 export default function FabricsManager() {
-  const { toast } = useToast();
   const [fabrics, setFabrics] = useState([]);   // {code, families}
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -25,7 +24,7 @@ export default function FabricsManager() {
       .select("code, families")
       .order("code");
     if (error) {
-      toast({ variant: "destructive", title: "Load failed", description: error.message });
+      toast.error("Load failed", { description: error.message });
     } else {
       setFabrics(data);
     }
@@ -50,7 +49,7 @@ export default function FabricsManager() {
     const { error } = await supabase.from("fabrics").update({ families: next }).eq("code", code);
     if (error) {
       setFabrics((prev) => prev.map((f) => (f.code === code ? { ...f, families: prevFamilies } : f)));
-      toast({ variant: "destructive", title: "Update failed", description: error.message });
+      toast.error("Update failed", { description: error.message });
     }
   }
 

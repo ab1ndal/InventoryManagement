@@ -4,10 +4,9 @@ import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { Checkbox } from "../../../components/ui/checkbox";
 import { loadActiveSalespeople } from "./billingLookups";
-import { useToast } from "../../../components/hooks/use-toast";
+import { toast } from "sonner";
 
 export default function SalespersonSelector({ selectedIds, setSelectedIds }) {
-  const { toast } = useToast();
   const [query, setQuery] = useState("");
   const [salespersons, setSalespersons] = useState([]);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -19,11 +18,7 @@ export default function SalespersonSelector({ selectedIds, setSelectedIds }) {
       const { data, error } = await loadActiveSalespeople();
 
       if (error) {
-        toast({
-          title: "Error",
-          description: "Could not load salespersons. Refresh and try again.",
-          variant: "destructive",
-        });
+        toast.error("Error", { description: "Could not load salespersons. Refresh and try again." });
       } else {
         setSalespersons(data || []);
       }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
-import { toast } from "../../components/hooks/use-toast";
+import { toast } from "sonner";
 import { logActivity } from "../../lib/activityLog";
 
 const INVITE_ROLES = [
@@ -22,7 +22,7 @@ export default function AdminInvites() {
       .order("email");
     if (error) {
       console.error("Error fetching admin invites:", error);
-      toast({ variant: "destructive", title: "Error", description: "Failed to load pending admins." });
+      toast.error("Error", { description: "Failed to load pending admins." });
       return;
     }
     setInvites(data);
@@ -40,9 +40,7 @@ export default function AdminInvites() {
     setSaving(false);
     if (error) {
       console.error("Error adding admin invite:", error);
-      toast({
-        variant: "destructive",
-        title: "Error",
+      toast.error("Error", {
         description: error.code === DUPLICATE_KEY ? "That email is already pending." : "Failed to add admin.",
       });
       return;
@@ -55,7 +53,7 @@ export default function AdminInvites() {
     });
     setEmail("");
     setRole("admin");
-    toast({ title: "Success", description: `${normalized} can now sign in at the Admin login page.` });
+    toast.success("Success", { description: `${normalized} can now sign in at the Admin login page.` });
     load();
   };
 
@@ -63,7 +61,7 @@ export default function AdminInvites() {
     const { error } = await supabase.from("admin_invites").delete().eq("email", invite.email);
     if (error) {
       console.error("Error removing admin invite:", error);
-      toast({ variant: "destructive", title: "Error", description: "Failed to remove invite." });
+      toast.error("Error", { description: "Failed to remove invite." });
       return;
     }
     logActivity({

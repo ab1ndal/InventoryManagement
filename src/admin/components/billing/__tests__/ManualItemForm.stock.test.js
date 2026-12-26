@@ -30,7 +30,7 @@ jest.mock("../../../../lib/supabaseClient", () => ({
     rpc: () => Promise.resolve({ data: 26004, error: null }),
   },
 }));
-jest.mock("../../../../components/hooks/use-toast", () => ({ useToast: () => ({ toast: () => {} }) }));
+jest.mock("sonner", () => ({ toast: { success: () => {}, error: () => {} } }));
 
 beforeEach(() => {
   mockDb.inserts = [];
