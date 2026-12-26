@@ -90,3 +90,18 @@ describe("phone menu", () => {
     expect(document.documentElement).not.toHaveClass("admin-app");
   });
 });
+
+test("the phone menu closes when the phone is turned sideways", async () => {
+  let turned;
+  const phone = { matches: true, addEventListener: (_, fn) => { turned = fn; }, removeEventListener: () => {} };
+  const realMatchMedia = window.matchMedia;
+  window.matchMedia = () => phone;
+  renderAt("/admin/bills");
+  await screen.findAllByLabelText("3 need action");
+  act(() => screen.getByRole("button", { name: /^Menu, / }).click());
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  phone.matches = false;
+  act(() => turned());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  window.matchMedia = realMatchMedia;
+});

@@ -140,12 +140,13 @@ const InventoryPage = () => {
 
   return (
     <div>
-      <div className="flex justify-between items-center m-4 gap-4">
+      <div className="flex justify-between items-center m-4 gap-4 phone:mx-0 phone:flex-col phone:items-stretch">
         <Button onClick={() => setAddDialogOpen(true)}>+ Add Product</Button>
         <FilterBar
           className="!mb-0"
           activeCount={countActiveFilters(filters, INITIAL_FILTERS)}
           onClear={resetFilters}
+          columnFilters
         >
           <Button
             variant={filters.needsTitle ? "default" : "secondary"}

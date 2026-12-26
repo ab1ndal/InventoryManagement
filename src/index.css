@@ -45,6 +45,10 @@ button {
   .admin-app :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
     font-size: 16px;
   }
+  /* The usual outline is close to white, which is lost on a phone in a bright shop. */
+  .admin-app .border-input {
+    border-color: #9ca3af;
+  }
   .admin-app :is([data-slot="button"], [role="tab"]) {
     min-height: 2.5rem;
   }
@@ -59,5 +63,102 @@ button {
   .admin-app [role="dialog"] {
     max-height: 100dvh;
     overflow-y: auto;
+  }
+  /* Dialogs are grids: without this, one wide child stretches the rest past the screen. */
+  .admin-app [role="dialog"] > * {
+    min-width: 0;
+  }
+
+  /* <table class="phone-cards">: each row is a card and each cell a line, named by its
+     data-label because the headings are hidden. A cell without data-label takes the full line.
+     .phone-hide drops a cell that would only repeat another. */
+  .admin-app .phone-cards {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .admin-app .phone-cards,
+  .admin-app .phone-cards > tbody {
+    display: block;
+  }
+  .admin-app .phone-cards > thead,
+  .admin-app .phone-cards .phone-hide {
+    display: none;
+  }
+  .admin-app .phone-cards > tbody > tr {
+    display: block;
+    padding: 0.75rem;
+    font-size: 0.875rem;
+  }
+  .admin-app .phone-cards > tbody > tr > td:not(.hidden, .phone-hide) {
+    display: block;
+    width: auto;
+    padding: 0.125rem 0;
+    border: 0;
+    text-align: left !important; /* ProductRow centres its cells inline */
+  }
+  .admin-app .phone-cards > tbody > tr > td.phone-inline {
+    display: inline-block;
+    margin-right: 0.375rem;
+  }
+  .admin-app .phone-cards > tbody > tr > :is(td.phone-inline, td.phone-title) {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .admin-app .phone-cards > tbody > tr > td.phone-clamp {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .admin-app .phone-cards > tbody > tr > td:empty {
+    display: none !important;
+  }
+  .admin-app .phone-cards > tbody > tr > td[data-label]:not(.hidden, .phone-hide) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    text-align: right !important;
+  }
+  .admin-app .phone-cards > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: #4b5563;
+  }
+  /* Filters kept in the headings, shown by the Filters button in FilterBar. */
+  .admin-app:has([data-column-filters="open"]) .phone-cards > thead {
+    display: block;
+  }
+  .admin-app .phone-cards > thead > tr:not(.phone-filters),
+  .admin-app .phone-cards > thead th:empty {
+    display: none;
+  }
+  .admin-app .phone-cards > thead > .phone-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 0.5rem;
+    padding: 0.75rem;
+  }
+  .admin-app .phone-cards > thead th {
+    width: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .admin-app .phone-cards > thead th > div {
+    flex-direction: row;
+  }
+  .admin-app .phone-cards > thead th[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: #4b5563;
+    text-align: left;
+  }
+  .admin-app .phone-cards input:not([type="checkbox"], [type="radio"]) {
+    height: 2.75rem;
   }
 }

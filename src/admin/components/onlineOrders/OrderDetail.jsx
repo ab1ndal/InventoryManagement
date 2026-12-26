@@ -621,7 +621,7 @@ export default function OrderDetail({ orderId, onChanged }) {
                         <Button
                           size="icon"
                           variant="outline"
-                          className="h-7 w-7"
+                          className="h-7 w-7 phone:size-10"
                           aria-label={`Fewer available for ${it.product_name}`}
                           disabled={saving || value <= 0}
                           onClick={() => setLine(it, value - 1)}
@@ -634,7 +634,7 @@ export default function OrderDetail({ orderId, onChanged }) {
                         <Button
                           size="icon"
                           variant="outline"
-                          className="h-7 w-7"
+                          className="h-7 w-7 phone:size-10"
                           aria-label={`More available for ${it.product_name}`}
                           disabled={saving || value >= it.stock_taken}
                           onClick={() => setLine(it, value + 1)}

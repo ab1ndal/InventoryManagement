@@ -465,7 +465,7 @@ export default function ProductEditDialog({
                         type="button"
                         size="xs"
                         variant="ghost"
-                        className="text-xs text-blue-600 hover:underline px-1 py-0"
+                        className="text-xs text-blue-600 hover:underline px-1 py-0 phone:-my-3"
                         onClick={() => {
                           const purchase = form.getValues("purchaseprice") || 0;
                           const retail = Math.ceil(purchase * 2.5);

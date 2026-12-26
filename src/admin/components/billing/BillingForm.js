@@ -1999,7 +1999,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       >
         {/* Closing resets the whole bill, so it takes the X or Cancel, never a stray click or Esc. */}
         <DialogContent
-          className="max-w-[95vw] w-full max-h-[90vh] overflow-y-auto bg-white"
+          className="max-w-[95vw] w-full max-h-[90vh] overflow-y-auto bg-white phone:max-w-none phone:h-dvh phone:max-h-none phone:content-start phone:border-0 phone:p-4"
           onInteractOutside={(e) => e.preventDefault()}
           onEscapeKeyDown={(e) => e.preventDefault()}
         >
@@ -2020,7 +2020,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                   <button
                     type="button"
                     disabled={docTypeLocked}
-                    className={`px-3 py-1 text-sm ${docType === 'bos' ? 'bg-primary text-white' : 'bg-white text-gray-700'} ${docTypeLocked ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    className={`px-3 py-1 phone:py-2.5 text-sm ${docType === 'bos' ? 'bg-primary text-white' : 'bg-white text-gray-700'} ${docTypeLocked ? 'opacity-50 cursor-not-allowed' : ''}`}
                     onClick={() => setDocType('bos')}
                   >
                     Bill of Supply
@@ -2028,7 +2028,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                   <button
                     type="button"
                     disabled={docTypeLocked}
-                    className={`px-3 py-1 text-sm ${docType === 'invoice' ? 'bg-primary text-white' : 'bg-white text-gray-700'} ${docTypeLocked ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    className={`px-3 py-1 phone:py-2.5 text-sm ${docType === 'invoice' ? 'bg-primary text-white' : 'bg-white text-gray-700'} ${docTypeLocked ? 'opacity-50 cursor-not-allowed' : ''}`}
                     onClick={() => setDocType('invoice')}
                   >
                     Tax Invoice
@@ -2430,8 +2430,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                 </div>
               )}
               {/* Actions stay in view, with the total, however far the form is scrolled */}
-              <div className="sticky -bottom-6 z-10 -mx-2 flex flex-wrap items-center justify-end gap-2 border-t bg-white px-2 pt-3 pb-6">
-                <div className="mr-auto min-w-0 text-sm">
+              <div className="sticky -bottom-6 z-10 -mx-2 flex flex-wrap items-center justify-end gap-2 border-t bg-white px-2 pt-3 pb-6 phone:-bottom-4 phone:-mx-4 phone:grid phone:grid-cols-2 phone:px-4 phone:pt-2 phone:pb-4 phone:[&>button]:h-11 phone:[&>button:last-child:nth-child(even)]:col-span-2">
+                <div className="mr-auto min-w-0 text-sm phone:col-span-2">
                   <span className="font-semibold tabular-nums">
                     Total {billMoney(shownComputed.grandTotal)}
                   </span>

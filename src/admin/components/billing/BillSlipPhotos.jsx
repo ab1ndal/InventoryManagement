@@ -219,7 +219,7 @@ const BillSlipPhotos = forwardRef(function BillSlipPhotos({ billId, billNumber =
         <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => fileRef.current?.click()}>
           {pending ? "Saving…" : "Add Bill Photo"}
         </Button>
-        <span className="text-xs text-muted-foreground">or drop photos here</span>
+        <span className="text-xs text-muted-foreground phone:hidden">or drop photos here</span>
       </div>
     </section>
   );

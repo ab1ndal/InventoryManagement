@@ -70,7 +70,7 @@ export default function ReviewsPage() {
       </div>
 
       <div className="overflow-x-auto rounded border bg-white">
-        <table className="w-full text-sm">
+        <table className="phone-cards w-full text-sm">
           <thead className="bg-gray-50 text-left">
             <tr>
               <th className="p-2">Name</th>
@@ -91,16 +91,16 @@ export default function ReviewsPage() {
             ) : (
               reviews.map((review) => (
                 <tr key={review.id} className="border-t">
-                  <td className="p-2">
+                  <td className="phone-title p-2">
                     {review.reviewer_name}
                     {review.city && <span className="text-muted-foreground">, {review.city}</span>}
                   </td>
-                  <td className="p-2">{review.source === "google" ? "Google" : "Customer"}</td>
-                  <td className="p-2">{review.rating ? `${review.rating} ★` : "-"}</td>
-                  <td className="p-2">{formatDate(review.review_date)}</td>
-                  <td className="p-2 capitalize">{review.status}</td>
-                  <td className="p-2">{review.product_id ?? "-"}</td>
-                  <td className="p-2">{review.photo_paths?.length ?? 0}</td>
+                  <td data-label="Source" className="p-2">{review.source === "google" ? "Google" : "Customer"}</td>
+                  <td data-label="Rating" className="p-2">{review.rating ? `${review.rating} ★` : "-"}</td>
+                  <td data-label="Date" className="p-2">{formatDate(review.review_date)}</td>
+                  <td data-label="Status" className="p-2 capitalize">{review.status}</td>
+                  <td data-label="Product" className="p-2">{review.product_id ?? "-"}</td>
+                  <td data-label="Photos" className="p-2">{review.photo_paths?.length ?? 0}</td>
                   <td className="p-2">
                     <div className="flex justify-end gap-1">
                       {review.status !== "published" && (

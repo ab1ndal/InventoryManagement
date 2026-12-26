@@ -324,7 +324,7 @@ export default function CustomerForm(props) {
             onSubmit={form.handleSubmit(handleSubmit)}
             className="space-y-4"
           >
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 phone:grid-cols-1 gap-4">
               <FormField
                 name="first_name"
                 control={form.control}
@@ -356,7 +356,7 @@ export default function CustomerForm(props) {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 phone:grid-cols-1 gap-4">
               <FormField
                 name="phone"
                 control={form.control}
@@ -408,7 +408,7 @@ export default function CustomerForm(props) {
               )}
             />
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 phone:grid-cols-1 gap-4">
               <FormField
                 name="gender"
                 control={form.control}
@@ -456,7 +456,7 @@ export default function CustomerForm(props) {
                 )}
               />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 phone:grid-cols-1 gap-4">
               <FormField
                 disabled={isGuest}
                 control={form.control}

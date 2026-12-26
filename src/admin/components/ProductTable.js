@@ -380,7 +380,7 @@ const ProductTable = forwardRef(
 
     return (
       <div className="overflow-x-auto">
-        <table className="product-table">
+        <table className="product-table phone-cards">
           <thead>
             <tr>
               <th className="w-32 text-center">Product ID</th>
@@ -396,7 +396,7 @@ const ProductTable = forwardRef(
               <th className="w-28 text-center">Total Stock</th>
               <th className="w-28 text-center">Actions</th>
             </tr>
-            <tr>
+            <tr className="phone-filters">
               <th>
                 <FilterText
                   label="Product ID"
@@ -421,7 +421,7 @@ const ProductTable = forwardRef(
                   onChange={(value) => setFilters({ ...filters, fabric: value })}
                 />
               </th>
-              <th>
+              <th data-label="Z code price">
                 <div className="flex flex-col gap-1">
                   <FilterNumber
                     label="Purchase price min"
@@ -439,7 +439,7 @@ const ProductTable = forwardRef(
                   />
                 </div>
               </th>
-              <th>
+              <th data-label="Retail price">
                 <div className="flex flex-col gap-1">
                   <FilterNumber
                     label="Retail price min"
@@ -458,7 +458,7 @@ const ProductTable = forwardRef(
                 </div>
               </th>
               {isSuperAdmin && <th></th>}
-              <th>
+              <th data-label="Max discount price">
                 <div className="flex flex-col gap-1">
                   <FilterNumber
                     label="Max discount price min"
@@ -500,7 +500,7 @@ const ProductTable = forwardRef(
                   onChange={(value) => setFilters({ ...filters, description: value })}
                 />
               </th>
-              <th>
+              <th data-label="Total stock">
                 <div className="flex flex-col gap-1">
                   <FilterNumber
                     label="Stock min"
