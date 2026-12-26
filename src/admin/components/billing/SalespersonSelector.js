@@ -12,6 +12,7 @@ export default function SalespersonSelector({ selectedIds, setSelectedIds }) {
   const [showDropdown, setShowDropdown] = useState(false);
   const [loading, setLoading] = useState(true);
   const containerRef = useRef(null);
+  const listRef = useRef(null);
 
   useEffect(() => {
     const loadSalespersons = async () => {
@@ -50,6 +51,11 @@ export default function SalespersonSelector({ selectedIds, setSelectedIds }) {
     };
   }, []);
 
+  // The box sits just above the bill's Save buttons, which stay on screen and would cover the list.
+  useEffect(() => {
+    if (showDropdown) listRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [showDropdown]);
+
   const filtered = salespersons.filter((s) =>
     s.name.toLowerCase().includes(query.toLowerCase())
   );
@@ -75,7 +81,7 @@ export default function SalespersonSelector({ selectedIds, setSelectedIds }) {
           disabled={loading}
         />
         {showDropdown && (
-          <div className="absolute z-10 w-full mt-1 bg-white border rounded shadow max-h-48 overflow-y-auto">
+          <div ref={listRef} className="absolute z-10 w-full mt-1 bg-white border rounded shadow max-h-48 overflow-y-auto scroll-mb-52">
             {filtered.length === 0 ? (
               <div className="px-3 py-2 text-sm text-muted-foreground">
                 No active salespersons found

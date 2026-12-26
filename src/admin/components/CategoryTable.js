@@ -61,7 +61,7 @@ export default function CategoryTable({ refresh }) {
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border text-sm">
+      <table className="phone-cards w-full border text-sm">
         <thead className="bg-muted">
           <tr>
             <th className="px-3 py-2 text-left w-28">ID</th>
@@ -74,11 +74,12 @@ export default function CategoryTable({ refresh }) {
           {categories.map((c) => {
             const isEditing = editingId === c.categoryid;
             return (
-              <tr key={c.categoryid} className="border-t hover:bg-gray-50">
-                <td className="px-3 py-2 font-mono text-xs">{c.categoryid}</td>
-                <td className="px-3 py-2">
+              <tr key={c.categoryid} className="phone-title-first border-t hover:bg-gray-50">
+                <td data-label="ID" className="px-3 py-2 font-mono text-xs">{c.categoryid}</td>
+                <td className="phone-title px-3 py-2">
                   {isEditing ? (
                     <Input
+                      aria-label="Name"
                       value={editValues.name}
                       onChange={(e) => setEditValues((v) => ({ ...v, name: e.target.value }))}
                       className="h-8 text-sm"
@@ -91,6 +92,7 @@ export default function CategoryTable({ refresh }) {
                 <td className="px-3 py-2">
                   {isEditing ? (
                     <Input
+                      aria-label="Description"
                       value={editValues.description}
                       onChange={(e) => setEditValues((v) => ({ ...v, description: e.target.value }))}
                       className="h-8 text-sm"
@@ -102,13 +104,14 @@ export default function CategoryTable({ refresh }) {
                 </td>
                 <td className="px-3 py-2 text-center">
                   {isEditing ? (
-                    <div className="flex justify-center gap-1">
+                    <div className="flex justify-center gap-1 phone:justify-start">
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => saveEdit(c.categoryid)}
                         disabled={saving}
-                        className="group"
+                        aria-label="Save"
+                        className="group phone:size-11"
                       >
                         <Check className="h-4 w-4 text-green-500 group-hover:text-green-700 transition-colors duration-200" />
                       </Button>
@@ -117,7 +120,8 @@ export default function CategoryTable({ refresh }) {
                         size="sm"
                         onClick={cancelEdit}
                         disabled={saving}
-                        className="group"
+                        aria-label="Cancel"
+                        className="group phone:size-11"
                       >
                         <X className="h-4 w-4 text-gray-400 group-hover:text-gray-700 transition-colors duration-200" />
                       </Button>
@@ -127,7 +131,8 @@ export default function CategoryTable({ refresh }) {
                       variant="outline"
                       size="sm"
                       onClick={() => startEdit(c)}
-                      className="group"
+                      aria-label={`Edit ${c.name}`}
+                      className="group phone:size-11"
                     >
                       <Pencil className="h-4 w-4 text-yellow-500 group-hover:text-blue-500 transition-colors duration-200" />
                     </Button>

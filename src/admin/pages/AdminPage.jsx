@@ -88,7 +88,7 @@ export function MonthlySales() {
 
   return (
     <div className="rounded-md border">
-      <Table>
+      <Table className="phone-cards">
         <TableHeader>
           <TableRow>
             <TableHead>Month</TableHead>
@@ -127,16 +127,16 @@ export function MonthlySales() {
                     </TableRow>
                   )}
                   <TableRow>
-                    <TableCell className="font-medium">
+                    <TableCell className="phone-title font-medium">
                       {MONTH_NAMES[row.month]} {row.year}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell data-label="Total Sales" className="text-right">
                       {formatINR(row.totalSales)}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell data-label="Total Purchase Cost" className="text-right">
                       {formatINR(row.totalPurchase)}
                     </TableCell>
-                    <TableCell className={`text-right font-medium ${profit >= 0 ? "text-green-600" : "text-red-600"}`}>
+                    <TableCell data-label="Profit" className={`text-right font-medium ${profit >= 0 ? "text-green-600" : "text-red-600"}`}>
                       {formatINR(profit)} ({profitPct}%)
                     </TableCell>
                   </TableRow>
@@ -246,7 +246,7 @@ function UsersTab({ isSuperAdmin }) {
     <div className="space-y-4">
     {isSuperAdmin && <AdminInvites />}
     <div className="rounded-md border">
-      <Table>
+      <Table className="phone-cards">
         <TableHeader>
           <TableRow>
             <TableHead>Email</TableHead>
@@ -262,15 +262,15 @@ function UsersTab({ isSuperAdmin }) {
             const isSuperAdminRow = user.role === "superadmin";
             return (
               <TableRow key={user.id} className={inactive ? "opacity-40" : ""}>
-                <TableCell>{user.email}</TableCell>
-                <TableCell className="capitalize">{user.role === "superadmin" ? "Super Admin" : user.role}</TableCell>
-                <TableCell>
+                <TableCell className="phone-title">{user.email}</TableCell>
+                <TableCell data-label="Role" className={`capitalize ${isSuperAdmin ? "phone-hide" : ""}`}>{user.role === "superadmin" ? "Super Admin" : user.role}</TableCell>
+                <TableCell data-label="Status">
                   <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${inactive ? "bg-gray-100 text-gray-500" : "bg-green-100 text-green-700"}`}>
                     {inactive ? "Inactive" : "Active"}
                   </span>
                 </TableCell>
                 {isSuperAdmin && (
-                  <TableCell>
+                  <TableCell data-label="Role">
                     <Select
                       value={user.role}
                       onValueChange={(newRole) => {
@@ -299,7 +299,7 @@ function UsersTab({ isSuperAdmin }) {
                     {!isSuperAdminRow && (
                       <button
                         onClick={() => toggleActive(user.id, user.is_active !== false)}
-                        className={`text-xs px-3 py-1 rounded border font-medium transition ${
+                        className={`text-xs px-3 py-1 phone:min-h-11 phone:text-sm rounded border font-medium transition ${
                           inactive
                             ? "border-green-500 text-green-600 hover:bg-green-50"
                             : "border-red-400 text-red-500 hover:bg-red-50"

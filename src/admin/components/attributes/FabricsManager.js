@@ -63,7 +63,7 @@ export default function FabricsManager() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 phone:flex-wrap">
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -78,7 +78,7 @@ export default function FabricsManager() {
         />
       </div>
       <div className="rounded-md border">
-        <Table>
+        <Table className="phone-cards">
           <TableHeader>
             <TableRow>
               <TableHead className="w-56">Fabric</TableHead>
@@ -88,7 +88,7 @@ export default function FabricsManager() {
           <TableBody>
             {shown.map((f) => (
               <TableRow key={f.code}>
-                <TableCell className="font-medium">{f.code}</TableCell>
+                <TableCell className="phone-title font-medium">{f.code}</TableCell>
                 <TableCell>
                   <FamilyChips
                     families={familyNames}

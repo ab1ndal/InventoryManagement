@@ -506,7 +506,7 @@ export default function SupplierTransactionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl bg-white rounded-lg shadow-xl p-6 max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-3xl bg-white rounded-lg shadow-xl p-6 phone:p-4 max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {mode === "edit" ? "Edit Transaction" : "Add Transaction"}
@@ -660,7 +660,7 @@ export default function SupplierTransactionDialog({
                   </div>
                   {fields.length > 0 && (
                     <div className="overflow-auto">
-                      <table className="min-w-full text-[10px] sm:text-xs">
+                      <table className="phone-cards min-w-full text-[10px] sm:text-xs">
                         <thead>
                           <tr className="text-muted-foreground">
                             <th className="text-center pb-1 pr-2">
@@ -683,27 +683,30 @@ export default function SupplierTransactionDialog({
                         </thead>
                         <tbody>
                           {fields.map((field, idx) => (
-                            <tr key={field.id}>
-                              <td className="pr-2 pb-1">
+                            <tr key={field.id} className="phone:border-t">
+                              <td data-label="Description" className="pr-2 pb-1">
                                 <Input
+                                  aria-label={`Description ${idx + 1}`}
                                   {...form.register(
                                     `line_items.${idx}.description`,
                                   )}
                                   placeholder="e.g. SHIRTS"
-                                  className="text-[11px] sm:text-sm"
+                                  className="text-[11px] sm:text-sm phone:w-40"
                                 />
                               </td>
-                              <td className="pr-2 pb-1">
+                              <td data-label="HSN" className="pr-2 pb-1">
                                 <Input
+                                  aria-label={`HSN ${idx + 1}`}
                                   {...form.register(
                                     `line_items.${idx}.hsn_code`,
                                   )}
                                   placeholder="620590"
-                                  className="text-[11px] sm:text-sm"
+                                  className="text-[11px] sm:text-sm phone:w-40"
                                 />
                               </td>
-                              <td className="pr-2 pb-1">
+                              <td data-label="Qty" className="pr-2 pb-1">
                                 <Input
+                                  aria-label={`Qty ${idx + 1}`}
                                   {...form.register(`line_items.${idx}.qty`)}
                                   type="number"
                                   step={
@@ -711,18 +714,20 @@ export default function SupplierTransactionDialog({
                                       ? "1"
                                       : "0.01"
                                   }
-                                  className="text-right text-[11px] sm:text-sm"
+                                  className="text-right text-[11px] sm:text-sm phone:w-40"
                                 />
                               </td>
-                              <td className="pr-2 pb-1">
+                              <td data-label="Unit" className="pr-2 pb-1">
                                 <Input
+                                  aria-label={`Unit ${idx + 1}`}
                                   {...form.register(`line_items.${idx}.unit`)}
                                   placeholder="Pcs"
-                                  className="text-[11px] sm:text-sm"
+                                  className="text-[11px] sm:text-sm phone:w-40"
                                 />
                               </td>
-                              <td className="pr-2 pb-1">
+                              <td data-label="Disc %" className="pr-2 pb-1">
                                 <Input
+                                  aria-label={`Disc % ${idx + 1}`}
                                   {...form.register(
                                     `line_items.${idx}.discount_pct`,
                                   )}
@@ -730,22 +735,24 @@ export default function SupplierTransactionDialog({
                                   step="0.01"
                                   min="0"
                                   max="100"
-                                  className="text-right text-[11px] sm:text-sm"
+                                  className="text-right text-[11px] sm:text-sm phone:w-40"
                                   placeholder="0"
                                 />
                               </td>
-                              <td className="pr-2 pb-1">
+                              <td data-label="Price (₹)" className="pr-2 pb-1">
                                 <CurrencyInput
+                                  aria-label={`Price ${idx + 1}`}
                                   control={form.control}
                                   name={`line_items.${idx}.unit_price`}
-                                  className="text-right text-[11px] sm:text-sm"
+                                  className="text-right text-[11px] sm:text-sm phone:w-40"
                                 />
                               </td>
-                              <td className="pr-2 pb-1">
+                              <td data-label="Amount (₹)" className="pr-2 pb-1">
                                 <CurrencyInput
+                                  aria-label={`Amount ${idx + 1}`}
                                   control={form.control}
                                   name={`line_items.${idx}.amount`}
-                                  className="text-right text-[11px] sm:text-sm"
+                                  className="text-right text-[11px] sm:text-sm phone:w-40"
                                   disabled
                                 />
                               </td>
@@ -753,9 +760,10 @@ export default function SupplierTransactionDialog({
                                 <button
                                   type="button"
                                   onClick={() => remove(idx)}
-                                  className="text-red-400 hover:text-red-600 text-base leading-none"
+                                  aria-label="Remove row"
+                                  className="text-red-400 hover:text-red-600 text-base leading-none phone:h-11 phone:text-sm phone:text-red-600"
                                 >
-                                  ×
+                                  ×<span className="hidden phone:inline"> Remove</span>
                                 </button>
                               </td>
                             </tr>

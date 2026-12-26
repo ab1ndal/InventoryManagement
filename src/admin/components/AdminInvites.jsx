@@ -109,14 +109,14 @@ export default function AdminInvites() {
       {invites.length > 0 && (
         <ul className="text-sm divide-y">
           {invites.map((invite) => (
-            <li key={invite.email} className="flex items-center justify-between py-2">
-              <span>
+            <li key={invite.email} className="flex items-center justify-between gap-3 py-2">
+              <span className="min-w-0 break-words">
                 {invite.email} · {INVITE_ROLES.find((r) => r.value === invite.role)?.label} · waiting for first sign-in
               </span>
               <button
                 type="button"
                 onClick={() => removeInvite(invite)}
-                className="text-xs px-3 py-1 rounded border border-red-400 text-red-500 hover:bg-red-50"
+                className="shrink-0 text-xs px-3 py-1 phone:min-h-11 phone:text-sm rounded border border-red-400 text-red-500 hover:bg-red-50"
               >
                 Remove
               </button>

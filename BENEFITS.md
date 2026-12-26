@@ -5,6 +5,11 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### The rest of the admin fits a phone ([#360](https://github.com/ab1ndal/InventoryManagement/pull/360))
+- Mockups, the Admin page (users, categories, salespersons, monthly sales, attributes) and supplier transactions show as cards. Nothing needs dragging sideways.
+- A supplier's ledger and a new supplier bill can be read and filled in on a phone, one box per line.
+- On a new bill, the salesperson list opens clear of the Save buttons.
+
 ### Older bills keep their total when opened again ([#359](https://github.com/ab1ndal/InventoryManagement/pull/359))
 - Bills from before July 2026 have GST inside their total. The bill form now counts it, so saving one again no longer lowers the total.
 
