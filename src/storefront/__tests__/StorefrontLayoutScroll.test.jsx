@@ -56,3 +56,8 @@ test("going back leaves scroll to the browser", () => {
   fireEvent.click(screen.getByRole("button", { name: "back" }));
   expect(window.scrollTo).not.toHaveBeenCalled();
 });
+
+test("the page area is at least a screen tall, so the footer never shows above late content", () => {
+  renderApp();
+  expect(screen.getByRole("main")).toHaveClass("min-h-screen");
+});

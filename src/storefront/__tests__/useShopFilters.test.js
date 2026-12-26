@@ -674,3 +674,24 @@ describe("scopeFilters", () => {
     expect(scopeFilters(NONE, ["SA"])).toEqual({ ...NONE, categories: ["SA"] });
   });
 });
+
+describe("optionsSettled", () => {
+  test("waits for the stock counts, which narrow the lists", async () => {
+    const counts = deferred();
+    supabase.rpc.mockImplementation((name) =>
+      name === "get_shop_available_options"
+        ? counts.promise
+        : Promise.resolve({ data: { categories: [{ categoryid: "SA", name: "Saree" }] }, error: null })
+    );
+    const { result } = renderShop();
+    await waitFor(() => expect(result.current.categoryOptions).toHaveLength(1));
+    expect(result.current.optionsSettled).toBe(false);
+    await act(async () => counts.resolve({ data: null, error: null }));
+    expect(result.current.optionsSettled).toBe(true);
+  });
+
+  test("is reached when the options fail to load, so the price filter still shows", async () => {
+    const { result } = renderShop();
+    await waitFor(() => expect(result.current.optionsSettled).toBe(true));
+  });
+});
