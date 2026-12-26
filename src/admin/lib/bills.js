@@ -20,6 +20,7 @@ import {
   computeBillTotals,
   computeBalanceAdjustedTotals,
   round2,
+  round3,
 } from "../components/billing/billUtils.js";
 import { computeCreditsApplied, computeExchangeBalance } from "../components/billing/exchangeHelpers.js";
 import { PAID_IN_FULL_TOLERANCE } from "../components/billing/paymentHelpers.js";
@@ -54,7 +55,6 @@ const DOC_TYPE = "bos";
 const DEFAULT_LOCATION = "Walk-In";
 
 // Stock is numeric(10,3), so metre sums are kept to 3 places (0.1 + 0.2 is 0.3).
-const round3 = (n) => Math.round(n * 1000) / 1000;
 
 const fail = (msg) => {
   throw new BillInputError(msg);

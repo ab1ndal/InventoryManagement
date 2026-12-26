@@ -12,7 +12,6 @@ import {
 import CustomDropdown from "../../../components/CustomDropdown";
 import { supabase } from "../../../lib/supabaseClient";
 import { useToast } from "../../../components/hooks/use-toast";
-import { v4 as uuidv4 } from "uuid";
 import { encodePriceToZCode, decodeZCodeToPrice } from "../../../utility/zCode";
 
 function getBCXPrefix(date = new Date()) {
@@ -167,7 +166,7 @@ export default function ManualItemForm({ onAdd, initialVal, salespersons = [] })
       }
 
       onAdd({
-        _id: uuidv4(),
+        _id: crypto.randomUUID(),
         source: "manual",
         productid: manualItemId,
         product_name: name.trim(),
