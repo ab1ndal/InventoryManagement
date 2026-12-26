@@ -1,4 +1,4 @@
-import { hasAdminAccess } from "../adminAccess";
+import { hasAdminAccess, signedInRole } from "../adminAccess";
 
 function clientWith({ claimError = null, profile }) {
   const calls = [];
@@ -114,5 +114,32 @@ describe("hasAdminAccess", () => {
       profile: { data: null, error: { message: "down" } },
     });
     await expect(hasAdminAccess(client, "u1")).resolves.toBe(false);
+  });
+});
+
+describe("signedInRole", () => {
+  const signedInAs = (id, client) => ({
+    ...client,
+    auth: { getSession: async () => ({ data: { session: id ? { user: { id } } : null } }) },
+  });
+
+  it("reuses the role the route guard just checked, without another request", async () => {
+    const client = clientWith({ profile: { data: { role: "superadmin", is_active: true }, error: null } });
+    await hasAdminAccess(client, "u9");
+    const before = client.calls.length;
+    expect(await signedInRole(signedInAs("u9", client))).toBe("superadmin");
+    expect(client.calls).toHaveLength(before);
+  });
+
+  it("reads the role for a user the guard has not checked", async () => {
+    const client = clientWith({ profile: { data: { role: "admin" }, error: null } });
+    expect(await signedInRole(signedInAs("someone-else", client))).toBe("admin");
+  });
+
+  it("is null when nobody is signed in, and throws when the read fails", async () => {
+    const failure = { message: "timeout" };
+    const client = clientWith({ profile: { data: null, error: failure } });
+    expect(await signedInRole(signedInAs(null, client))).toBeNull();
+    await expect(signedInRole(signedInAs("u-unread", client))).rejects.toBe(failure);
   });
 });

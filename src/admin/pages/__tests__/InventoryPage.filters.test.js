@@ -3,7 +3,7 @@ import InventoryPage from "../InventoryPage";
 
 jest.mock("../../../lib/supabaseClient", () => ({
   supabase: {
-    auth: { getUser: async () => ({ data: { user: null } }) },
+    auth: { getSession: async () => ({ data: { session: null } }) },
     from: () => ({ select: async () => ({ data: [], error: null }) }),
     rpc: async () => ({ data: null, error: null }),
   },

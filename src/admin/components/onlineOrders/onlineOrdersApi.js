@@ -3,6 +3,7 @@
 // Writes: only through the `admin-order-action` Edge Function
 // (docs/superpowers/plans/2026-10-23-online-orders-http-contracts.md).
 import { supabase } from "../../../lib/supabaseClient";
+import { signedInRole } from "../../lib/adminAccess";
 import { normalizeOrderSearch } from "./orderHelpers";
 
 export const LIST_LIMIT = 200;
@@ -233,19 +234,7 @@ export async function getCheckoutLive() {
   return Boolean(data?.checkout_live);
 }
 
-export async function getMyRole() {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-  if (error) raise("Loading role", error);
-  return data?.role ?? null;
-}
+export const getMyRole = () => signedInRole(supabase).catch((error) => raise("Loading role", error));
 
 // Process/Cancel are retried by the server per op key: one key per staff click, reused
 // when that same click is retried, so a retried request resumes instead of double-running.

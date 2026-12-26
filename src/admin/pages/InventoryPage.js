@@ -7,6 +7,7 @@ import { Button } from "../../components/ui/button";
 import { useToast } from "../../components/hooks/use-toast";
 import { useTableFilters } from "../hooks/useTableFilters";
 import { FilterBar, countActiveFilters } from "../components/filters/FilterControls";
+import { signedInRole } from "../lib/adminAccess";
 import { logActivity } from "../../lib/activityLog";
 import { variantLabel } from "../../utility/activitySummary";
 // import styling
@@ -42,20 +43,10 @@ const InventoryPage = () => {
 
   useEffect(() => {
     fetchCategories();
-    fetchRole();
+    signedInRole(supabase)
+      .then(setRole)
+      .catch((err) => console.error("[InventoryPage] role read failed:", err.message));
   }, []);
-
-  async function fetchRole() {
-    const { data: auth } = await supabase.auth.getUser();
-    const uid = auth?.user?.id;
-    if (!uid) return;
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", uid)
-      .single();
-    setRole(profile?.role || null);
-  }
 
   async function fetchCategories() {
     const { data, error } = await supabase.from("categories").select("*");

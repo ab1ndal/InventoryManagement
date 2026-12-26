@@ -29,3 +29,11 @@ test("one failed chunk fails the whole fetch instead of returning part of the an
 
   await expect(fetchInChunks(ids(700), makeQuery)).rejects.toBe(failure);
 });
+
+test("chunks are requested together, not one after another", async () => {
+  const answers = [];
+  const pending = fetchInChunks(ids(700), () => new Promise((resolve) => answers.push(resolve)));
+  expect(answers).toHaveLength(3);
+  answers.forEach((resolve) => resolve({ data: [], error: null }));
+  await pending;
+});

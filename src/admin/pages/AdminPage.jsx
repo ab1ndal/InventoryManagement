@@ -8,6 +8,7 @@ import FiguresDidNotLoad from "../components/FiguresDidNotLoad";
 import { fetchInChunks } from "../lib/fetchInChunks";
 import { fetchAllRows } from "../lib/fetchAllRows";
 import { onlyLiveSales } from "../lib/billStatus";
+import { signedInRole } from "../lib/adminAccess";
 import {
   Table,
   TableBody,
@@ -61,12 +62,14 @@ export function MonthlySales() {
   const fetchMonthlySales = async () => {
     setLoading(true);
     try {
-      const bills = await fetchAllRows(() =>
-        onlyLiveSales(supabase.from("bills").select("billid, orderdate, net_amount, payment_amount")).order("billid"),
-      );
-      const items = await fetchAllRows(() =>
-        supabase.from("bill_items").select("billid, product_code, variantid, quantity").order("bill_item_id"),
-      );
+      const [bills, items] = await Promise.all([
+        fetchAllRows(() =>
+          onlyLiveSales(supabase.from("bills").select("billid, orderdate, net_amount, payment_amount")).order("billid"),
+        ),
+        fetchAllRows(() =>
+          supabase.from("bill_items").select("billid, product_code, variantid, quantity").order("bill_item_id"),
+        ),
+      ]);
 
       // Separate manual (BCX…) vs regular (BC…) items
       const manualCodes = [...new Set(
@@ -385,16 +388,9 @@ export default function AdminPage() {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
 
   useEffect(() => {
-    (async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .single();
-      setIsSuperAdmin(data?.role === "superadmin");
-    })();
+    signedInRole(supabase)
+      .then((role) => setIsSuperAdmin(role === "superadmin"))
+      .catch((err) => console.error("[AdminPage] role read failed:", err.message));
   }, []);
 
   return (

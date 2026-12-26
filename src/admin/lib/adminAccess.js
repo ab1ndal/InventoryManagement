@@ -23,6 +23,18 @@ let lastCheckedProfile = null;
 export const lastCheckedRole = (userId) =>
   lastCheckedProfile?.userId === userId ? lastCheckedProfile.role : null;
 
+// The signed-in user's role, for choosing what a page shows. Uses the route guard's own check, so a page
+// does not wait for two more requests to learn what the guard just read.
+export async function signedInRole(client) {
+  const { data: { session } } = await client.auth.getSession();
+  if (!session?.user) return null;
+  const checked = lastCheckedRole(session.user.id);
+  if (checked) return checked;
+  const { data, error } = await client.from("profiles").select("role").eq("id", session.user.id).single();
+  if (error) throw error;
+  return data?.role ?? null;
+}
+
 async function profileAllows(client, userId, allowedRoles) {
   const { data, error } = await client
     .from("profiles")
