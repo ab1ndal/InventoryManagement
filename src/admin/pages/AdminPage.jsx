@@ -5,9 +5,6 @@ import SalespersonsPage from "./SalespersonsPage";
 import AttributesTab from "../components/attributes/AttributesTab";
 import AdminInvites from "../components/AdminInvites";
 import FiguresDidNotLoad from "../components/FiguresDidNotLoad";
-import { fetchInChunks } from "../lib/fetchInChunks";
-import { fetchAllRows } from "../lib/fetchAllRows";
-import { onlyLiveSales } from "../lib/billStatus";
 import { signedInRole } from "../lib/adminAccess";
 import {
   Table,
@@ -62,73 +59,12 @@ export function MonthlySales() {
   const fetchMonthlySales = async () => {
     setLoading(true);
     try {
-      const [bills, items] = await Promise.all([
-        fetchAllRows(() =>
-          onlyLiveSales(supabase.from("bills").select("billid, orderdate, net_amount, payment_amount")).order("billid"),
-        ),
-        fetchAllRows(() =>
-          supabase.from("bill_items").select("billid, product_code, variantid, quantity").order("bill_item_id"),
-        ),
-      ]);
-
-      // Separate manual (BCX…) vs regular (BC…) items
-      const manualCodes = [...new Set(
-        items.filter((i) => i.product_code?.startsWith("BCX")).map((i) => i.product_code)
-      )];
-      const variantIds = [...new Set(
-        items.filter((i) => !i.product_code?.startsWith("BCX") && i.variantid).map((i) => i.variantid)
-      )];
-
-      // Fetch purchase prices in parallel
-      const [manualRes, variantCosts] = await Promise.all([
-        manualCodes.length > 0
-          ? supabase.from("manual_items").select("manual_item_id, purchase_price").in("manual_item_id", manualCodes)
-          : { data: [], error: null },
-        fetchInChunks(variantIds, (chunk) =>
-          supabase.from("variant_costs").select("variantid, purchaseprice").in("variantid", chunk)
-        ),
-      ]);
-      if (manualRes.error) throw manualRes.error;
-
-      const manualPriceMap = Object.fromEntries(
-        (manualRes.data || []).map((r) => [r.manual_item_id, r.purchase_price || 0])
-      );
-      const variantPriceMap = Object.fromEntries(
-        variantCosts.map((r) => [r.variantid, r.purchaseprice || 0])
-      );
-
-      // Sum purchase cost per bill
-      const purchaseByBill = {};
-      for (const item of items) {
-        const isManual = item.product_code?.startsWith("BCX");
-        const unitPrice = isManual
-          ? (manualPriceMap[item.product_code] || 0)
-          : (variantPriceMap[item.variantid] || 0);
-        const cost = unitPrice * (item.quantity || 0);
-        purchaseByBill[item.billid] = (purchaseByBill[item.billid] || 0) + cost;
-      }
-
-      // Aggregate by month
-      const monthMap = {};
-      for (const bill of bills) {
-        if (!bill.orderdate) continue;
-        const d = new Date(bill.orderdate);
-        const year = d.getFullYear();
-        const month = d.getMonth(); // 0-indexed
-        const key = `${year}-${String(month).padStart(2, "0")}`;
-        if (!monthMap[key]) {
-          monthMap[key] = { year, month, totalSales: 0, totalPurchase: 0 };
-        }
-        const sale = bill.net_amount != null ? bill.net_amount : (bill.payment_amount || 0);
-        monthMap[key].totalSales += sale;
-        monthMap[key].totalPurchase += purchaseByBill[bill.billid] || 0;
-      }
-
-      // Sort descending (newest first)
-      const sorted = Object.values(monthMap).sort((a, b) =>
-        b.year !== a.year ? b.year - a.year : b.month - a.month
-      );
-      setRows(sorted);
+      const { data, error } = await supabase.rpc("monthly_sales");
+      if (error) throw error;
+      setRows((data || []).map(({ month, sales, cost }) => {
+        const [year, monthNumber] = month.split("-").map(Number);
+        return { year, month: monthNumber - 1, totalSales: Number(sales), totalPurchase: Number(cost) };
+      }));
     } catch (err) {
       console.error("Error fetching monthly sales:", err);
       toast.error("Error", { description: err.message });

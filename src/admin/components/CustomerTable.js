@@ -18,7 +18,6 @@ import { toast } from "sonner";
 import { useTableFilters } from "../hooks/useTableFilters";
 import { FilterBar, FilterSelect, FilterText, countActiveFilters } from "./filters/FilterControls";
 import { logActivity } from "../../lib/activityLog";
-import { onlyLiveSales } from "../lib/billStatus";
 import { fetchAllRows } from "../lib/fetchAllRows";
 import { customerName } from "../../utility/activitySummary";
 import { Checkbox } from "../../components/ui/checkbox";
@@ -46,6 +45,7 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
   const rowsPerPage = 15;
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [bulkUpdating, setBulkUpdating] = useState(false);
+  const [spendFailed, setSpendFailed] = useState(false);
 
   useEffect(() => {
     fetchCustomers();
@@ -59,9 +59,8 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
   }, [filters]);
 
   const fetchCustomers = async () => {
-    // 1. Customers with referrer join, and 2. aggregation data from bills (only finalized, not
-    //    cancelled), fetched side by side: neither needs the other. Aggregate in JS.
-    const [customersResult, billsResult] = await Promise.allSettled([
+    // Customers with their referrer, and what each has spent, side by side: neither needs the other.
+    const [customersResult, spendResult] = await Promise.allSettled([
       fetchAllRows(() =>
         supabase
           .from("customers")
@@ -69,50 +68,23 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
           .order("created_at", { ascending: false })
           .order("customerid", { ascending: false }),
       ),
-      fetchAllRows(() =>
-        onlyLiveSales(
-          supabase
-            .from("bills")
-            .select("customerid, totalamount, exchange_credit_used, orderdate, paymentstatus, finalized"),
-        ).order("billid"),
-      ),
+      supabase.rpc("customer_spend"),
     ]);
     if (customersResult.status === "rejected") {
       console.error("Error fetching customers:", customersResult.reason.message);
       return;
     }
     const customersData = customersResult.value;
-    if (billsResult.status === "rejected") {
-      console.error("Error fetching bills for aggregation:", billsResult.reason.message);
-      setCustomers(customersData || []);
-      return;
-    }
-    const billsData = billsResult.value;
+    const spendError = spendResult.status === "rejected" ? spendResult.reason : spendResult.value.error;
+    if (spendError) console.error("Error fetching customer spend:", spendError.message);
+    setSpendFailed(Boolean(spendError));
 
-    // 3. Aggregate per customer: sum(totalamount - exchange_credit_used), max(orderdate)
-    //    total_spend = full goods value minus exchange credit (which is not real money spent)
-    //    store_credit_used is already part of totalamount so no need to add it separately
-    const aggByCustomer = {};
-    for (const b of billsData || []) {
-      if (b.customerid == null) continue;
-      const total = Number(b.totalamount ?? 0);
-      const exchangeCredit = Number(b.exchange_credit_used ?? 0);
-      const prev = aggByCustomer[b.customerid] || { total_spend: 0, last_purchased_at: null };
-      prev.total_spend += total - exchangeCredit;
-      if (b.orderdate && (!prev.last_purchased_at || b.orderdate > prev.last_purchased_at)) {
-        prev.last_purchased_at = b.orderdate;
-      }
-      aggByCustomer[b.customerid] = prev;
-    }
-
-    // 4. Merge: derived fields win over stored columns (which are now stale)
-    const merged = (customersData || []).map((c) => {
-      const agg = aggByCustomer[c.customerid] || { total_spend: 0, last_purchased_at: null };
-      return {
-        ...c,
-        total_spend: agg.total_spend,
-        last_purchased_at: agg.last_purchased_at ?? null,
-      };
+    const spendById = new Map(
+      (spendError ? [] : spendResult.value.data || []).map((r) => [r.customerid, r]),
+    );
+    const merged = customersData.map((c) => {
+      const spend = spendById.get(c.customerid);
+      return { ...c, total_spend: Number(spend?.total_spend ?? 0), last_purchased_at: spend?.last_purchased_at ?? null };
     });
 
     setCustomers(merged);
@@ -390,7 +362,7 @@ export default function CustomerTable({ onEditCustomer, refreshSignal }) {
                     {formatINR(customer.store_credit || 0, 2)}
                   </td>
                   <td className="p-2 text-left w-[50px]">
-                    {formatINR(customer.total_spend || 0, 2)}
+                    {spendFailed ? "Did not load" : formatINR(customer.total_spend || 0, 2)}
                   </td>
                   <td className="p-2 text-center w-[50px]">
                     {customer.last_purchased_at
