@@ -1,6 +1,6 @@
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import useShopFilters, { scopeFilters } from "../hooks/useShopFilters";
+import useShopFilters, { OPTIONS_WAIT_MS, scopeFilters } from "../hooks/useShopFilters";
 import { clearFilterOptionsCache } from "../hooks/filterOptionsCache";
 
 jest.mock("lib/supabaseClient", () => ({
@@ -693,5 +693,16 @@ describe("optionsSettled", () => {
   test("is reached when the options fail to load, so the price filter still shows", async () => {
     const { result } = renderShop();
     await waitFor(() => expect(result.current.optionsSettled).toBe(true));
+  });
+
+  test("is reached after a few seconds when a request never answers", () => {
+    jest.useFakeTimers();
+    supabase.rpc.mockReturnValue(new Promise(() => {}));
+    const { result } = renderShop();
+    act(() => jest.advanceTimersByTime(OPTIONS_WAIT_MS - 1));
+    expect(result.current.optionsSettled).toBe(false);
+    act(() => jest.advanceTimersByTime(1));
+    expect(result.current.optionsSettled).toBe(true);
+    jest.useRealTimers();
   });
 });
