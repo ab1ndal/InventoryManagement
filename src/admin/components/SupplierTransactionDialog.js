@@ -686,6 +686,7 @@ export default function SupplierTransactionDialog({
                             <tr key={field.id} className="phone:border-t">
                               <td data-label="Description" className="pr-2 pb-1">
                                 <Input
+                                  aria-label={`Description ${idx + 1}`}
                                   {...form.register(
                                     `line_items.${idx}.description`,
                                   )}
@@ -695,6 +696,7 @@ export default function SupplierTransactionDialog({
                               </td>
                               <td data-label="HSN" className="pr-2 pb-1">
                                 <Input
+                                  aria-label={`HSN ${idx + 1}`}
                                   {...form.register(
                                     `line_items.${idx}.hsn_code`,
                                   )}
@@ -704,6 +706,7 @@ export default function SupplierTransactionDialog({
                               </td>
                               <td data-label="Qty" className="pr-2 pb-1">
                                 <Input
+                                  aria-label={`Qty ${idx + 1}`}
                                   {...form.register(`line_items.${idx}.qty`)}
                                   type="number"
                                   step={
@@ -716,6 +719,7 @@ export default function SupplierTransactionDialog({
                               </td>
                               <td data-label="Unit" className="pr-2 pb-1">
                                 <Input
+                                  aria-label={`Unit ${idx + 1}`}
                                   {...form.register(`line_items.${idx}.unit`)}
                                   placeholder="Pcs"
                                   className="text-[11px] sm:text-sm phone:w-40"
@@ -723,6 +727,7 @@ export default function SupplierTransactionDialog({
                               </td>
                               <td data-label="Disc %" className="pr-2 pb-1">
                                 <Input
+                                  aria-label={`Disc % ${idx + 1}`}
                                   {...form.register(
                                     `line_items.${idx}.discount_pct`,
                                   )}
@@ -736,6 +741,7 @@ export default function SupplierTransactionDialog({
                               </td>
                               <td data-label="Price (₹)" className="pr-2 pb-1">
                                 <CurrencyInput
+                                  aria-label={`Price ${idx + 1}`}
                                   control={form.control}
                                   name={`line_items.${idx}.unit_price`}
                                   className="text-right text-[11px] sm:text-sm phone:w-40"
@@ -743,6 +749,7 @@ export default function SupplierTransactionDialog({
                               </td>
                               <td data-label="Amount (₹)" className="pr-2 pb-1">
                                 <CurrencyInput
+                                  aria-label={`Amount ${idx + 1}`}
                                   control={form.control}
                                   name={`line_items.${idx}.amount`}
                                   className="text-right text-[11px] sm:text-sm phone:w-40"

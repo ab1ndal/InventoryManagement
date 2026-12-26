@@ -279,7 +279,7 @@ export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onA
                                   )}
                                 </div>
                                 {row.supplier_bill_line_items?.length > 0 && (
-                                  <table className="phone-cards min-w-full border rounded text-xs mt-1 bg-white">
+                                  <table className="phone-cards min-w-full border rounded text-xs mt-1 phone:bg-white">
                                     <thead className="bg-gray-100">
                                       <tr>
                                         <th className="p-1 text-left">Description</th>
