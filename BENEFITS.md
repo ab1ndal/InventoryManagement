@@ -5,7 +5,7 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
-### Offers follow the bill's date ([#PRNUM](https://github.com/ab1ndal/InventoryManagement/pull/PRNUM))
+### Offers follow the bill's date ([#349](https://github.com/ab1ndal/InventoryManagement/pull/349))
 - A bill entered weeks late gets the offers the customer was given on the day of the sale.
 - An offer that started after the sale is no longer added to an older bill.
 - If a ticked offer was not running on the bill date, the screen says so.
