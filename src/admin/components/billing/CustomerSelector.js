@@ -79,7 +79,7 @@ export default function CustomerSelector({
 
   return (
     <div className="flex flex-wrap items-start gap-2">
-      <div className="relative w-full max-w-[280px]">
+      <div className="relative w-full max-w-[280px] phone:max-w-none">
         <Input
           id="bill-customer"
           placeholder="Search by name or phone"
