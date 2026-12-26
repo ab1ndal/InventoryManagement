@@ -5,6 +5,11 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Bills, stock and customers can be handled on a phone ([#357](https://github.com/ab1ndal/InventoryManagement/pull/357))
+- The bill form fills the phone screen. Each item shows its quantity, discount and final price on its own card, and Save stays in reach.
+- Inventory, customers, discounts, suppliers, exchanges, reviews and history show as cards instead of tables cut off at the side.
+- On a phone, the inventory and customer filters open from one Filters button.
+
 ### Admin menu, bills and dashboard fit a phone ([#356](https://github.com/ab1ndal/InventoryManagement/pull/356))
 - On a phone, the admin menu is one button that opens a full list, instead of a strip that had to be dragged sideways.
 - Each bill is a card with its total, status and large named buttons (Edit, PDF, WhatsApp, Cancel). Nothing is cut off at the side.

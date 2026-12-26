@@ -57,31 +57,31 @@ const ProductRow = ({ product, variants, onEdit, categories, isSuperAdmin }) => 
         onClick={handleRowClick}
         style={{ cursor: "pointer" }}
       >
-        <td style={{ textAlign: "center" }}>
+        <td className="phone-title" style={{ textAlign: "center" }}>
           <ChevronIcon expanded={expanded} />
           {product.productid}
         </td>
-        <td style={{ textAlign: "center" }}>
+        <td data-label="Category" style={{ textAlign: "center" }}>
           {categories.find((cat) => cat.categoryid === product.categoryid)
             ?.name || "-"}
         </td>
-        <td style={{ textAlign: "center" }}>{product.fabric}</td>
-        <td style={{ textAlign: "center" }}>
+        <td data-label="Fabric" style={{ textAlign: "center" }}>{product.fabric}</td>
+        <td data-label="Z code" style={{ textAlign: "center" }}>
           {encodePriceToZCode(purchase)}
         </td>
-        <td style={{ textAlign: "center" }}>{formatINR(retail)}</td>
-        {isSuperAdmin && <td style={{ textAlign: "center" }}>{markup}%</td>}
-        <td style={{ textAlign: "center" }}>
+        <td data-label="Retail price" style={{ textAlign: "center" }}>{formatINR(retail)}</td>
+        {isSuperAdmin && <td data-label="Markup" style={{ textAlign: "center" }}>{markup}%</td>}
+        <td data-label="Max discount price" style={{ textAlign: "center" }}>
           {formatINR(getDiscountInfo(purchase, retail).discountedPrice)}
           <br />
           <span className="text-xs text-gray-500">
             ({getDiscountInfo(purchase, retail).discountPct}% Off)
           </span>
         </td>
-        <td>{uniqueSizes}</td>
-        <td>{uniqueColors}</td>
-        <td>{product.description}</td>
-        <td style={{ textAlign: "center" }}>{formatStock(totalStock, product.unit_type || "piece")}</td>
+        <td data-label="Sizes">{uniqueSizes}</td>
+        <td data-label="Colors">{uniqueColors}</td>
+        <td className="phone-clamp">{product.description}</td>
+        <td data-label="Total stock" style={{ textAlign: "center" }}>{formatStock(totalStock, product.unit_type || "piece")}</td>
         <td>
           <EditButton onClick={() => setOpen(true)} />
           <PrintButton onClick={() => printLabel(product)} />

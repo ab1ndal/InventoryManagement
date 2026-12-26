@@ -139,7 +139,7 @@ export default function DiscountTable({ onEdit, refresh }) {
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border text-sm">
+      <table className="phone-cards w-full border text-sm">
         <thead className="bg-muted">
           <tr>
             <th className="px-2 py-1 text-center">Code</th>
@@ -160,7 +160,7 @@ export default function DiscountTable({ onEdit, refresh }) {
         <tbody>
           {discounts.map((d) => (
             <tr key={d.id} className="border-t hover:bg-gray-70">
-              <td className="px-2 py-1 text-center">
+              <td className="phone-title px-2 py-1 text-center">
                 {d.code || "—"}
                 {d.storefront_redeemable && (
                   <span className="ml-1.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-xs font-medium text-blue-800">
@@ -173,36 +173,36 @@ export default function DiscountTable({ onEdit, refresh }) {
                   </span>
                 )}
               </td>
-              <td className="px-2 py-1 text-center">
+              <td data-label="Type" className="px-2 py-1 text-center">
                 {discountTypeLabels[d.type] || d.type}
               </td>
-              <td className="px-2 py-1 text-center">
+              <td data-label="Value" className="px-2 py-1 text-center">
                 {d.type === "percentage" ? `${d.value ?? 0}%` : formatINR(d.value)}
               </td>
-              <td className="px-2 py-1 text-center">
+              <td data-label="Min total" className="px-2 py-1 text-center">
                 {formatINR(d.min_total)}
               </td>
-              <td className="px-2 py-1 text-center">
+              <td data-label="Max discount" className="px-2 py-1 text-center">
                 {/* Empty means no cap; ₹0 would read as "nothing off". */}
                 {d.max_discount == null ? "—" : formatINR(d.max_discount)}
               </td>
-              <td className="px-2 py-1 text-center">{d.category ? (categoryMap[d.category] || d.category) : "—"}</td>
-              <td className="px-2 py-1 text-center">
+              <td data-label="Category" className="px-2 py-1 text-center">{d.category ? (categoryMap[d.category] || d.category) : "—"}</td>
+              <td data-label="Auto" className="px-2 py-1 text-center">
                 {d.auto_apply ? "Yes" : "No"}
               </td>
-              <td className="px-2 py-1 text-center">
+              <td data-label="Exclusive" className="px-2 py-1 text-center">
                 {d.exclusive ? "Yes" : "No"}
               </td>
-              <td className="px-2 py-1 text-center">
+              <td data-label="Once per customer" className="px-2 py-1 text-center">
                 {d.once_per_customer ? "Yes" : "No"}
               </td>
-              <td className="px-2 py-1 text-center">
+              <td data-label="Start" className="px-2 py-1 text-center">
                 {formatDate(d.start_date)}
               </td>
-              <td className="px-2 py-1 text-center">
+              <td data-label="End" className="px-2 py-1 text-center">
                 {formatDate(d.end_date)}
               </td>
-              <td className="px-2 py-1 text-center">
+              <td data-label="Active" className="px-2 py-1 text-center">
                 {discountStatus(d)}
               </td>
               <td className="px-3 py-1 text-center">
@@ -210,6 +210,7 @@ export default function DiscountTable({ onEdit, refresh }) {
                   variant="outline"
                   size="sm"
                   onClick={() => handleEditRules(d)}
+                  aria-label={`Edit rules for ${d.code || "discount"}`}
                   className="group"
                 >
                   <Code className="h-4 w-4 text-gray-400 group-hover:text-gray-900 transition-colors duration-200" />
@@ -218,6 +219,7 @@ export default function DiscountTable({ onEdit, refresh }) {
                   variant="outline"
                   size="sm"
                   onClick={() => onEdit(d)}
+                  aria-label={`Edit ${d.code || "discount"}`}
                   className="group"
                 >
                   <Pencil className="h-4 w-4 text-yellow-500 group-hover:text-blue-500 transition-colors duration-200" />

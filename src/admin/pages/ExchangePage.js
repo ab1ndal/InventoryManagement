@@ -780,7 +780,7 @@ export default function ExchangePage() {
               <p className="text-sm text-muted-foreground">No exchanges recorded yet.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="phone-cards w-full text-sm">
                   <thead>
                     <tr className="border-b text-xs font-semibold text-muted-foreground">
                       <th className="text-left py-2 pr-3">Date</th>
@@ -801,13 +801,13 @@ export default function ExchangePage() {
                       const cust = ex.customers;
                       return (
                         <tr key={ex.exchangeid} className="hover:bg-gray-50">
-                          <td className="py-2 pr-3 whitespace-nowrap">
+                          <td data-label="Date" className="py-2 pr-3 whitespace-nowrap">
                             {new Date(ex.returndate).toLocaleDateString("en-IN")}
                           </td>
-                          <td className="py-2 pr-3 font-medium">
+                          <td data-label="Original bill" className="py-2 pr-3 font-medium">
                             {origBill ? `#${origBill}` : "—"}
                           </td>
-                          <td className="py-2 pr-3">
+                          <td className="phone-title py-2 pr-3">
                             <div>{bi?.product_name || ex.product_name || "—"}</div>
                             {(bi?.product_code || ex.product_code || bi?._sizeColor?.size || bi?._sizeColor?.color) && (
                               <div className="text-xs text-muted-foreground">
@@ -817,21 +817,21 @@ export default function ExchangePage() {
                               </div>
                             )}
                           </td>
-                          <td className="py-2 pr-3 text-xs text-muted-foreground">
+                          <td data-label="Reason" className="py-2 pr-3 text-xs text-muted-foreground">
                             {ex.reason || "—"}
                           </td>
-                          <td className="py-2 pr-3 text-right tabular-nums">{ex.quantity}</td>
-                          <td className="py-2 pr-3 text-right tabular-nums">
+                          <td data-label="Quantity" className="py-2 pr-3 text-right tabular-nums">{ex.quantity}</td>
+                          <td data-label="Credit" className="py-2 pr-3 text-right tabular-nums">
                             ₹{Number(ex.credit_amount).toFixed(2)}
                           </td>
-                          <td className="py-2 pr-3">
+                          <td data-label="Applied to" className="py-2 pr-3">
                             {newBill ? (
                               <span className="font-medium">#{newBill}</span>
                             ) : (
                               <span className="text-muted-foreground text-xs">Pending</span>
                             )}
                           </td>
-                          <td className="py-2">
+                          <td data-label="Customer" className="py-2">
                             {cust
                               ? `${cust.first_name} ${cust.last_name || ""}`.trim()
                               : "—"}

@@ -1,5 +1,5 @@
-import React from "react";
-import { X } from "lucide-react";
+import React, { useState } from "react";
+import { SlidersHorizontal, X } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 
 // One look for every admin table filter: same height, readable text, labelled for screen
@@ -74,10 +74,30 @@ export function countActiveFilters(filters, initial) {
 /**
  * The bar above a table: filters (children) on the left; "N filters on" and Clear on the
  * right. Clear is disabled when nothing is filtered.
+ *
+ * columnFilters: the table below has its filters in the headings, which a phone hides. Adds a
+ * phone-only button that shows them (index.css reads data-column-filters).
  */
-export function FilterBar({ children, activeCount = 0, onClear, className = "" }) {
+export function FilterBar({ children, activeCount = 0, onClear, className = "", columnFilters = false }) {
+  const [showColumnFilters, setShowColumnFilters] = useState(false);
   return (
-    <div className={`mb-3 flex flex-wrap items-center gap-2 ${className}`}>
+    <div
+      className={`mb-3 flex flex-wrap items-center gap-2 ${className}`}
+      data-column-filters={columnFilters && showColumnFilters ? "open" : undefined}
+    >
+      {columnFilters && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="hidden phone:inline-flex h-11"
+          aria-expanded={showColumnFilters}
+          onClick={() => setShowColumnFilters((v) => !v)}
+        >
+          <SlidersHorizontal aria-hidden="true" />
+          {showColumnFilters ? "Hide filters" : "Filters"}
+        </Button>
+      )}
       {children}
       <div className="ml-auto flex items-center gap-2">
         {activeCount > 0 && (

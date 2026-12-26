@@ -79,7 +79,7 @@ export default function SupplierTable({
       {loading ? (
         <div className="p-8 text-center text-gray-400 text-sm">Loading...</div>
       ) : (
-        <table className="min-w-full text-sm text-left">
+        <table className="phone-cards min-w-full text-sm text-left">
           <thead className="bg-gray-100">
             <tr>
               <th className="p-3 font-semibold">Name</th>
@@ -107,23 +107,23 @@ export default function SupplierTable({
                 return (
                   <tr key={s.supplierid} className="border-t hover:bg-gray-50">
                     <td
-                      className="p-3 font-medium text-blue-600 hover:underline cursor-pointer"
+                      className="phone-title p-3 font-medium text-blue-600 hover:underline cursor-pointer"
                       onClick={() => onViewLedger?.(s)}
                     >
                       {s.name}
                     </td>
-                    <td className="p-3 text-gray-600">{formatPhone(s.phone)}</td>
-                    <td className="p-3 text-gray-600">
+                    <td data-label="Phone" className="p-3 text-gray-600">{formatPhone(s.phone)}</td>
+                    <td data-label="Last transaction" className="p-3 text-gray-600">
                       {lastTxn ? formatDate(lastTxn) : "-"}
                     </td>
-                    <td className="p-3 text-right tabular-nums text-gray-600">
+                    <td data-label="Total purchases" className="p-3 text-right tabular-nums text-gray-600">
                       {formatINR(purchases, 2)}
                     </td>
-                    <td className={`p-3 text-right tabular-nums ${balanceColor(bal)}`}>
+                    <td data-label="Balance" className={`p-3 text-right tabular-nums ${balanceColor(bal)}`}>
                       {formatINR(bal, 2)}
                     </td>
                     <td className="p-3">
-                      <div className="flex justify-center gap-2">
+                      <div className="flex justify-center gap-2 phone:flex-wrap phone:justify-start">
                         <Button
                           variant="outline"
                           size="sm"
