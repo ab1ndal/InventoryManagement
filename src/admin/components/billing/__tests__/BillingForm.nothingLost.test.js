@@ -8,6 +8,7 @@ const mockCalls = [];
 const mockPdfs = [];
 let mockPdfFails;
 let mockBill;
+let mockOffers;
 
 jest.mock("sonner", () => ({
   toast: Object.assign(() => {}, { success: () => {}, info: () => {}, warning: () => {}, error: (title) => mockToasts.push(title) }),
@@ -27,7 +28,7 @@ jest.mock("../../../../lib/supabaseClient", () => {
     for (const m of ["select", "eq", "in", "is", "not", "order", "limit", "insert"]) c[m] = () => c;
     c.single = async () => ({ data: table === "bills" ? mockBill : null, error: null });
     c.maybeSingle = async () => ({ data: null, error: null });
-    c.then = (res, rej) => Promise.resolve({ data: [], error: null }).then(res, rej);
+    c.then = (res, rej) => Promise.resolve({ data: table === "discounts" ? mockOffers : [], error: null }).then(res, rej);
     return c;
   };
   return {
@@ -57,6 +58,7 @@ beforeEach(() => {
   Object.defineProperty(window, "crypto", { configurable: true, value: { randomUUID: () => "00000000-0000-4000-8000-000000000001" } });
   for (const list of [mockToasts, mockCalls, mockPdfs]) list.length = 0;
   mockPdfFails = false;
+  mockOffers = [];
   clearBillingLookups();
 });
 
@@ -123,7 +125,7 @@ test("a bill with an agreed final amount is not told to collect the extra at Fin
   setQty("2");
   fireEvent.click(saveChanges());
   const alert = await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("Put the new items on a separate bill");
+  expect(alert).toHaveTextContent("Put any new items on a separate bill");
   expect(alert).not.toHaveTextContent("press Finalize");
 });
 
@@ -143,6 +145,45 @@ test("a voucher typed but not applied stops a draft being finished", async () =>
   fireEvent.change(screen.getByPlaceholderText(/voucher/i), { target: { value: "GIFT1" } });
   fireEvent.click(finalize);
   expect(await screen.findByRole("alert")).toHaveTextContent("Voucher not applied");
+});
+
+describe("a bill with an offer, whose lines are split from it once the offers load", () => {
+  const offerBill = {
+    ...paidBill, totalamount: 800, discount_total: 200, applied_codes: ["FLAT200"], payment_amount: 0,
+    bill_items: [
+      { ...line(11, "Kurti", 500), discount_total: 100, total: 400 },
+      { ...line(12, "Dupatta", 500), discount_total: 100, total: 400 },
+    ],
+  };
+  beforeEach(() => {
+    mockOffers = [{ id: 1, code: "FLAT200", type: "flat", value: 200, active: true, start_date: "2026-01-01", end_date: null, rules: {} }];
+  });
+
+  test("cannot be cut below its exchange credit", async () => {
+    await open({ ...offerBill, exchange_credit_used: 800 });
+    fireEvent.click(screen.getByRole("button", { name: "Remove Dupatta" }));
+    fireEvent.click(saveChanges());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Total is below the credit used");
+    expect(edits()).toHaveLength(0);
+  });
+
+  test("can be saved unchanged when it was already short", async () => {
+    const onSubmit = await open({ ...offerBill, payment_amount: 500 });
+    fireEvent.click(saveChanges());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(edits()[0][1].p_payload.bill.totalamount).toBe(800);
+  });
+});
+
+test("taking the store credit off a finished bill asks for the money it paid", async () => {
+  await open({
+    ...paidBill, customerid: 7, customers: { first_name: "Asha", last_name: "", phone: "", store_credit: 0 },
+    store_credit_used: 300, payment_amount: 500,
+  });
+  fireEvent.click(screen.getByRole("button", { name: /remove store credit/i }));
+  fireEvent.click(saveChanges());
+  expect(await screen.findByRole("alert")).toHaveTextContent("More to collect");
+  expect(edits()).toHaveLength(0);
 });
 
 test("a bill that was already short can still be saved", async () => {

@@ -308,8 +308,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const saveKeyRef = useRef(null);
   // The opened bill's payment state as this window last saw it: { paymentstatus, payment_amount }.
   const openedStateRef = useRef(null);
-  // What the opened bill is priced from, so a save can tell whether its total has moved.
-  const openedPricingRef = useRef(null);
   // An edit that leaves the shop holding more than the new net waits here for staff to choose
   // a refund or store credit: { amount }.
   const excessPrompt = dialog?.name === "excess" ? dialog : null;
@@ -922,7 +920,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   // Everything on an opened bill that only a save keeps, so recording a payment, which saves none of
   // it and may close the form, can tell whether something would be lost.
   const editsSnapshot = JSON.stringify([
-    items, selectedCodes, priceType, appliedVoucher, finalAmount,
+    items, selectedCodes, priceType, appliedVoucher, appliedStoreCredit, finalAmount,
     selectedCustomerId, selectedSalespersonIds, notes, backdatedDate, salesLocationId, waitingPhotoCount,
   ]);
 
@@ -933,7 +931,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     } else if (cleanSnapshotRef.current === null && (!billId || billLoaded)) {
       cleanSnapshotRef.current = formSnapshot;
       cleanEditsRef.current = editsSnapshot;
-      openedPricingRef.current = [items, selectedCodes, appliedVoucher, priceType];
     }
   }, [open, billId, billLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1151,33 +1148,37 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     return false;
   };
 
-  // Why a finished bill cannot be saved at this total, or null. A bill whose total has not moved since it
-  // was opened can always be saved, whatever state it was already in.
-  const finishedTotalProblem = (total, netAmount) => {
-    if (!isFinalizedBill || !openedPricingRef.current) return null;
-    const [openedItems, openedCodes, openedVoucher, openedPriceType] = openedPricingRef.current;
-    const opened = computeBillTotals(
-      openedItems, openedCodes, allDiscounts, 0, Number(openedVoucher?.value ?? 0), openedPriceType,
-    ).grandTotal;
-    const moved = computed.grandTotal - opened;
-
+  // Why a finished bill cannot be saved as it now stands, or null. It is compared with the bill as opened,
+  // so one that was already short, or already below its credit, can still be saved.
+  const finishedTotalProblem = ({ payingNow = false } = {}) => {
+    if (!isFinalizedBill || cleanEditsRef.current === null) return null;
     const exchange = Number(exchangeCredit?.amount || 0);
-    const lost = exchange - computeCreditsApplied(total, appliedStoreCredit, exchange).exchangeCreditUsed;
-    if (moved < 0 && lost >= PAID_IN_FULL_TOLERANCE) {
+    const afterCredit = (total, storeCredit) => {
+      const { exchangeCreditUsed, effectiveTotal } = computeCreditsApplied(total, storeCredit, exchange);
+      return { toPay: effectiveTotal, lost: exchange - exchangeCreditUsed };
+    };
+    const [openedItems, openedCodes, openedPriceType, openedVoucher, openedStoreCredit] = JSON.parse(cleanEditsRef.current);
+    const openedTotals = computeBillTotals(
+      openedItems, openedCodes, allDiscounts, 0, Number(openedVoucher?.value ?? 0), openedPriceType,
+    );
+    const opened = afterCredit(openedTotals.grandTotal, openedStoreCredit);
+    const now = afterCredit(computed.grandTotal, appliedStoreCredit);
+
+    if (now.lost - opened.lost >= PAID_IN_FULL_TOLERANCE) {
       const credit = exchange + Number(appliedStoreCredit || 0);
       return {
         title: "Total is below the credit used",
-        description: `${billMoney(credit)} of credit paid for this bill, and ${billMoney(lost)} of it would be lost. Keep the total at ${billMoney(credit)} or more, or cancel the bill (its credit goes back to the customer) and make a new one.`,
+        description: `${billMoney(credit)} of credit paid for this bill, and ${billMoney(now.lost)} of it would be lost. Keep the total at ${billMoney(credit)} or more, or cancel the bill (its credit goes back to the customer) and make a new one.`,
       };
     }
     // Paid in one go: there is no balance to collect later, so a higher total must be paid now.
-    const owed = netAmount - Number(openedStateRef.current?.payment_amount || 0);
-    if (!paidInInstallments && moved >= PAID_IN_FULL_TOLERANCE && owed >= PAID_IN_FULL_TOLERANCE) {
+    const owed = now.toPay - Number(openedStateRef.current?.payment_amount || 0);
+    if (!payingNow && !paidInInstallments && now.toPay - opened.toPay >= PAID_IN_FULL_TOLERANCE && owed >= PAID_IN_FULL_TOLERANCE) {
       // An agreed final amount still sets the price at Finalize, so the extra cannot be taken there.
       const payNow = finalAmount === "" ? "Enter the full amount received as Payment Amount and press Finalize, or put" : "Put";
       return {
         title: "More to collect",
-        description: `The bill now comes to ${billMoney(owed)} more than was received. ${payNow} the new items on a separate bill.`,
+        description: `The bill now comes to ${billMoney(owed)} more than was received. ${payNow} any new items on a separate bill.`,
       };
     }
     return null;
@@ -1353,7 +1354,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           appliedStoreCredit,
           exchangeCredit?.amount,
         );
-        const totalProblem = finishedTotalProblem(computed.grandTotal, editEffectiveTotal);
+        const totalProblem = finishedTotalProblem();
         if (totalProblem) {
           showBlockingError(totalProblem.title, totalProblem.description);
           return;
@@ -1572,7 +1573,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const openFinalizeConfirm = () => {
     setBlockingError(null);
     if (blockedByTypedEntry({ voucher: true })) return;
-    const creditProblem = finishedTotalProblem(balanceAdjustedComputed.grandTotal, 0);
+    const creditProblem = finishedTotalProblem({ payingNow: true });
     if (creditProblem) {
       showBlockingError(creditProblem.title, creditProblem.description);
       return;
