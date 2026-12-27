@@ -179,7 +179,6 @@ export default function SupplierTransactionDialog({
     if (data?.signedUrl) window.open(data.signedUrl, "_blank");
   };
 
-  // Uploads each selected bill file to storage and inserts a supplier_bills row per file.
   // Writes the lines, then removes the ones they replace, so a failure never leaves a bill without lines
   // and saving again puts it right.
   const saveLineItems = async (transaction_id, lines) => {
@@ -207,9 +206,10 @@ export default function SupplierTransactionDialog({
     let old = supabase.from("supplier_bill_line_items").delete().eq("transaction_id", transaction_id);
     if (keep.length > 0) old = old.not("line_item_id", "in", `(${keep.join(",")})`);
     const { error } = await old;
-    if (error) throw error;
+    if (error) throw new Error(`The old items could not be removed, so both sets are on the bill. Save again to put it right. (${error.message})`);
   };
 
+  // Uploads each selected bill file to storage and inserts a supplier_bills row per file.
   // The transaction is already saved by now, so a failed file does not fail the save: saving again would
   // record it twice. Returns the names of the files that were not attached.
   const uploadBillFiles = async ({ files, values, transaction_id }) => {
@@ -471,6 +471,7 @@ export default function SupplierTransactionDialog({
           await saveLineItems(transaction_id, values.line_items);
         } catch (err) {
           const { error: undoError } = await supabase.from("supplier_transactions").delete().eq("transaction_id", transaction_id);
+          if (undoError) onSuccess?.(); // it is on the list now, so show it there
           if (undoError) throw new Error(`Saved without its items (${err.message}). Open it with Edit instead of saving again.`);
           throw err;
         }

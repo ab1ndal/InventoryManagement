@@ -70,7 +70,7 @@ export default function SupplierTransactionsTab() {
     const label = t.type === "bill" ? "Bill" : t.type === "advance" ? "Advance" : t.type === "return" ? "Return" : "Payment";
     if (!window.confirm(
       `Delete this ${label.toLowerCase()} of ${formatINR(t.amount, 2)} for ${t.suppliers?.name ?? "supplier"}?` +
-      (t.type === "bill" ? "\n\nAttached line items and bill documents will also be deleted." : "")
+      (t.type === "bill" || t.type === "return" ? "\n\nAttached line items and bill documents will also be deleted." : "")
     )) return;
 
     setDeletingId(t.transaction_id);
