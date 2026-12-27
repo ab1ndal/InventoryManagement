@@ -1319,6 +1319,45 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     setBlockingError(null);
   }, [items, paymentAmount, salesMethodId]);
 
+  // The bill columns every save writes, from the totals that save uses.
+  const billRow = (totals) => ({
+    customerid: selectedCustomerId || null,
+    notes: notes || null,
+    totalamount: totals.grandTotal,
+    gst_total: totals.gstTotal,
+    discount_total: totals.itemLevelDiscountTotal + totals.overallDiscount + totals.balanceDiscount,
+    taxable_total: totals.taxableTotal,
+    applied_codes: selectedCodes,
+    saleslocationid: salesLocationId || null,
+    salesmethodid: salesMethodId || null,
+    orderdate: backdatedDate + "T00:00:00+05:30",
+  });
+
+  // What a new bill is short of, or null. A bill that takes no stock is not checked.
+  const newBillStockProblems = async () => {
+    const stocked = items.filter((it) => it.variantid);
+    if (stocked.length === 0 || isBackdated) return null;
+    const { data, error } = await supabase
+      .from("productsizecolors")
+      .select("variantid, stock, size, color")
+      .in("variantid", stocked.map((it) => it.variantid));
+    if (error) throw new Error("Could not verify stock: " + error.message);
+    return describeStockShortfalls(stocked, Object.fromEntries(data.map((row) => [row.variantid, row])));
+  };
+
+  // The bill is already saved, so a PDF that fails is reported and does not fail the save.
+  const makeAndOpenPdf = async (bill) => {
+    try {
+      const pdfUrl = await regenerateBillPdf(bill);
+      if (pdfUrl) window.open(pdfUrl, "_blank");
+    } catch (pdfErr) {
+      console.error("PDF generation failed:", pdfErr);
+      toast.error("PDF generation failed", {
+        description: pdfErr?.message || "The bill is saved. Reprint it from the Bill List.",
+      });
+    }
+  };
+
   // settlement: the refund or store credit staff chose for an excess, { mode, amount, salesmethodid }.
   const handleSaveDraft = async (settlement = null) => {
     setBlockingError(null);
@@ -1392,19 +1431,10 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         const editBody = {
           expect: openedStateRef.current,
           bill: {
-            customerid: selectedCustomerId || null,
-            notes: notes || null,
-            totalamount: totalsToUse.grandTotal,
-            gst_total: totalsToUse.gstTotal,
-            discount_total:
-              totalsToUse.itemLevelDiscountTotal + totalsToUse.overallDiscount,
-            taxable_total: totalsToUse.taxableTotal,
+            ...billRow(totalsToUse),
             net_amount: editEffectiveTotal,
-            applied_codes: selectedCodes,
             payment_amount: paymentAmount !== "" ? Number(paymentAmount) : null,
             final_amount: finalAmount !== "" ? Number(finalAmount) : null,
-            saleslocationid: salesLocationId || null,
-            salesmethodid: salesMethodId || null,
             ...billStatusFields(
               paymentStatusAfterEdit({
                 finalized: isFinalizedBill,
@@ -1419,7 +1449,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
                   totalsToUse.grandTotal,
                 )
               : 0,
-            orderdate: backdatedDate + "T00:00:00+05:30",
           },
           excess: excess > 0 ? settlement : null,
           items: linesForSavedBill(buildBillItemsPayload(null, items, 0, totalsToUse.overallDiscount, priceType)),
@@ -1461,45 +1490,23 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
 
       // Step B - Stock validation per D-01 (skipped for backdated bills)
       const inventoryItems = items.filter((it) => it.variantid);
-      let stockMap = {};
-      if (!isBackdated && inventoryItems.length > 0) {
-        const variantIds = inventoryItems.map((it) => it.variantid);
-        const { data: stockData, error: stockErr } = await supabase
-          .from("productsizecolors")
-          .select("variantid, stock, size, color")
-          .in("variantid", variantIds);
-        if (stockErr)
-          throw new Error("Could not verify stock: " + stockErr.message);
-
-        stockMap = Object.fromEntries(stockData.map((r) => [r.variantid, r]));
-        const shortfalls = describeStockShortfalls(inventoryItems, stockMap);
-        if (shortfalls) {
-          showBlockingError("Insufficient stock", shortfalls);
-          return;
-        }
+      const shortfalls = await newBillStockProblems();
+      if (shortfalls) {
+        showBlockingError("Insufficient stock", shortfalls);
+        return;
       }
 
       // Step C - Insert bills row
       const { data: bill, error: billError } = await supabase
         .from("bills")
         .insert({
-          customerid: selectedCustomerId || null,
+          ...billRow(computed),
           stock_reduced: !isBackdated,
           draft_credits: draftCredits(),
-          notes: notes || null,
           document_type: docType,
-          totalamount: computed.grandTotal,
-          gst_total: computed.gstTotal,
-          discount_total:
-            computed.itemLevelDiscountTotal + computed.overallDiscount,
-          taxable_total: computed.taxableTotal,
           ...billStatusFields(BILL_STATUS.DRAFT),
-          applied_codes: selectedCodes,
           payment_amount: paymentAmount !== "" ? Number(paymentAmount) : null,
           final_amount: finalAmount !== "" ? Number(finalAmount) : null,
-          saleslocationid: salesLocationId || null,
-          salesmethodid: salesMethodId || null,
-          orderdate: backdatedDate + "T00:00:00+05:30",
         })
         .select("billid, bill_number")
         .single();
@@ -1690,25 +1697,13 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     );
     // What bill_save is sent, for a new bill and for a saved draft alike.
     const finalBill = {
-      customerid: selectedCustomerId || null,
-      notes: notes || null,
-      totalamount: balanceAdjustedComputed.grandTotal,
-      gst_total: balanceAdjustedComputed.gstTotal,
-      discount_total:
-        balanceAdjustedComputed.itemLevelDiscountTotal +
-        balanceAdjustedComputed.overallDiscount +
-        balanceAdjustedComputed.balanceDiscount,
-      taxable_total: balanceAdjustedComputed.taxableTotal,
+      ...billRow(balanceAdjustedComputed),
       ...billStatusFields(BILL_STATUS.FINALIZED),
-      applied_codes: selectedCodes,
       payment_amount: paymentAmount !== "" ? Number(paymentAmount) : null,
       store_credit_used: storeCreditUsed,
       exchange_credit_used: exchangeCreditUsed,
       exchange_source_bill: exchangeCredit?.sourceBillNumber || null,
       exchange_cash_refund: exchangeBalanceMode === "cash_refund" ? exchangeBalance : 0,
-      saleslocationid: salesLocationId || null,
-      salesmethodid: salesMethodId || null,
-      orderdate: backdatedDate + "T00:00:00+05:30",
     };
     const finalLines = buildBillItemsPayload(
       null,
@@ -1735,25 +1730,10 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           return;
         }
 
-        // Stock validation
-        const inventoryItems = items.filter((it) => it.variantid);
-        let stockMap = {};
-        if (inventoryItems.length > 0) {
-          const variantIds = inventoryItems.map((it) => it.variantid);
-          const { data: stockData, error: stockErr } = await supabase
-            .from("productsizecolors")
-            .select("variantid, stock, size, color")
-            .in("variantid", variantIds);
-          if (stockErr)
-            throw new Error("Could not verify stock: " + stockErr.message);
-          stockMap = Object.fromEntries(stockData.map((r) => [r.variantid, r]));
-          if (!isBackdated) {
-            const shortfalls = describeStockShortfalls(inventoryItems, stockMap);
-            if (shortfalls) {
-              showBlockingError("Insufficient stock", shortfalls);
-              return;
-            }
-          }
+        const shortfalls = await newBillStockProblems();
+        if (shortfalls) {
+          showBlockingError("Insufficient stock", shortfalls);
+          return;
         }
 
         // Create bill as finalized, in one bill_save transaction
@@ -1816,21 +1796,12 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         const editBody = {
           expect: openedStateRef.current,
           bill: {
-            customerid: finalBill.customerid,
-            notes: finalBill.notes,
-            totalamount: finalBill.totalamount,
-            gst_total: finalBill.gst_total,
-            discount_total: finalBill.discount_total,
-            taxable_total: finalBill.taxable_total,
+            ...billRow(balanceAdjustedComputed),
             net_amount: effectiveTotal,
-            applied_codes: finalBill.applied_codes,
             payment_amount: finalBill.payment_amount,
             final_amount: finalAmount !== "" ? Number(finalAmount) : null,
-            saleslocationid: finalBill.saleslocationid,
-            salesmethodid: finalBill.salesmethodid,
             ...billStatusFields(BILL_STATUS.FINALIZED),
             store_credit_used: finalBill.store_credit_used,
-            orderdate: finalBill.orderdate,
           },
           excess: null,
           items: linesForSavedBill(finalLines),
@@ -1863,23 +1834,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         setStockChoiceLocked(true);
       });
 
-      // Steps 5-7: PDF generate + upload + pdf_url update
-      let pdfUrl = null;
-      try {
-        pdfUrl = await regenerateBillPdf({ activeBillId, pdfBillNumber });
-      } catch (pdfErr) {
-        console.error("PDF generation failed:", pdfErr);
-        toast.error("PDF generation failed", {
-          description:
-            pdfErr?.message ||
-            "Bill is finalized. You can reprint from the Bill List.",
-        });
-      }
-
-      // Step 8: open PDF in new tab if we got a URL
-      if (pdfUrl) {
-        window.open(pdfUrl, "_blank");
-      }
+      await makeAndOpenPdf({ activeBillId, pdfBillNumber });
 
       // Steps 9-10: success toast + close
       toast.success(`Bill #${activeBillId} finalized`);
@@ -1919,23 +1874,14 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     const hasInitialPayment = Number(paymentAmount) > 0;
     // What bill_save is sent, for a new bill and for a saved draft alike.
     const partialBill = {
-      customerid: selectedCustomerId || null,
-      notes: notes || null,
-      totalamount: billComputed.grandTotal,
-      gst_total: billComputed.gstTotal,
-      discount_total: billComputed.itemLevelDiscountTotal + billComputed.overallDiscount + billComputed.balanceDiscount,
-      taxable_total: billComputed.taxableTotal,
+      ...billRow(billComputed),
       net_amount: effectiveTotal,
       final_amount: finalAmount !== "" ? Number(finalAmount) : null,
       ...billStatusFields(BILL_STATUS.PARTIAL),
-      applied_codes: selectedCodes,
       payment_amount: Number(paymentAmount),
       store_credit_used: storeCreditUsed,
       exchange_credit_used: exchangeCreditUsed,
       exchange_source_bill: exchangeCredit?.sourceBillNumber || null,
-      saleslocationid: salesLocationId || null,
-      salesmethodid: salesMethodId || null,
-      orderdate: backdatedDate + "T00:00:00+05:30",
     };
     const partialLines = buildBillItemsPayload(
       null,
@@ -1961,27 +1907,14 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         return;
       }
 
-      const inventoryItems = items.filter((it) => it.variantid);
       let paymentRecord = null;
 
       if (isNewBill) {
         // ── NEW BILL: absolute stock validation + insert + full stock decrement ──
-        let stockMap = {};
-        if (inventoryItems.length > 0) {
-          const variantIds = inventoryItems.map((it) => it.variantid);
-          const { data: stockData, error: stockErr } = await supabase
-            .from("productsizecolors")
-            .select("variantid, stock, size, color")
-            .in("variantid", variantIds);
-          if (stockErr) throw new Error("Could not verify stock: " + stockErr.message);
-          stockMap = Object.fromEntries(stockData.map((r) => [r.variantid, r]));
-          if (!isBackdated) {
-            const shortfalls = describeStockShortfalls(inventoryItems, stockMap);
-            if (shortfalls) {
-              showBlockingError("Insufficient stock", shortfalls);
-              return;
-            }
-          }
+        const shortfalls = await newBillStockProblems();
+        if (shortfalls) {
+          showBlockingError("Insufficient stock", shortfalls);
+          return;
         }
 
         // One bill_save transaction, first payment included
@@ -2023,16 +1956,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         setEffectiveBillId(activeBillId);
         setStockChoiceLocked(true);
       });
-      let pdfUrl = null;
-      try {
-        pdfUrl = await regenerateBillPdf({ activeBillId, pdfBillNumber });
-      } catch (pdfErr) {
-        console.error("PDF generation failed:", pdfErr);
-        toast.error("PDF generation failed", {
-          description: pdfErr?.message || "Bill saved. Reprint from Bill List.",
-        });
-      }
-      if (pdfUrl) window.open(pdfUrl, "_blank");
+      await makeAndOpenPdf({ activeBillId, pdfBillNumber });
 
       const balanceDue = effectiveTotal - Number(paymentAmount);
       toast.success(
@@ -2123,19 +2047,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           setBillPaymentStatus("finalized");
           setEffectiveBillId(billId);
         });
-        let pdfUrl = null;
-        try {
-          pdfUrl = await regenerateBillPdf({
-            activeBillId: billId,
-            pdfBillNumber: effectiveBillNumber,
-          });
-        } catch (pdfErr) {
-          console.error("PDF generation failed:", pdfErr);
-          toast.error("PDF generation failed", {
-            description: pdfErr?.message || "Reprint from Bill List.",
-          });
-        }
-        if (pdfUrl) window.open(pdfUrl, "_blank");
+        await makeAndOpenPdf({ activeBillId: billId, pdfBillNumber: effectiveBillNumber });
 
         toast.success("Bill fully paid — finalized!");
         onSubmit?.();
