@@ -149,9 +149,6 @@ export default function SupplierTransactionDialog({
     if (!window.confirm("Delete this bill document?")) return;
     setDeletingBillId(bill.bill_id);
     try {
-      if (bill.storage_path) {
-        await supabase.storage.from("supplier-bills").remove([bill.storage_path]);
-      }
       const { error } = await supabase
         .from("supplier_bills")
         .delete()
@@ -159,6 +156,11 @@ export default function SupplierTransactionDialog({
       if (error) throw error;
       setDeletedBillIds((prev) => [...prev, bill.bill_id]);
       toast.success("Bill document deleted");
+      // The file goes last: it cannot come back, so a failed row delete must leave it in place.
+      if (bill.storage_path) {
+        const { error: fileError } = await supabase.storage.from("supplier-bills").remove([bill.storage_path]);
+        if (fileError) toast.error("Its file could not be removed from storage", { description: fileError.message });
+      }
     } catch (err) {
       toast.error("Error deleting bill document", { description: err.message });
     } finally {

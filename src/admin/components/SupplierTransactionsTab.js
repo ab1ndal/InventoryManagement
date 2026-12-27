@@ -75,27 +75,16 @@ export default function SupplierTransactionsTab() {
 
     setDeletingId(t.transaction_id);
     try {
-      // For bills and returns, remove attached documents + storage files first
-      // (supplier_bills.transaction_id is ON DELETE SET NULL, so it won't cascade).
-      // Line items cascade automatically.
+      // The documents must be looked up first: deleting the transaction clears their
+      // transaction_id (ON DELETE SET NULL). Line items cascade automatically.
+      let bills = [];
       if (t.type === "bill" || t.type === "return") {
-        const { data: bills, error: billErr } = await supabase
+        const { data, error: billErr } = await supabase
           .from("supplier_bills")
           .select("bill_id, storage_path")
           .eq("transaction_id", t.transaction_id);
         if (billErr) throw billErr;
-
-        const paths = (bills || []).map((b) => b.storage_path).filter(Boolean);
-        if (paths.length > 0) {
-          await supabase.storage.from("supplier-bills").remove(paths);
-        }
-        if (bills?.length > 0) {
-          const { error: delBillsErr } = await supabase
-            .from("supplier_bills")
-            .delete()
-            .in("bill_id", bills.map((b) => b.bill_id));
-          if (delBillsErr) throw delBillsErr;
-        }
+        bills = data || [];
       }
 
       const { error } = await supabase
@@ -104,6 +93,19 @@ export default function SupplierTransactionsTab() {
         .eq("transaction_id", t.transaction_id);
       if (error) throw error;
 
+      // Files go last: a removed file cannot come back, so a failure above must leave it in place.
+      let leftover = null;
+      if (bills.length > 0) {
+        ({ error: leftover } = await supabase
+          .from("supplier_bills")
+          .delete()
+          .in("bill_id", bills.map((b) => b.bill_id)));
+        const paths = bills.map((b) => b.storage_path).filter(Boolean);
+        if (!leftover && paths.length > 0) {
+          ({ error: leftover } = await supabase.storage.from("supplier-bills").remove(paths));
+        }
+      }
+
       logActivity({
         action: "delete",
         entityType: t.type === "bill" ? "supplier_bill" : "supplier",
@@ -111,6 +113,7 @@ export default function SupplierTransactionsTab() {
         summary: `Deleted supplier ${label.toLowerCase()} for ${t.suppliers?.name ?? "supplier"} — ${formatINR(t.amount, 2)}`,
       });
       toast.success(`${label} deleted`);
+      if (leftover) toast.error("Its documents could not be removed from storage", { description: leftover.message });
       setRefreshSignal((p) => p + 1);
     } catch (err) {
       toast.error("Error deleting transaction", { description: err.message });
