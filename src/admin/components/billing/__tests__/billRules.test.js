@@ -25,7 +25,6 @@ function everyBill(check) {
 const totalsOf = ({ items, codes, offers, docType }, extra = 0, voucher = 0) =>
   computeBillTotals(items, codes, offers, extra, voucher, docType);
 const altered = (items) => items.some((it) => it.alteration_charge > 0);
-const offerFits = (t) => t.overallDiscount <= t.preOverallTaxable;
 
 test("a bill's total is a real amount, never below zero", () => {
   everyBill((b) => {
@@ -37,25 +36,18 @@ test("a bill's total is a real amount, never below zero", () => {
 test("the lines of a Bill of Supply add up to its total", () => {
   everyBill((b) => {
     const t = totalsOf(b);
-    // Not covered: see the two known gaps below.
-    if (b.docType !== "bos" || altered(b.items) || !offerFits(t)) return null;
+    if (b.docType !== "bos") return null;
     const off = sum(buildBillItemsPayload(null, b.items, 0, t.overallDiscount, "bos"), "total") - t.grandTotal;
     return Math.abs(off) <= PAISE_PER_LINE * (b.items.length + 1) ? null : `off by ${off}`;
   });
 });
 
-// Known gaps, pinned as they are: each turns red when it is fixed, so it can become a rule.
-test("known gap: altered items on a discounted bill add up to more than its total", () => {
-  const items = [{ _id: "1", mrp: 1000, quantity: 1, alteration_charge: 210, stitchType: "stitched" }];
-  const offers = [{ code: "HALF", type: "percentage", value: 50 }];
-  const t = computeBillTotals(items, ["HALF"], offers, 0, 0, "bos");
-  expect(sum(buildBillItemsPayload(null, items, 0, t.overallDiscount, "bos"), "total") - t.grandTotal).toBeCloseTo(100, 1);
-});
-
-test("known gap: an offer larger than the bill leaves a line below zero", () => {
-  const items = [{ _id: "1", mrp: 500, quantity: 1, stitchType: "unstitched" }];
-  const t = computeBillTotals(items, ["BIG"], [{ code: "BIG", type: "flat", value: 800 }], 0, 0, "bos");
-  expect(buildBillItemsPayload(null, items, 0, t.overallDiscount, "bos")[0].total).toBe(-300);
+test("no line of a bill goes below zero, whatever the offer", () => {
+  everyBill((b) => {
+    const t = totalsOf(b);
+    const low = Math.min(...buildBillItemsPayload(null, b.items, 0, t.overallDiscount, b.docType).map((l) => l.total));
+    return low >= -PAISE_PER_LINE ? null : `a line of ${low}`; // the last line absorbs the paise
+  });
 });
 
 test("store credit, exchange credit and what is left to pay make up the total", () => {
@@ -87,7 +79,7 @@ test("a Final Amount on a Bill of Supply is what the customer pays", () => {
 test("reopening a saved Bill of Supply keeps its total, or warns", () => {
   everyBill((b) => {
     const t = totalsOf(b);
-    if (b.docType !== "bos" || !offerFits(t)) return null;
+    if (b.docType !== "bos") return null;
     const saved = buildBillItemsPayload(null, b.items, 0, t.overallDiscount, "bos");
     const loaded = b.items.map((it, i) => ({ ...it, quickDiscountPct: backCalcDiscountPct(saved[i].discount_total, it.mrp, it.quantity) }));
     const byId = Object.fromEntries(b.items.map((it, i) => [it._id, saved[i].discount_total]));

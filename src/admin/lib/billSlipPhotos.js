@@ -73,6 +73,16 @@ export async function removeSlipPhoto(client, photo) {
   if (fileErr) console.warn("slip photo file not removed", { id: photo.id, path: photo.path, message: fileErr.message });
 }
 
+/**
+ * Deletes the files of a deleted bill's photos (its rows go with the bill). Read the list before the
+ * bill is deleted. A file left behind costs only storage, so a failure is logged, not shown.
+ */
+export async function removeSlipFiles(client, photos) {
+  if (!photos.length) return;
+  const { error } = await client.storage.from(SLIP_BUCKET).remove(photos.map((p) => p.path));
+  if (error) console.warn("slip photo files not removed", { paths: photos.map((p) => p.path), message: error.message });
+}
+
 export async function slipPhotoUrl(client, photo) {
   const { data, error } = await client.storage.from(SLIP_BUCKET).createSignedUrl(photo.path, SIGNED_URL_SECONDS);
   if (error) throw error;

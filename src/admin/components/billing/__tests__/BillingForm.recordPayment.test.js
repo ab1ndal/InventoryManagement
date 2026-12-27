@@ -135,7 +135,7 @@ test("recording a payment after a real item edit still asks to save first", asyn
   fireEvent.click(screen.getByRole("button", { name: "Remove Kurti" }));
   fireEvent.click(record());
 
-  expect(mockToasts).toEqual(["Unsaved item changes"]);
+  expect(mockToasts).toEqual(["Unsaved changes"]);
 });
 
 const enterPayment = async (amount) => {

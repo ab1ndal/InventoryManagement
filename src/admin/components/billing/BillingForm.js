@@ -42,6 +42,7 @@ import InvoiceView from "./InvoiceView";
 import PaymentHistory from "./PaymentHistory";
 import { generateInvoicePdf } from "./generateInvoicePdf";
 import { saveBillPdf } from "./billPdf";
+import { useBillPdf } from "./useBillPdf";
 import { fetchLineSizeColors } from "../../lib/lineSizeColors";
 import { discountPeriod } from "../../lib/discountDates";
 import {
@@ -249,7 +250,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const [addPaymentDate, setAddPaymentDate] = useState(() => todayIST());
   const [firstPaymentDate, setFirstPaymentDate] = useState("");
   const cleanSnapshotRef = useRef(null);
-  const cleanPricingRef = useRef(null);
+  const cleanEditsRef = useRef(null);
+  const { generate: remakeSavedPdf, offscreen: savedPdfOffscreen } = useBillPdf();
   // What the opened draft has saved in draft_credits, so an unchanged one is not written again.
   const savedDraftCreditsRef = useRef(null);
   // Set when the bill's own response already carried this customer, so no second fetch is needed.
@@ -306,6 +308,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const saveKeyRef = useRef(null);
   // The opened bill's payment state as this window last saw it: { paymentstatus, payment_amount }.
   const openedStateRef = useRef(null);
+  // What the opened bill came to after credit when it was saved. Bills paid in one go store no net_amount.
+  const savedNetRef = useRef(0);
   // An edit that leaves the shop holding more than the new net waits here for staff to choose
   // a refund or store credit: { amount }.
   const excessPrompt = dialog?.name === "excess" ? dialog : null;
@@ -476,7 +480,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           });
         }
         // Not an edit by staff, so the form must not think it has unsaved changes.
-        for (const ref of [cleanSnapshotRef, cleanPricingRef]) {
+        for (const ref of [cleanSnapshotRef, cleanEditsRef]) {
           if (ref.current === null) continue;
           const [cleanItems, ...rest] = JSON.parse(ref.current);
           ref.current = JSON.stringify([split(cleanItems), ...rest]);
@@ -558,6 +562,9 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         setStockChoiceLocked(true);
         setBillPaymentStatus(bill.paymentstatus || "draft");
         openedStateRef.current = { paymentstatus: bill.paymentstatus, payment_amount: bill.payment_amount };
+        savedNetRef.current = Number(
+          bill.net_amount ?? Number(bill.totalamount || 0) - Number(bill.store_credit_used || 0) - Number(bill.exchange_credit_used || 0),
+        );
         if (bill.net_amount != null) {
           setLoadedNetAmount(Number(bill.net_amount));
         }
@@ -915,18 +922,34 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     exchangeBalanceMode,
   ]);
 
-  // What a bill's PDF is priced from, so recording a payment can tell whether it was edited.
-  const pricingSnapshot = JSON.stringify([items, selectedCodes, priceType, appliedVoucher, finalAmount]);
+  // Everything on an opened bill that only a save keeps, so recording a payment, which saves none of
+  // it and may close the form, can tell whether something would be lost.
+  const editsSnapshot = JSON.stringify([
+    items, selectedCodes, priceType, appliedVoucher, finalAmount,
+    selectedCustomerId, selectedSalespersonIds, notes, backdatedDate, salesLocationId, waitingPhotoCount,
+  ]);
 
   useEffect(() => {
     if (!open) {
       cleanSnapshotRef.current = null;
-      cleanPricingRef.current = null;
+      cleanEditsRef.current = null;
     } else if (cleanSnapshotRef.current === null && (!billId || billLoaded)) {
       cleanSnapshotRef.current = formSnapshot;
-      cleanPricingRef.current = pricingSnapshot;
+      cleanEditsRef.current = editsSnapshot;
     }
   }, [open, billId, billLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Refreshing or closing the tab asks first, as Cancel does.
+  const hasUnsavedWork = () =>
+    Boolean(busy) || (cleanSnapshotRef.current !== null && cleanSnapshotRef.current !== formSnapshot);
+  useEffect(() => {
+    if (!open) return undefined;
+    const askFirst = (e) => {
+      if (hasUnsavedWork()) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", askFirst);
+    return () => window.removeEventListener("beforeunload", askFirst);
+  });
 
   const closeForm = () => {
     onOpenChange?.(false);
@@ -1101,6 +1124,56 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     return signedData?.signedUrl ?? null;
   };
 
+  // The PDF of a bill whose change is already saved, drawn from what was saved. If this fails the
+  // customer would be sent the old one, so staff must hear of it.
+  const refreshSavedPdf = async (id) => {
+    try {
+      await remakeSavedPdf(id);
+    } catch (e) {
+      console.error("PDF update failed:", e);
+      toast.error("Bill saved, but its PDF is still the old one", {
+        description: "Press Regenerate PDF in the bill list before sending it.",
+        duration: 20000,
+      });
+    }
+  };
+
+  // A payment or voucher typed in but never recorded or applied would be dropped by a save.
+  const blockedByTypedEntry = ({ voucher }) => {
+    if (Number(addPaymentAmount) > 0) {
+      showBlockingError("Payment not recorded", `${billMoney(addPaymentAmount)} is typed under Record Additional Payment. Press Record, or clear it, then save.`);
+      return true;
+    }
+    if (voucher && voucherCode.trim()) {
+      showBlockingError("Voucher not applied", `Voucher ${voucherCode.trim()} is typed but not applied. Press Apply, or clear it, then finish the bill.`);
+      return true;
+    }
+    return false;
+  };
+
+  // Why a finished bill cannot be saved at this total, or null.
+  const finishedTotalProblem = (total, netAmount) => {
+    if (!isFinalizedBill) return null;
+    const used = Number(exchangeCredit?.amount || 0);
+    if (used - computeCreditsApplied(total, appliedStoreCredit, used).exchangeCreditUsed >= PAID_IN_FULL_TOLERANCE) {
+      return {
+        title: "Total is below the credit used",
+        description: `${billMoney(used)} of exchange credit paid for this bill, and what is left over would be lost. Keep the total above the credit used, or cancel the bill (its credit goes back to the customer) and make a new one.`,
+      };
+    }
+    // Paid in one go: there is no balance to collect later, so a higher total must be paid now. A bill
+    // that was already short when opened can still be saved.
+    const received = Number(openedStateRef.current?.payment_amount || 0);
+    const owed = netAmount - received;
+    if (!paidInInstallments && netAmount - savedNetRef.current >= PAID_IN_FULL_TOLERANCE && owed >= PAID_IN_FULL_TOLERANCE) {
+      return {
+        title: "More to collect",
+        description: `The bill now comes to ${billMoney(owed)} more than was received. Enter the full amount received as Payment Amount and press Finalize, or put the new items on a separate bill.`,
+      };
+    }
+    return null;
+  };
+
   // Closes the form once the bill's photos are saved too. If any failed the form stays open with them,
   // because closing would lose them.
   const closeAfterPhotos = async (savedBillId, number) => {
@@ -1240,6 +1313,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const handleSaveDraft = async (settlement = null) => {
     setBlockingError(null);
     if (saveBlocked || busy) return;
+    if (blockedByTypedEntry({ voucher: isFinalizedBill })) return;
     setBusy("saving");
     try {
       if (billId) {
@@ -1270,6 +1344,11 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           appliedStoreCredit,
           exchangeCredit?.amount,
         );
+        const totalProblem = finishedTotalProblem(computed.grandTotal, editEffectiveTotal);
+        if (totalProblem) {
+          showBlockingError(totalProblem.title, totalProblem.description);
+          return;
+        }
         // Taking items off a paid bill can leave the shop holding more than the new net. Staff
         // choose what happens to it before anything is written; bill_edit records it with the bill.
         const excess = editExcess({
@@ -1359,6 +1438,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         }
         logActivity({ action: "update", entityType: "bill", entityId: effectiveBillNumber || billId, summary: `Edited draft bill #${effectiveBillNumber || "(no number)"} for ${customerName || "walk-in"} — ${money(totalsToUse.grandTotal)}, ${items.length} items` });
         if (!isFinalizedBill && billPaymentStatus === "draft") await keepDraftCredits(billId);
+        if (isFinalizedBill) await refreshSavedPdf(billId);
         await closeAfterPhotos(billId, effectiveBillNumber || `#${billId}`);
         return;
       }
@@ -1482,6 +1562,12 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
 
   const openFinalizeConfirm = () => {
     setBlockingError(null);
+    if (blockedByTypedEntry({ voucher: true })) return;
+    const creditProblem = finishedTotalProblem(balanceAdjustedComputed.grandTotal, 0);
+    if (creditProblem) {
+      showBlockingError(creditProblem.title, creditProblem.description);
+      return;
+    }
     // D-06: Customer required to finalize
     if (!selectedCustomerId) {
       toast.error("Customer required", {
@@ -1533,6 +1619,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
 
   const openPartialFinalizeConfirm = () => {
     setBlockingError(null);
+    if (blockedByTypedEntry({ voucher: true })) return;
     setFirstPaymentDate(backdatedDate);
     if (!selectedCustomerId) {
       toast.error("Customer required", {
@@ -1837,7 +1924,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       exchange_credit_used: exchangeCreditUsed,
       exchange_source_bill: exchangeCredit?.sourceBillNumber || null,
       saleslocationid: salesLocationId || null,
-      salesmethodid: hasInitialPayment ? salesMethodId : null,
+      salesmethodid: salesMethodId || null,
       orderdate: backdatedDate + "T00:00:00+05:30",
     };
     const partialLines = buildBillItemsPayload(
@@ -1964,9 +2051,9 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     // never clicked, the PDF would show items/totals that were never persisted.
     // Compares the edits themselves, not totals: reopening rounds each item's discount to 2 decimals,
     // so an untouched bill's items can add up a few paise away from its stored total.
-    if (cleanPricingRef.current !== null && cleanPricingRef.current !== pricingSnapshot) {
-      toast.error("Unsaved item changes", {
-        description: "Save the bill before recording a payment — item edits haven't been saved yet.",
+    if (cleanEditsRef.current !== null && cleanEditsRef.current !== editsSnapshot) {
+      toast.error("Unsaved changes", {
+        description: "Save the bill before recording a payment, or the changes would be lost.",
       });
       return;
     }
@@ -2047,6 +2134,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         toast.success(
           `₹${amt.toFixed(2)} recorded. Balance remaining: ₹${remaining.toFixed(2)}`
         );
+        await refreshSavedPdf(billId);
       }
       logActivity({ action: "update", entityType: "bill", entityId: effectiveBillNumber || billId, summary: `Recorded payment of ${money(amt)} on bill #${effectiveBillNumber || "(no number)"}${isFullyPaid ? " (now fully paid)" : ""}` });
     } catch (e) {
@@ -2549,6 +2637,7 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
           }}
           aria-hidden="true"
         >
+          {savedPdfOffscreen}
           <InvoiceView
             ref={invoiceRef}
             docType={docType}

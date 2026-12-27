@@ -9,6 +9,8 @@ const mockSelects = [];
 // Error a direct bills update or bill_edit gets back from the database, if any.
 let mockBillUpdateError = null;
 
+// Drawn from the saved bill in a real browser; not what this file checks.
+jest.mock("../useBillPdf", () => ({ useBillPdf: () => ({ generate: async () => "bill.pdf", offscreen: null }) }));
 jest.mock("sonner", () => ({
   toast: {
     error: (title) => mockToasts.push(title),
@@ -78,6 +80,7 @@ const baseBill = {
   paymentstatus: "draft",
   finalized: false,
   payment_amount: 500,
+  totalamount: 5000,
   salesmethodid: 1,
   store_credit_used: 0,
   applied_codes: [],

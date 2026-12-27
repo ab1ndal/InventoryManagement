@@ -7,6 +7,8 @@ import { clearBillingLookups } from "../billingLookups";
 // credit going up (schema/migration_bill_edit_atomic.sql).
 
 const mockToasts = [];
+// Drawn from the saved bill in a real browser; not what this file checks.
+jest.mock("../useBillPdf", () => ({ useBillPdf: () => ({ generate: async () => "bill.pdf", offscreen: null }) }));
 jest.mock("sonner", () => ({
   toast: { error: (title) => mockToasts.push(title), success: () => {}, warning: () => {} },
 }));
