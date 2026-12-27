@@ -5,6 +5,10 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Drafts remember the voucher, store credit and exchange ([#361](https://github.com/ab1ndal/InventoryManagement/pull/361))
+- A bill saved as a draft now opens with the voucher, store credit and exchange staff chose. Before, they had to be added again.
+- Nothing is used up until the bill is finished. If a voucher or credit was used elsewhere meanwhile, the form says so.
+
 ### Bill and supplier screens no longer get into a mixed-up state ([#362](https://github.com/ab1ndal/InventoryManagement/pull/362))
 - If a bill or its customer does not load, the form says so and does not let the bill be saved. A customer's store credit can no longer be missed because their details failed to load.
 - A bill cannot be saved while a payment on it is still being recorded, or the other way round.

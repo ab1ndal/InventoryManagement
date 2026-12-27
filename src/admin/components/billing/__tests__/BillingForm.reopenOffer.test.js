@@ -20,6 +20,8 @@ Object.defineProperty(global, "crypto", {
 let mockBill;
 let mockVoucher;
 let mockVoucherBill;
+let mockUpdates;
+let mockExchanges;
 const mockFail = {}; // { [table]: how many .single() reads fail first }
 let mockDiscounts;
 let mockDiscountsGate;
@@ -46,7 +48,10 @@ const mockChain = (table) => {
     limit: () => chain,
     insert: () => chain,
     delete: () => chain,
-    update: () => chain,
+    update: (row) => {
+      mockUpdates.push({ table, row });
+      return chain;
+    },
     single: () =>
       mockFail[table]-- > 0 ? Promise.resolve({ data: null, error: { message: "offline" } }) :
       Promise.resolve({
@@ -55,7 +60,7 @@ const mockChain = (table) => {
       }),
     maybeSingle: () => Promise.resolve({ data: table === "vouchers" ? mockVoucher : null, error: null }),
     then: (res, rej) => (table === "discounts" ? mockDiscountsGate : Promise.resolve())
-      .then(() => ({ data: table === "discounts" ? mockDiscounts : [], error: null })).then(res, rej),
+      .then(() => ({ data: table === "discounts" ? mockDiscounts : table === "exchanges" ? mockExchanges : [], error: null })).then(res, rej),
   };
   return chain;
 };
@@ -95,6 +100,8 @@ beforeEach(() => {
   mockEdits.length = 0;
   mockVoucher = null;
   mockVoucherBill = null;
+  mockUpdates = [];
+  mockExchanges = [];
   mockDiscounts = [{ id: 1, code: "FLAT500", type: "flat", value: 500, active: true }];
   mockDiscountsGate = Promise.resolve();
   mockEditReply = { data: { billid: 330, excess: null }, error: null };
@@ -175,6 +182,54 @@ test("an older bill that cannot be brought back to its saved total says so", asy
   render(<BillingForm billId={330} open onOpenChange={() => {}} />);
   await waitFor(() => expect(saveChanges()).toBeEnabled());
   expect(mockWarnings).toContain("This older bill does not add up to its saved total");
+});
+
+const DRAFT = { paymentstatus: "draft", finalized: false, payment_amount: null, net_amount: null };
+const FREE_VOUCHER = { voucher_id: "V1", customerid: null, expiry_date: null, value: 50, redeemed: false, held_order_id: null };
+
+test("a draft opens with the voucher and exchange it was saved with, and saving it changes nothing", async () => {
+  mockVoucher = FREE_VOUCHER;
+  mockExchanges = [{ exchangeid: 11, credit_amount: 300, quantity: 1, bill_items: { product_name: "Dupatta", bills: { bill_number: "T-1" } } }];
+  mockBill = savedBill({ ...DRAFT, draft_credits: { voucher_id: "V1", exchange_ids: [11] } });
+  const saved = await openAndSave();
+  // 3000 less 800 line discounts, less the 50 voucher; 300 of it comes from the exchange.
+  expect(saved.bill).toMatchObject({ totalamount: 2150, net_amount: 1850, store_credit_used: 0 });
+  expect(mockUpdates).toEqual([]);
+  expect(mockWarnings).toEqual([]);
+});
+
+test("a draft whose voucher was used elsewhere says so and forgets it on the next save", async () => {
+  mockVoucher = { ...FREE_VOUCHER, redeemed: true };
+  mockBill = savedBill({ ...DRAFT, draft_credits: { voucher_id: "V1" } });
+  const saved = await openAndSave();
+  expect(saved.bill.totalamount).toBe(2200);
+  expect(mockWarnings).toEqual(["This draft has changed since it was saved"]);
+  expect(mockUpdates).toEqual([{ table: "bills", row: { draft_credits: null } }]);
+});
+
+test("a finished bill ignores draft choices", async () => {
+  mockBill = savedBill({ draft_credits: { store_credit: 0, voucher_code: "V9" } });
+  await openAndSave();
+  expect(mockUpdates).toEqual([]);
+});
+
+test.each([
+  ["their own", 7, 2200, ["Taken off this bill"], null],
+  ["anyone's", null, 2150, [], undefined],
+])("a draft moved to another customer keeps %s voucher and exchange only if it may", async (_, owner, total, warnings, cleared) => {
+  mockVoucher = { ...FREE_VOUCHER, customerid: owner };
+  mockExchanges = [{ exchangeid: 11, customerid: owner, credit_amount: 300, quantity: 1 }];
+  mockBill = savedBill({ ...DRAFT, draft_credits: { voucher_id: "V1", exchange_ids: [11] } });
+  const onSubmit = jest.fn();
+  render(<BillingForm billId={330} open onOpenChange={() => {}} onSubmit={onSubmit} />);
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
+  fireEvent.click(screen.getByText("Stub other customer"));
+  await waitFor(() => expect(saveChanges()).toBeEnabled());
+  fireEvent.click(saveChanges());
+  await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+  expect(mockEdits[0].p_payload.bill).toMatchObject({ customerid: 8, totalamount: total });
+  expect(mockWarnings).toEqual(warnings);
+  expect(mockUpdates.map((u) => u.row.draft_credits)).toEqual(cleared === null ? [null] : []);
 });
 
 test("a bill that did not load says so, cannot be saved, and opens cleanly next time", async () => {

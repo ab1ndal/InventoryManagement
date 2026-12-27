@@ -7,7 +7,7 @@ import { resizePhoto } from "../../onlineOrders/resizePhoto";
 import { toast } from "sonner";
 
 // What "Save Draft" on a new bill must keep, or say it could not.
-const mockDb = { failTable: null };
+const mockDb = { failTable: null, inserted: null };
 
 const mockChain = (table) => {
   let op = "select";
@@ -27,8 +27,9 @@ const mockChain = (table) => {
   };
   const chain = {};
   ["select", "eq", "in", "is", "not", "or", "order", "limit", "update", "delete"].forEach((m) => (chain[m] = () => chain));
-  chain.insert = () => {
+  chain.insert = (row) => {
     op = "insert";
+    if (table === "bills") mockDb.inserted = row;
     return chain;
   };
   chain.single = chain.maybeSingle = () => {
@@ -197,21 +198,22 @@ test("says so when the salespeople could not be saved", async () => {
   console.error.mockRestore();
 });
 
-test("says so when a voucher is dropped, and stays quiet when nothing is", async () => {
+test("keeps the voucher with the draft, without spending it", async () => {
   openBill();
   fireEvent.click(screen.getByRole("button", { name: /Discounts & Voucher/ }));
   fireEvent.change(screen.getByPlaceholderText("Enter voucher code"), { target: { value: "V1" } });
   fireEvent.click(screen.getByRole("button", { name: "Apply Voucher" }));
   await screen.findAllByText(/Voucher #V1/);
   await saveDraft();
-  await waitFor(() =>
-    expect(toast.warning).toHaveBeenCalledWith("Not kept on the draft", expect.objectContaining({ description: expect.stringContaining("voucher #V1") })),
-  );
+  await waitFor(() => expect(closes).toEqual([false]));
+  expect(mockDb.inserted.draft_credits).toEqual({ voucher_id: "V1" });
+  expect(toast.warning).not.toHaveBeenCalled();
 });
 
 test("an ordinary draft gives no warning", async () => {
   openBill({ prefilledCustomerId: 7 });
   await saveDraft();
   await waitFor(() => expect(closes).toEqual([false]));
+  expect(mockDb.inserted.draft_credits).toBeNull();
   expect(toast.warning).not.toHaveBeenCalled();
 });
