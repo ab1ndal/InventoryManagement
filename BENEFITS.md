@@ -5,6 +5,16 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Changing a bill no longer loses money or typing ([#365](https://github.com/ab1ndal/InventoryManagement/pull/365), [#367](https://github.com/ab1ndal/InventoryManagement/pull/367))
+- A finished bill cannot be cut below the exchange credit that paid for it, and items added to a bill paid in one go are not left unpaid without anyone noticing.
+- A payment, voucher or note that was typed but not saved is pointed out instead of lost, also when the page is refreshed.
+- The bill's PDF is remade when the bill changes, so customers are sent the current one.
+- Item amounts add up to the bill total when a discounted bill has alterations.
+
+### Supplier bills save completely or say what is missing ([#366](https://github.com/ab1ndal/InventoryManagement/pull/366))
+- Editing a supplier bill keeps the products linked to its items, and a failed save never leaves a bill without items.
+- If a document does not upload, staff are told which one, and the bill is not recorded twice. A new document never replaces an older one.
+
 ### Drafts remember the voucher, store credit and exchange ([#361](https://github.com/ab1ndal/InventoryManagement/pull/361))
 - A bill saved as a draft now opens with the voucher, store credit and exchange staff chose. Before, they had to be added again.
 - Nothing is used up until the bill is finished. If a voucher or credit was used elsewhere meanwhile, the form says so.
