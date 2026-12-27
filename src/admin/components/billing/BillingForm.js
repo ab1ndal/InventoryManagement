@@ -308,8 +308,8 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
   const saveKeyRef = useRef(null);
   // The opened bill's payment state as this window last saw it: { paymentstatus, payment_amount }.
   const openedStateRef = useRef(null);
-  // What the opened bill came to after credit when it was saved. Bills paid in one go store no net_amount.
-  const savedNetRef = useRef(0);
+  // What the opened bill is priced from, so a save can tell whether its total has moved.
+  const openedPricingRef = useRef(null);
   // An edit that leaves the shop holding more than the new net waits here for staff to choose
   // a refund or store credit: { amount }.
   const excessPrompt = dialog?.name === "excess" ? dialog : null;
@@ -562,9 +562,6 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
         setStockChoiceLocked(true);
         setBillPaymentStatus(bill.paymentstatus || "draft");
         openedStateRef.current = { paymentstatus: bill.paymentstatus, payment_amount: bill.payment_amount };
-        savedNetRef.current = Number(
-          bill.net_amount ?? Number(bill.totalamount || 0) - Number(bill.store_credit_used || 0) - Number(bill.exchange_credit_used || 0),
-        );
         if (bill.net_amount != null) {
           setLoadedNetAmount(Number(bill.net_amount));
         }
@@ -936,16 +933,20 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     } else if (cleanSnapshotRef.current === null && (!billId || billLoaded)) {
       cleanSnapshotRef.current = formSnapshot;
       cleanEditsRef.current = editsSnapshot;
+      openedPricingRef.current = [items, selectedCodes, appliedVoucher, priceType];
     }
   }, [open, billId, billLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Once a saved bill's last photo is in, everything is saved, though the form still differs from how it opened.
+  const photosFinished = Boolean(unfinishedBill?.photos) && waitingPhotoCount === 0;
+  const hasUnsavedEdits =
+    !photosFinished && cleanSnapshotRef.current !== null && cleanSnapshotRef.current !== formSnapshot;
+
   // Refreshing or closing the tab asks first, as Cancel does.
-  const hasUnsavedWork = () =>
-    Boolean(busy) || (cleanSnapshotRef.current !== null && cleanSnapshotRef.current !== formSnapshot);
   useEffect(() => {
     if (!open) return undefined;
     const askFirst = (e) => {
-      if (hasUnsavedWork()) e.preventDefault();
+      if (busy || hasUnsavedEdits) e.preventDefault();
     };
     window.addEventListener("beforeunload", askFirst);
     return () => window.removeEventListener("beforeunload", askFirst);
@@ -964,10 +965,9 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
       else toast.info("Still saving this bill", { description: "The window closes by itself when it is done." });
       return;
     }
-    // Everything is saved once the last photo is, though the form still differs from how it opened.
-    if (unfinishedBill?.photos && waitingPhotoCount === 0) {
+    if (photosFinished) {
       closeForm();
-    } else if (cleanSnapshotRef.current !== null && cleanSnapshotRef.current !== formSnapshot) {
+    } else if (hasUnsavedEdits) {
       setDialog({ name: "discard" });
     } else {
       onOpenChange?.(false);
@@ -1151,24 +1151,33 @@ export default function BillingForm({ billId, open, onOpenChange, onSubmit, exch
     return false;
   };
 
-  // Why a finished bill cannot be saved at this total, or null.
+  // Why a finished bill cannot be saved at this total, or null. A bill whose total has not moved since it
+  // was opened can always be saved, whatever state it was already in.
   const finishedTotalProblem = (total, netAmount) => {
-    if (!isFinalizedBill) return null;
-    const used = Number(exchangeCredit?.amount || 0);
-    if (used - computeCreditsApplied(total, appliedStoreCredit, used).exchangeCreditUsed >= PAID_IN_FULL_TOLERANCE) {
+    if (!isFinalizedBill || !openedPricingRef.current) return null;
+    const [openedItems, openedCodes, openedVoucher, openedPriceType] = openedPricingRef.current;
+    const opened = computeBillTotals(
+      openedItems, openedCodes, allDiscounts, 0, Number(openedVoucher?.value ?? 0), openedPriceType,
+    ).grandTotal;
+    const moved = computed.grandTotal - opened;
+
+    const exchange = Number(exchangeCredit?.amount || 0);
+    const lost = exchange - computeCreditsApplied(total, appliedStoreCredit, exchange).exchangeCreditUsed;
+    if (moved < 0 && lost >= PAID_IN_FULL_TOLERANCE) {
+      const credit = exchange + Number(appliedStoreCredit || 0);
       return {
         title: "Total is below the credit used",
-        description: `${billMoney(used)} of exchange credit paid for this bill, and what is left over would be lost. Keep the total above the credit used, or cancel the bill (its credit goes back to the customer) and make a new one.`,
+        description: `${billMoney(credit)} of credit paid for this bill, and ${billMoney(lost)} of it would be lost. Keep the total at ${billMoney(credit)} or more, or cancel the bill (its credit goes back to the customer) and make a new one.`,
       };
     }
-    // Paid in one go: there is no balance to collect later, so a higher total must be paid now. A bill
-    // that was already short when opened can still be saved.
-    const received = Number(openedStateRef.current?.payment_amount || 0);
-    const owed = netAmount - received;
-    if (!paidInInstallments && netAmount - savedNetRef.current >= PAID_IN_FULL_TOLERANCE && owed >= PAID_IN_FULL_TOLERANCE) {
+    // Paid in one go: there is no balance to collect later, so a higher total must be paid now.
+    const owed = netAmount - Number(openedStateRef.current?.payment_amount || 0);
+    if (!paidInInstallments && moved >= PAID_IN_FULL_TOLERANCE && owed >= PAID_IN_FULL_TOLERANCE) {
+      // An agreed final amount still sets the price at Finalize, so the extra cannot be taken there.
+      const payNow = finalAmount === "" ? "Enter the full amount received as Payment Amount and press Finalize, or put" : "Put";
       return {
         title: "More to collect",
-        description: `The bill now comes to ${billMoney(owed)} more than was received. Enter the full amount received as Payment Amount and press Finalize, or put the new items on a separate bill.`,
+        description: `The bill now comes to ${billMoney(owed)} more than was received. ${payNow} the new items on a separate bill.`,
       };
     }
     return null;

@@ -54,7 +54,7 @@ const partBill = {
 };
 
 beforeEach(() => {
-  Object.defineProperty(globalThis, "crypto", { configurable: true, value: { randomUUID: () => "00000000-0000-4000-8000-000000000001" } });
+  Object.defineProperty(window, "crypto", { configurable: true, value: { randomUUID: () => "00000000-0000-4000-8000-000000000001" } });
   for (const list of [mockToasts, mockCalls, mockPdfs]) list.length = 0;
   mockPdfFails = false;
   clearBillingLookups();
@@ -106,6 +106,45 @@ test("a bill paid in one go cannot grow without the extra being collected", asyn
   expect(edits()).toHaveLength(0);
 });
 
+test("a bill already below its exchange credit can still be saved unchanged", async () => {
+  const onSubmit = await open({ ...paidBill, exchange_credit_used: 900, payment_amount: 0 });
+  fireEvent.click(saveChanges());
+  await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+});
+
+test("a bill that reopens above its saved total can still be saved unchanged", async () => {
+  const onSubmit = await open({ ...paidBill, totalamount: 700, payment_amount: 700 });
+  fireEvent.click(saveChanges());
+  await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+});
+
+test("a bill with an agreed final amount is not told to collect the extra at Finalize", async () => {
+  await open({ ...paidBill, final_amount: 800 });
+  setQty("2");
+  fireEvent.click(saveChanges());
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Put the new items on a separate bill");
+  expect(alert).not.toHaveTextContent("press Finalize");
+});
+
+test("Finalize also refuses a total below the exchange credit", async () => {
+  await open({ ...paidBill, exchange_credit_used: 600, payment_amount: 200 });
+  fireEvent.click(screen.getByRole("button", { name: "Remove Dupatta" }));
+  fireEvent.click(screen.getByRole("button", { name: "Finalize" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Total is below the credit used");
+});
+
+test("a voucher typed but not applied stops a draft being finished", async () => {
+  mockBill = { ...paidBill, paymentstatus: "draft", finalized: false, draft_credits: null };
+  render(<BillingForm billId={330} open onOpenChange={() => {}} />);
+  const finalize = await screen.findByRole("button", { name: "Finalize" });
+  await waitFor(() => expect(finalize).toBeEnabled());
+  if (!screen.queryByPlaceholderText(/voucher/i)) fireEvent.click(screen.getByRole("button", { name: /discount/i }));
+  fireEvent.change(screen.getByPlaceholderText(/voucher/i), { target: { value: "GIFT1" } });
+  fireEvent.click(finalize);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Voucher not applied");
+});
+
 test("a bill that was already short can still be saved", async () => {
   const onSubmit = await open({ ...paidBill, payment_amount: 500 });
   fireEvent.click(saveChanges());
@@ -121,6 +160,7 @@ test("a part-paid bill may grow: its balance is collected later", async () => {
 
 test("a payment typed but not recorded stops the save", async () => {
   await open(partBill);
+  // eslint-disable-next-line testing-library/no-node-access -- the amount box has no label of its own
   const box = screen.getByRole("button", { name: "Record" }).parentElement.querySelector("input:not([type=date])");
   fireEvent.change(box, { target: { value: "200" } });
   fireEvent.click(saveChanges());
