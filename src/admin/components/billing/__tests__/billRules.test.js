@@ -1,7 +1,7 @@
 // Rules that must hold for any bill, tried on thousands of random ones. A failure names its seed:
 // randomBill(seed) rebuilds that bill. The database's half (stock, credit, payments across a bill's
 // whole life) is schema/test_harness/bill_random_walk.sh.
-import { randomBill } from "./support/randomBills";
+import { randomBill } from "../testSupport/randomBills";
 import { computeBalanceAdjustedTotals, computeBillTotals, round2, separateSavedOffer } from "../billUtils";
 import { backCalcDiscountPct, buildBillItemsPayload, computeStockDelta, describeStockShortfalls } from "../stockHelpers";
 import { calcItemCredit, computeCreditsApplied, computeExchangeBalance } from "../exchangeHelpers";
