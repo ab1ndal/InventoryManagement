@@ -5,6 +5,10 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Deleted supplier documents are really deleted ([#368](https://github.com/ab1ndal/InventoryManagement/pull/368), [#369](https://github.com/ab1ndal/InventoryManagement/pull/369))
+- When staff delete a supplier document, its file is now removed too, instead of staying in storage for ever.
+- If a delete fails, the document is kept. If a file could not be removed, staff are told.
+
 ### Changing a bill no longer loses money or typing ([#365](https://github.com/ab1ndal/InventoryManagement/pull/365), [#367](https://github.com/ab1ndal/InventoryManagement/pull/367))
 - A finished bill cannot be cut below the exchange credit that paid for it, and items added to a bill paid in one go are not left unpaid without anyone noticing.
 - A payment, voucher or note that was typed but not saved is pointed out instead of lost, also when the page is refreshed.
