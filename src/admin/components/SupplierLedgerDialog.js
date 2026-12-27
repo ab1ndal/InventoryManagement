@@ -82,6 +82,7 @@ const balanceClass = (val) =>
 export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onAddTransaction }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [expandedRow, setExpandedRow] = useState(null);
   const [openingBalance, setOpeningBalance] = useState(0);
 
@@ -118,8 +119,9 @@ export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onA
 
   const fetchLedger = async () => {
     setLoading(true);
+    setLoadFailed(false);
 
-    const [{ data: supplierData }, { data: txns, error: txnErr }, { data: bills }] =
+    const [{ data: supplierData, error: supplierErr }, { data: txns, error: txnErr }, { data: bills, error: billsErr }] =
       await Promise.all([
         supabase
           .from("suppliers")
@@ -139,8 +141,12 @@ export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onA
           .order("bill_id"),
       ]);
 
-    if (txnErr) {
-      console.error("Error fetching transactions:", txnErr.message);
+    const loadErr = supplierErr || txnErr || billsErr;
+    if (loadErr) {
+      // Part of a ledger would show a wrong balance, so none of it is shown.
+      toast.error("Could not load this supplier's ledger", { description: loadErr.message });
+      setRows([]);
+      setLoadFailed(true);
       setLoading(false);
       return;
     }
@@ -186,7 +192,7 @@ export default function SupplierLedgerDialog({ supplier, open, onOpenChange, onA
           <div className="py-12 text-center text-gray-400 text-sm">Loading...</div>
         ) : rows.length === 0 ? (
           <div className="py-12 text-center text-gray-400 text-sm">
-            No transactions yet.
+            {loadFailed ? "Could not load this ledger. Close it and try again." : "No transactions yet."}
           </div>
         ) : (
           <>
