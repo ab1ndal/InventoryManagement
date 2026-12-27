@@ -31,9 +31,9 @@ end $$;
 
 insert into auth.users (id, email) values ('d4af0000-0000-4000-8000-d00000000001', 'dc-admin@example.test')
   on conflict do nothing;
-insert into public.profiles (id, email, role) values
-  ('d4af0000-0000-4000-8000-d00000000001', 'dc-admin@example.test', 'admin')
-  on conflict (id) do update set role = 'admin';
+insert into public.profiles (id, email, role, is_active) values
+  ('d4af0000-0000-4000-8000-d00000000001', 'dc-admin@example.test', 'admin', true)
+  on conflict (id) do update set role = 'admin', is_active = true;
 
 select pg_temp.ok('admin saves a draft with choices', pg_temp.try('authenticated', $q$
   insert into public.bills (billid, totalamount, paymentstatus, finalized, draft_credits)
