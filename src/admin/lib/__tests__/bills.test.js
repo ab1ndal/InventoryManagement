@@ -187,9 +187,7 @@ describe("prepareBill — slip 387", () => {
       items: [{ variantid: VID, qty: 1, amount: 1800, alteration_charge: 150 }],
     });
     expect(p.totals.grand_total).toBe(1950);
-    // App parity: the item row's stored total drifts by a paisa from the bill
-    // total when alteration is involved (buildBillItemsPayload rounding).
-    expect(p.bill_items[0]).toMatchObject({ alteration_charge: 150, total: 1950.01 });
+    expect(p.bill_items[0]).toMatchObject({ alteration_charge: 150, total: 1950 });
   });
 
   it.each([

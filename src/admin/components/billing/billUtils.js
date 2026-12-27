@@ -157,7 +157,8 @@ export function computeBillTotals(items, selectedCodes, allDiscounts, extraPreTa
 
   const codes = selectedCodes || [];
   const discounts = allDiscounts || [];
-  const overallDiscount = round2(applyOverallDiscounts(items, codes, discounts));
+  // An offer cannot take off more than the bill comes to, or its lines would go below zero.
+  const overallDiscount = Math.min(preOverallTaxable, round2(applyOverallDiscounts(items, codes, discounts)));
   const taxableTotal = Math.max(0, round2(preOverallTaxable - overallDiscount - extraPreTaxDiscount - voucherPreTax));
 
   const itemTaxables = pricedItems.map(p => p.withCharges);

@@ -288,6 +288,36 @@ Array [
     },
     "kind": "activity_log",
   },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "upload",
+    "path": "bill-FY26-SG0330-v<time>.pdf",
+  },
+  Object {
+    "filters": Array [
+      Array [
+        "eq",
+        "billid",
+        330,
+      ],
+    ],
+    "kind": "table",
+    "op": "update",
+    "payload": Object {
+      "pdf_url": "bill-FY26-SG0330-v<time>.pdf",
+    },
+    "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0330.pdf",
+      "bill-330.pdf",
+    ],
+  },
 ]
 `;
 
@@ -2139,6 +2169,36 @@ Array [
     },
     "fn": "bill_add_payment",
     "kind": "rpc",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "upload",
+    "path": "bill-FY26-SG0330-v<time>.pdf",
+  },
+  Object {
+    "filters": Array [
+      Array [
+        "eq",
+        "billid",
+        330,
+      ],
+    ],
+    "kind": "table",
+    "op": "update",
+    "payload": Object {
+      "pdf_url": "bill-FY26-SG0330-v<time>.pdf",
+    },
+    "table": "bills",
+  },
+  Object {
+    "bucket": "invoices",
+    "kind": "storage",
+    "op": "remove",
+    "paths": Array [
+      "bill-FY26-SG0330.pdf",
+      "bill-330.pdf",
+    ],
   },
   Object {
     "entry": Object {

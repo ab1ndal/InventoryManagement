@@ -140,8 +140,9 @@ export function buildBillItemsPayload(billid, items, balanceDiscount = 0, overal
     const alterGst = round2(adjustedAlterPreTax * 0.05);
     const adjustedGst = round2(itemGst + alterGst);
 
-    const alterFull = Number(it.alteration_charge || 0);
-    const bosTotal = round2(adjustedItemPreTax + alterFull); // goods pre-tax (post all discounts) + full alteration, no GST
+    // As computeBillTotals totals a Bill of Supply, so the lines add up to it: everything after
+    // discounts, plus the tax already inside the quoted alteration charge.
+    const bosTotal = round2(adjustedSubtotal + priced.alterGst);
 
     return {
       billid,

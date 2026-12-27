@@ -8,6 +8,8 @@ import { clearBillingLookups } from "../billingLookups";
 // and the locked exchanged lines.
 
 const mockToasts = [];
+// Drawn from the saved bill in a real browser; not what this file checks.
+jest.mock("../useBillPdf", () => ({ useBillPdf: () => ({ generate: async () => "bill.pdf", offscreen: null }) }));
 jest.mock("sonner", () => ({
   toast: {
     error: (title) => mockToasts.push(title),

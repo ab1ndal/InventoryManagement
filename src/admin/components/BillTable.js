@@ -13,6 +13,7 @@ import { FilterBar, FilterSelect, FilterText, countActiveFilters, filterControlC
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../components/ui/dialog";
 import ReturnReceiptView from "./billing/ReturnReceiptView";
 import { generateInvoicePdf } from "./billing/generateInvoicePdf";
+import { listSlipPhotos, removeSlipFiles } from "../lib/billSlipPhotos";
 import { useBillPdf } from "./billing/useBillPdf";
 import { openBillPdf, withOrderContact } from "./billing/billPdf";
 import { formatDate } from "../../utility/dateFormat";
@@ -173,10 +174,11 @@ export default function BillTable({ onEdit }) {
         const pdfPath = pdf_url.includes('/invoices/')
           ? decodeURIComponent(pdf_url.split('/invoices/')[1]?.split('?')[0] || '')
           : pdf_url;
-        const { data: signedData } = await supabase.storage
+        const { data: signedData, error: linkErr } = await supabase.storage
           .from("invoices")
           .createSignedUrl(pdfPath, 7 * 24 * 60 * 60);
-        signedUrl = signedData?.signedUrl ?? "";
+        if (linkErr) throw new Error(`Could not make the bill link: ${linkErr.message}`);
+        signedUrl = signedData.signedUrl;
       }
 
       const amount = Math.round(Number(net_amount ?? payment_amount ?? 0));
@@ -258,8 +260,8 @@ export default function BillTable({ onEdit }) {
         // "First Last" full-name search: match first word against first_name, last word against last_name
         const words = safeTerm.split(/\s+/).filter(Boolean);
         const [
-          { data: nameOrPhoneMatches },
-          { data: fullNameMatches },
+          { data: nameOrPhoneMatches, error: nameErr },
+          { data: fullNameMatches, error: fullNameErr },
           // Online bills are also found by who the order is for.
           { data: orderMatches, error: orderMatchErr },
         ] = await Promise.all([
@@ -279,8 +281,9 @@ export default function BillTable({ onEdit }) {
         for (const c of nameOrPhoneMatches || []) customerIds.add(c.customerid);
         for (const c of fullNameMatches || []) customerIds.add(c.customerid);
         if (superseded) return;
-        if (orderMatchErr) {
-          toast.error("Error loading bills", { description: orderMatchErr.message });
+        const searchErr = nameErr || fullNameErr || orderMatchErr;
+        if (searchErr) {
+          toast.error("Error loading bills", { description: searchErr.message });
           setLoading(false);
           return;
         }
@@ -568,6 +571,7 @@ export default function BillTable({ onEdit }) {
     try {
       // Status check, stock back, child rows and the bill itself are one bill_delete_draft
       // transaction: a failure leaves the draft exactly as it was.
+      const photos = await listSlipPhotos(supabase, billId);
       const { error } = await supabase.rpc("bill_delete_draft", { p_billid: billId });
       // Gone already (another window, or an earlier press whose reply was lost): keep it off the list.
       if (error?.message === "BILL_NOT_FOUND") {
@@ -575,6 +579,7 @@ export default function BillTable({ onEdit }) {
         return;
       }
       if (error) throw new Error(DELETE_ERRORS[error.message] || error.message);
+      await removeSlipFiles(supabase, photos);
 
       logActivity({ action: "delete", entityType: "bill", entityId: bill.bill_number || bill.billid, summary: `Deleted bill #${bill.bill_number || "(no number)"} for ${customerName(bill.customers)} — ${money(bill.totalamount)}` });
       toast.success(`Bill #${billId} deleted`);

@@ -4,6 +4,8 @@ import { clearBillingLookups } from "../billingLookups";
 
 const mockToasts = [];
 const mockSuccessToasts = [];
+// Drawn from the saved bill in a real browser; not what this file checks.
+jest.mock("../useBillPdf", () => ({ useBillPdf: () => ({ generate: async () => "bill.pdf", offscreen: null }) }));
 jest.mock("sonner", () => ({
   toast: {
     error: (title) => mockToasts.push(title),
