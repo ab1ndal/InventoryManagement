@@ -30,7 +30,7 @@ export default function SupplierTransactionsTab() {
 
   const fetchAll = async () => {
     setLoading(true);
-    const [{ data: supData }, { data: txnData, error }] = await Promise.all([
+    const [{ data: supData, error: supError }, { data: txnData, error: txnError }] = await Promise.all([
       supabase.from("suppliers").select("supplierid, name").order("name"),
       supabase
         .from("supplier_transactions")
@@ -38,7 +38,9 @@ export default function SupplierTransactionsTab() {
         .order("transaction_date", { ascending: false })
         .order("transaction_id", { ascending: false }),
     ]);
-    if (!error) {
+    if (supError || txnError) {
+      toast.error("Could not load supplier transactions", { description: (supError || txnError).message });
+    } else {
       setSuppliers(supData || []);
       setTransactions(txnData || []);
     }
@@ -73,10 +75,10 @@ export default function SupplierTransactionsTab() {
 
     setDeletingId(t.transaction_id);
     try {
-      // For bills, remove attached documents + storage files first
+      // For bills and returns, remove attached documents + storage files first
       // (supplier_bills.transaction_id is ON DELETE SET NULL, so it won't cascade).
       // Line items cascade automatically.
-      if (t.type === "bill") {
+      if (t.type === "bill" || t.type === "return") {
         const { data: bills, error: billErr } = await supabase
           .from("supplier_bills")
           .select("bill_id, storage_path")

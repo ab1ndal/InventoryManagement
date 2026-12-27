@@ -57,6 +57,7 @@ const formSchema = z.object({
     discount_pct: z.coerce.number().min(0).max(100).optional(),
     unit_price: z.coerce.number().nonnegative(),
     amount: z.coerce.number().nonnegative(),
+    product_id: z.string().nullish(), // set from the ledger; kept through an edit
   })).optional().default([]),
 });
 
@@ -69,12 +70,13 @@ function SupplierPicker({ locked, onSelect }) {
     if (locked) return;
     if (query.trim().length < 1) { setResults([]); setOpen(false); return; }
     const timer = setTimeout(async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("suppliers")
         .select("supplierid, name, gstin, phone")
         .ilike("name", `%${query}%`)
         .order("name")
         .limit(8);
+      if (error) toast.error("Could not search suppliers", { description: error.message });
       setResults(data || []);
       setOpen(true);
     }, 200);
@@ -178,38 +180,75 @@ export default function SupplierTransactionDialog({
   };
 
   // Uploads each selected bill file to storage and inserts a supplier_bills row per file.
-  // When multiple files are uploaded together, filenames get a "_1", "_2", ... suffix
-  // in upload order.
+  // Writes the lines, then removes the ones they replace, so a failure never leaves a bill without lines
+  // and saving again puts it right.
+  const saveLineItems = async (transaction_id, lines) => {
+    let keep = [];
+    if (lines?.length > 0) {
+      const { data, error } = await supabase
+        .from("supplier_bill_line_items")
+        .insert(
+          lines.map((li) => ({
+            transaction_id,
+            description: li.description,
+            hsn_code: li.hsn_code || null,
+            qty: li.qty,
+            unit: li.unit || null,
+            discount_pct: li.discount_pct || null,
+            unit_price: li.unit_price,
+            amount: li.amount,
+            product_id: li.product_id ?? null,
+          }))
+        )
+        .select("line_item_id");
+      if (error) throw error;
+      keep = data.map((row) => row.line_item_id);
+    }
+    let old = supabase.from("supplier_bill_line_items").delete().eq("transaction_id", transaction_id);
+    if (keep.length > 0) old = old.not("line_item_id", "in", `(${keep.join(",")})`);
+    const { error } = await old;
+    if (error) throw error;
+  };
+
+  // The transaction is already saved by now, so a failed file does not fail the save: saving again would
+  // record it twice. Returns the names of the files that were not attached.
   const uploadBillFiles = async ({ files, values, transaction_id }) => {
-    const fileList = Array.from(files || []);
-    for (let i = 0; i < fileList.length; i++) {
-      const file = fileList[i];
-      const ext = file.name.split(".").pop();
+    const missing = [];
+    const stamp = Date.now(); // a name of its own, so no upload replaces an earlier document
+    for (const [i, file] of Array.from(files || []).entries()) {
       const filename = buildBillFilename({
         date: values.transaction_date,
         supplierName: selectedSupplier.name,
         invoiceNumber: values.invoice_number,
         transactionId: transaction_id,
-        ext,
-        suffix: fileList.length > 1 ? String(i + 1) : undefined,
+        ext: file.name.split(".").pop(),
+        suffix: `${stamp}-${i + 1}`,
       });
       const storagePath = `${selectedSupplier.supplierid}/${filename}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("supplier-bills")
-        .upload(storagePath, file, { upsert: true });
-      if (uploadError) throw uploadError;
-
-      const { error: billError } = await supabase
-        .from("supplier_bills")
-        .insert({
+      try {
+        const { error: uploadError } = await supabase.storage.from("supplier-bills").upload(storagePath, file);
+        if (uploadError) throw uploadError;
+        const { error: billError } = await supabase.from("supplier_bills").insert({
           transaction_id,
           supplier_id: selectedSupplier.supplierid,
           image_url: storagePath,
           storage_path: storagePath,
         });
-      if (billError) throw billError;
+        if (billError) throw billError;
+      } catch (err) {
+        console.error("supplier document not attached", { transaction_id, storagePath, message: err.message });
+        missing.push(file.name);
+      }
     }
+    return missing;
+  };
+
+  const warnMissingDocuments = (missing) => {
+    if (missing.length === 0) return;
+    toast.error("Saved, but not every document was attached", {
+      description: `Not attached: ${missing.join(", ")}. Open the entry with Edit and add it again.`,
+      duration: 20000,
+    });
   };
 
   const form = useForm({
@@ -278,6 +317,7 @@ export default function SupplierTransactionDialog({
           discount_pct: li.discount_pct ?? "",
           unit_price: li.unit_price,
           amount: li.amount,
+          product_id: li.product_id ?? null,
         })),
       });
     } else {
@@ -359,64 +399,43 @@ export default function SupplierTransactionDialog({
       toast.error("Select a supplier first");
       return;
     }
+    // detail = bill, or a return flagged "detailed" — both carry bill-like fields.
+    const detail = billLike;
+    const type = mode === "edit" ? transaction.type : values.type;
+    const isPaymentOrAdvance = type === "payment" || type === "advance";
+    const fields = {
+      amount: values.amount,
+      transaction_date: values.transaction_date,
+      notes: values.notes ?? null,
+      invoice_number: detail ? (values.invoice_number ?? null) : null,
+      gross_amount: detail ? (values.gross_amount || null) : null,
+      discount_amount: detail ? (values.discount_amount || null) : null,
+      taxable_amount: detail ? (values.taxable_amount || null) : null,
+      cgst_amount: detail ? (values.cgst_amount || null) : null,
+      sgst_amount: detail ? (values.sgst_amount || null) : null,
+      igst_amount: detail ? (values.igst_amount || null) : null,
+      round_off_amount: detail ? (values.round_off_amount ?? null) : null,
+      payment_mode: isPaymentOrAdvance ? (values.payment_mode ?? null) : null,
+    };
     setSubmitting(true);
     try {
       if (mode === "edit") {
         const transaction_id = transaction.transaction_id;
         const isBill = transaction.type === "bill";
-        const isPaymentOrAdvance = transaction.type === "payment" || transaction.type === "advance";
-        // detail = persist bill-like fields; manageDetail = type that *can* carry them
-        // (so unchecking "detailed" on a return clears its old line items / columns).
-        const detail = billLike;
+        // The type can carry bill-like fields, so unchecking "detailed" on a return clears its old ones.
         const manageDetail = isBill || transaction.type === "return";
 
         const { error: updateError } = await supabase
           .from("supplier_transactions")
-          .update({
-            amount: values.amount,
-            transaction_date: values.transaction_date,
-            notes: values.notes ?? null,
-            invoice_number: detail ? (values.invoice_number ?? null) : null,
-            gross_amount: detail ? (values.gross_amount || null) : null,
-            discount_amount: detail ? (values.discount_amount || null) : null,
-            taxable_amount: detail ? (values.taxable_amount || null) : null,
-            cgst_amount: detail ? (values.cgst_amount || null) : null,
-            sgst_amount: detail ? (values.sgst_amount || null) : null,
-            igst_amount: detail ? (values.igst_amount || null) : null,
-            round_off_amount: detail ? (values.round_off_amount ?? null) : null,
-            payment_mode: isPaymentOrAdvance ? (values.payment_mode ?? null) : null,
-          })
+          .update(fields)
           .eq("transaction_id", transaction_id);
 
         if (updateError) throw updateError;
 
         if (manageDetail) {
-          const { error: deleteError } = await supabase
-            .from("supplier_bill_line_items")
-            .delete()
-            .eq("transaction_id", transaction_id);
-
-          if (deleteError) throw deleteError;
-
-          if (detail && values.line_items?.length > 0) {
-            const { error: lineItemsError } = await supabase.from("supplier_bill_line_items").insert(
-              values.line_items.map((li) => ({
-                transaction_id,
-                description: li.description,
-                hsn_code: li.hsn_code || null,
-                qty: li.qty,
-                unit: li.unit || null,
-                discount_pct: li.discount_pct || null,
-                unit_price: li.unit_price,
-                amount: li.amount,
-                product_id: null,
-              }))
-            );
-            if (lineItemsError) throw lineItemsError;
-          }
-
-          await uploadBillFiles({ files: values.bill_image, values, transaction_id });
+          await saveLineItems(transaction_id, detail ? values.line_items : []);
         }
+        const missing = manageDetail ? await uploadBillFiles({ files: values.bill_image, values, transaction_id }) : [];
 
         logActivity({
           action: "update",
@@ -426,13 +445,10 @@ export default function SupplierTransactionDialog({
         });
 
         toast.success("Transaction updated");
+        warnMissingDocuments(missing);
         onSuccess?.();
         return;
       }
-
-      const isPaymentOrAdvance = values.type === "payment" || values.type === "advance";
-      // detail = bill, or a return flagged "detailed" — both carry bill-like fields.
-      const detail = billLike;
 
       // 1. Insert transaction row
       const { data: txnData, error: txnError } = await supabase
@@ -440,18 +456,7 @@ export default function SupplierTransactionDialog({
         .insert({
           supplier_id: selectedSupplier.supplierid,
           type: values.type,
-          amount: values.amount,
-          transaction_date: values.transaction_date,
-          notes: values.notes ?? null,
-          invoice_number: detail ? (values.invoice_number ?? null) : null,
-          gross_amount: detail ? (values.gross_amount || null) : null,
-          discount_amount: detail ? (values.discount_amount || null) : null,
-          taxable_amount: detail ? (values.taxable_amount || null) : null,
-          cgst_amount: detail ? (values.cgst_amount || null) : null,
-          sgst_amount: detail ? (values.sgst_amount || null) : null,
-          igst_amount: detail ? (values.igst_amount || null) : null,
-          round_off_amount: detail ? (values.round_off_amount ?? null) : null,
-          payment_mode: isPaymentOrAdvance ? (values.payment_mode ?? null) : null,
+          ...fields,
         })
         .select("transaction_id")
         .single();
@@ -460,27 +465,19 @@ export default function SupplierTransactionDialog({
 
       const transaction_id = txnData.transaction_id;
 
-      // 2. Insert line items for bills / detailed returns
+      // 2. Line items. Without them the bill is half saved, so it is taken back and staff can press save again.
       if (detail && values.line_items?.length > 0) {
-        await supabase.from("supplier_bill_line_items").insert(
-          values.line_items.map((li) => ({
-            transaction_id: txnData.transaction_id,
-            description: li.description,
-            hsn_code: li.hsn_code || null,
-            qty: li.qty,
-            unit: li.unit || null,
-            discount_pct: li.discount_pct || null,
-            unit_price: li.unit_price,
-            amount: li.amount,
-            product_id: null,
-          }))
-        );
+        try {
+          await saveLineItems(transaction_id, values.line_items);
+        } catch (err) {
+          const { error: undoError } = await supabase.from("supplier_transactions").delete().eq("transaction_id", transaction_id);
+          if (undoError) throw new Error(`Saved without its items (${err.message}). Open it with Edit instead of saving again.`);
+          throw err;
+        }
       }
 
-      // 3. Upload any attached documents (bills / detailed returns)
-      if (detail) {
-        await uploadBillFiles({ files: values.bill_image, values, transaction_id });
-      }
+      // 3. Attached documents (bills / detailed returns)
+      const missing = detail ? await uploadBillFiles({ files: values.bill_image, values, transaction_id }) : [];
 
       const typeLabel = { bill: "supplier bill", payment: "supplier payment", advance: "supplier advance", return: "supplier return" }[values.type] || "supplier transaction";
       logActivity({
@@ -496,6 +493,7 @@ export default function SupplierTransactionDialog({
         : values.type === "return" ? "Return recorded"
         : "Payment recorded"
       );
+      warnMissingDocuments(missing);
       onSuccess?.();
     } catch (err) {
       toast.error(mode === "edit" ? "Error updating transaction" : "Error recording transaction", { description: err.message });
