@@ -5,6 +5,9 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### New colors, fabrics and sizes can be added from the Attributes screen ([#370](https://github.com/ab1ndal/InventoryManagement/pull/370))
+- Admin > Attributes now has Add color, Add fabric and Add size buttons. Before, a new one could only be added from inside a product, where the option was easy to miss.
+
 ### Deleted supplier documents are really deleted ([#368](https://github.com/ab1ndal/InventoryManagement/pull/368), [#369](https://github.com/ab1ndal/InventoryManagement/pull/369))
 - When staff delete a supplier document, its file is now removed too, instead of staying in storage for ever.
 - If a delete fails, the document is kept. If a file could not be removed, staff are told.
