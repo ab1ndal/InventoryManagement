@@ -2,18 +2,21 @@ import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../../lib/supabaseClient";
 import { toast } from "sonner";
 import { Input } from "../../../components/ui/input";
+import { Button } from "../../../components/ui/button";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "../../../components/ui/table";
 import FamilyChips from "./FamilyChips";
+import AddFabricDialog from "../AddFabricDialog";
 import { buildFamilyIndex, toggleInArray } from "../../../utility/attributeFamilies";
 
 // Assign filter families to fabric codes. Vocabulary is derived from the
 // families already in use; a new family is introduced by typing it below.
 export default function FabricsManager() {
-  const [fabrics, setFabrics] = useState([]);   // {code, families}
+  const [fabrics, setFabrics] = useState([]);   // {code, families, sort_order}
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [adding, setAdding] = useState(false);
   const [newFamily, setNewFamily] = useState("");
 
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -21,7 +24,7 @@ export default function FabricsManager() {
     setLoading(true);
     const { data, error } = await supabase
       .from("fabrics")
-      .select("code, families")
+      .select("code, families, sort_order")
       .order("code");
     if (error) {
       toast.error("Load failed", { description: error.message });
@@ -76,6 +79,7 @@ export default function FabricsManager() {
           placeholder="New family (then toggle it onto a fabric)…"
           className="max-w-xs"
         />
+        <Button type="button" onClick={() => setAdding(true)}>Add fabric</Button>
       </div>
       <div className="rounded-md border">
         <Table className="phone-cards">
@@ -108,6 +112,17 @@ export default function FabricsManager() {
           </TableBody>
         </Table>
       </div>
+
+      <AddFabricDialog
+        open={adding}
+        initialCode={shown.length === 0 ? search.trim() : ""}
+        existingFabrics={fabrics}
+        onClose={() => setAdding(false)}
+        onAdded={(code) => {
+          setSearch(code); // show the new row, ready to edit
+          load();
+        }}
+      />
     </div>
   );
 }

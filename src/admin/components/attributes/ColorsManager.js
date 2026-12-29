@@ -7,6 +7,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "../../../components/ui/table";
 import FamilyChips from "./FamilyChips";
+import AddColorDialog from "../AddColorDialog";
 import { toggleInArray } from "../../../utility/attributeFamilies";
 
 // Assign filter families to color codes + curate the color_families vocabulary.
@@ -17,6 +18,7 @@ export default function ColorsManager() {
   const [families, setFamilies] = useState([]);   // {family, hex, sort_order}
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [adding, setAdding] = useState(false);
   const [unassignedOnly, setUnassignedOnly] = useState(false);
   const [newFamily, setNewFamily] = useState("");
   const [newHex, setNewHex] = useState("#888888");
@@ -157,6 +159,7 @@ export default function ColorsManager() {
             {unassignedCount}
           </span>
         </label>
+        <Button type="button" onClick={() => setAdding(true)}>Add color</Button>
       </div>
 
       <div className="rounded-md border">
@@ -191,6 +194,18 @@ export default function ColorsManager() {
           </TableBody>
         </Table>
       </div>
+
+      <AddColorDialog
+        open={adding}
+        initialCode={shown.length === 0 ? search.trim() : ""}
+        existingColors={colors}
+        onClose={() => setAdding(false)}
+        onAdded={(code) => {
+          setSearch(code); // show the new row, ready to edit
+          setUnassignedOnly(false);
+          load();
+        }}
+      />
     </div>
   );
 }

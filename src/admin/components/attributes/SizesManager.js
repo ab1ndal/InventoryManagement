@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../../lib/supabaseClient";
 import { toast } from "sonner";
 import { Input } from "../../../components/ui/input";
+import { Button } from "../../../components/ui/button";
 import CustomDropdown from "../../../components/CustomDropdown";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "../../../components/ui/table";
-import { SIZE_TYPES } from "../AddSizeDialog";
+import AddSizeDialog, { SIZE_TYPES } from "../AddSizeDialog";
 
 // Curate the size vocabulary: edit label, type, inches, sort order per code.
 // Code is the FK-protected PK — read-only here; add new via AddSizeDialog.
@@ -14,6 +15,7 @@ export default function SizesManager() {
   const [sizes, setSizes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   async function load() {
@@ -57,12 +59,15 @@ export default function SizesManager() {
 
   return (
     <div className="space-y-4">
-      <Input
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search sizes…"
-        className="max-w-xs"
-      />
+      <div className="flex items-center gap-2">
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search sizes…"
+          className="max-w-xs"
+        />
+        <Button type="button" onClick={() => setAdding(true)}>Add size</Button>
+      </div>
       <div className="rounded-md border">
         <Table className="phone-cards">
           <TableHeader>
@@ -128,6 +133,17 @@ export default function SizesManager() {
           </TableBody>
         </Table>
       </div>
+
+      <AddSizeDialog
+        open={adding}
+        initialCode={shown.length === 0 ? search.trim() : ""}
+        existingSizes={sizes}
+        onClose={() => setAdding(false)}
+        onAdded={(code) => {
+          setSearch(code); // show the new row, ready to edit
+          load();
+        }}
+      />
     </div>
   );
 }
