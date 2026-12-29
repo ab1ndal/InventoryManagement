@@ -6,11 +6,9 @@ import { supabase } from "../../../lib/supabaseClient";
 import {
   buildCustomerSearchFilter,
   customerDraftFromSearch,
+  customerLabel,
   CUSTOMER_SEARCH_LIMIT,
 } from "./customerSearch";
-
-const customerLabel = (c) =>
-  `${`${c.first_name} ${c.last_name || ""}`.trim()} | ${c.phone || "No Phone"}`;
 
 export default function CustomerSelector({
   selectedCustomerId,
@@ -30,6 +28,7 @@ export default function CustomerSelector({
   }, [displayName]);
 
   useEffect(() => {
+    let superseded = false;
     const run = async () => {
       const q = customerQuery.trim();
       // The prefilled name of an opened bill is not a search.
@@ -44,15 +43,26 @@ export default function CustomerSelector({
         .select("customerid, first_name, last_name, phone")
         .or(filter)
         .limit(CUSTOMER_SEARCH_LIMIT);
+      if (superseded) return;
       if (!error) {
+        // The full text of one saved customer (pasted, or filled in by the browser) is a choice.
+        // A full page of results can hide a second customer with the same text, so staff pick then.
+        const named = (data || []).filter((c) => customerLabel(c) === q);
+        if (!selectedCustomerId && named.length === 1 && data.length < CUSTOMER_SEARCH_LIMIT) {
+          handleSelect(named[0]);
+          return;
+        }
         setCustomerOptions(data || []);
         setActiveIndex(-1);
         setNoMatch((data || []).length === 0);
       }
     };
     const t = setTimeout(run, 300);
-    return () => clearTimeout(t);
-  }, [customerQuery, displayName, selectedCustomerId]);
+    return () => {
+      superseded = true;
+      clearTimeout(t);
+    };
+  }, [customerQuery, displayName, selectedCustomerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSelect = (cust) => {
     setSelectedCustomerId(cust.customerid);
@@ -83,6 +93,8 @@ export default function CustomerSelector({
         <Input
           id="bill-customer"
           placeholder="Search by name or phone"
+          // The browser's own list of earlier entries looks like this one but selects nobody.
+          autoComplete="off"
           value={customerQuery}
           onChange={(e) => {
             setCustomerQuery(e.target.value);
