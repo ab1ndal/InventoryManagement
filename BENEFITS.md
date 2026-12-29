@@ -5,6 +5,10 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Saved customers are recognised on a bill however they are written ([#371](https://github.com/ab1ndal/InventoryManagement/pull/371))
+- The customer box now understands the name and phone text it shows itself, so putting a saved customer back in the box selects them instead of saying "No match".
+- Phone numbers are found with spaces, dashes, a leading 0 or +91.
+
 ### New colors, fabrics and sizes can be added from the Attributes screen ([#370](https://github.com/ab1ndal/InventoryManagement/pull/370))
 - Admin > Attributes now has Add color, Add fabric and Add size buttons. Before, a new one could only be added from inside a product, where the option was easy to miss.
 
