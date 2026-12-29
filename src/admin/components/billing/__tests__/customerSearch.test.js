@@ -34,6 +34,25 @@ describe("buildCustomerSearchFilter", () => {
     );
   });
 
+  it("finds a customer by the text the box shows for them", () => {
+    expect(buildCustomerSearchFilter("Asha Rao | +919810000001")).toBe("phone.ilike.%919810000001%");
+    expect(buildCustomerSearchFilter("Asha Rao | No Phone")).toBe(buildCustomerSearchFilter("Asha Rao"));
+    // Cut short while editing: the name is still enough.
+    expect(buildCustomerSearchFilter("Asha Rao | ")).toBe(buildCustomerSearchFilter("Asha Rao"));
+  });
+
+  it.each(["98100 00001", "98100-00001", "09810000001"])("finds the phone written as %s", (typed) => {
+    expect(buildCustomerSearchFilter(typed)).toContain("phone.ilike.%9810000001%");
+  });
+
+  it("finds the phone written with its country code", () => {
+    expect(buildCustomerSearchFilter("+91 98100 00001")).toContain("phone.ilike.%919810000001%");
+  });
+
+  it("keeps leading zeros of a part of a number", () => {
+    expect(buildCustomerSearchFilter("0001")).toContain("phone.ilike.%0001%");
+  });
+
   it("returns null when only unsafe characters were typed", () => {
     expect(buildCustomerSearchFilter(",()")).toBeNull();
   });
@@ -47,6 +66,15 @@ describe("customerDraftFromSearch", () => {
   it("puts a typed number in the phone", () => {
     expect(customerDraftFromSearch(" 98100 00001 ")).toEqual({ phone: "+919810000001" });
     expect(customerDraftFromSearch("+91 98100-00001")).toEqual({ phone: "+919810000001" });
+  });
+
+  it("reads the text the box shows for a customer as a name and a phone", () => {
+    expect(customerDraftFromSearch("Asha Rao | +919810000001")).toEqual({
+      first_name: "Asha",
+      last_name: "Rao",
+      phone: "+919810000001",
+    });
+    expect(customerDraftFromSearch("Asha | No Phone")).toEqual({ first_name: "Asha", last_name: "" });
   });
 
   it("splits a name into first name and the rest", () => {
