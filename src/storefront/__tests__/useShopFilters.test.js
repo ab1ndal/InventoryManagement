@@ -706,3 +706,24 @@ describe("optionsSettled", () => {
     jest.useRealTimers();
   });
 });
+
+test("a price sort breaks ties by newest, so equal prices keep their place from page to page", async () => {
+  const orders = [];
+  supabase.from.mockImplementation(() => {
+    const builder = {
+      select: () => builder,
+      order: (...args) => {
+        orders.push(args);
+        return builder;
+      },
+      range: () => Promise.resolve({ data: [], count: 0, error: null }),
+    };
+    return builder;
+  });
+  const { result } = renderShop(undefined, "/shop?sort=price_asc");
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(orders).toEqual([
+    ["retailprice", { ascending: true }],
+    ["added_seq", { ascending: false }],
+  ]);
+});
