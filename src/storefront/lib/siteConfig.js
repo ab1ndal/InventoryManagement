@@ -16,7 +16,7 @@ export const HOME_OFFER = {
 export const PROMO_MESSAGES = [
   { text: "Delivery across India · free above ₹5,000" },
   { text: "Shop Shaadi Shimmer, our wedding season picks", to: "/collections/diwali" },
-  { text: "Winter Collection: tweed jackets and woolen sets", to: "/collections/winter" },
+  { text: "Winter Collection: shawls, jackets and woolen sets", to: "/collections/winter" },
   { text: "Seen a look you love? We'll make it for you", to: "/customize" },
   { text: "Plus sizes up to 6XL — hard to find, stocked here" },
 ];

@@ -94,14 +94,14 @@ export const COLLECTIONS = [
   },
   // Winter wear (owner 2026-12-31). Shawls and sweatshirts are always winter;
   // the other categories only count in a warm fabric. Products join by
-  // themselves once they have a photo: name shawls, blazers and sweatshirts in
-  // the texts when the first ones do.
+  // themselves once they have a photo: name blazers and sweatshirts in the
+  // texts when the first ones do.
   {
     slug: "winter",
     title: "Winter Collection",
-    subtitle: "Tweed jackets and woolen sets for the cold months",
-    seoTitle: "Winter Wear: Tweed Nehru Jackets & Woolen Sets",
-    description: "Each design chosen by us. Tweed Nehru jackets, woolen suits and cord sets for winter{from}. Shop online or visit us in Ghaziabad.",
+    subtitle: "Shawls, tweed jackets and woolen sets for the cold months",
+    seoTitle: "Winter Wear: Shawls, Tweed Jackets & Woolen Sets",
+    description: "Each design chosen by us. Woolen shawls, tweed Nehru jackets, woolen suits and cord sets for winter{from}. Shop online or visit us in Ghaziabad.",
     segments: [
       { categoryIds: ["SHWL", "SWT-SHT"] },
       { categoryIds: ["NHJ", "BLZ", "S3P"], fabric: "Tweed" },
