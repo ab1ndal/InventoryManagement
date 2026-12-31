@@ -84,6 +84,16 @@ describe("collections config", () => {
     });
   });
 
+  it("limits the winter page to shawls, sweatshirts and warm fabrics", () => {
+    const { segmentsFilter } = require("../lib/collections");
+    expect(segmentsFilter(getCollection("winter").segments)).toBe(
+      "categoryid.in.(SHWL,SWT-SHT)," +
+        "and(categoryid.in.(NHJ,BLZ,S3P),fabric.eq.Tweed)," +
+        "and(categoryid.in.(NHJ),fabric.eq.Cotton Wool)," +
+        "and(categoryid.in.(ST,RMS,CRD),fabric.eq.Woolen)"
+    );
+  });
+
   it("limits the Japanese page to men's suits in that fabric", () => {
     const { segmentsFilter } = require("../lib/collections");
     expect(segmentsFilter(getCollection("japanese-suits").segments)).toBe(
