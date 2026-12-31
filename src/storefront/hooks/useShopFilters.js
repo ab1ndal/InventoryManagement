@@ -358,9 +358,11 @@ export default function useShopFilters({
       const featured = !scopeProductIds && featuredSort && currentSort === CURATED_SORT;
       if (!curated && !featured) {
         const { column, ascending } = sortOrderClause(currentSort);
-        query = query
-          .order(column, { ascending })
-          .range(currentOffset, currentOffset + GRID_PAGE_SIZE - 1);
+        query = query.order(column, { ascending });
+        // Equal prices come back in any order, so without a second, unique column a product could
+        // show on two pages and another on none.
+        if (column !== "added_seq") query = query.order("added_seq", { ascending: false });
+        query = query.range(currentOffset, currentOffset + GRID_PAGE_SIZE - 1);
       }
 
       const { data, count, error: queryError } = await query;
