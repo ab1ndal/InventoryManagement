@@ -8,12 +8,15 @@ jest.mock("../components/ProductCard", () => (props) => (
 
 
 let intersect;
+let watched;
 beforeAll(() => {
   global.IntersectionObserver = class {
     constructor(cb) {
       intersect = () => cb([{ isIntersecting: true }]);
     }
-    observe() {}
+    observe(element) {
+      watched = element;
+    }
     disconnect() {}
   };
 });
@@ -47,6 +50,14 @@ describe("ProductGrid", () => {
     intersect();
     expect(fetchNextPage).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument();
+  });
+
+  it("watches the redrawn end of the list after a sort reloads it", () => {
+    const props = { loadingMore: false, hasMore: true, products: productsOf(24), fetchNextPage: () => {} };
+    const { rerender } = render(<ProductGrid {...props} loading={false} />);
+    rerender(<ProductGrid {...props} loading />);
+    rerender(<ProductGrid {...props} loading={false} />);
+    expect(watched).toBeInTheDocument();
   });
 
   it("stops auto-loading at 48 so the footer is reachable, and offers a Load more button", () => {
