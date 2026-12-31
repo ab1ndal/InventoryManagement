@@ -92,6 +92,23 @@ export const COLLECTIONS = [
     description: "Each design chosen by us. Japanese fabric coat pant and Jodhpuri suits for men{from}. Shop online or visit us in Ghaziabad.",
     segments: [{ categoryIds: ["S2P", "S3P", "S5P", "SJ-2P", "SJ-3P"], fabric: "Japanese" }],
   },
+  // Winter wear (owner 2026-12-31). Shawls and sweatshirts are always winter;
+  // the other categories only count in a warm fabric. Products join by
+  // themselves once they have a photo: name shawls, blazers and sweatshirts in
+  // the texts when the first ones do.
+  {
+    slug: "winter",
+    title: "Winter Collection",
+    subtitle: "Tweed jackets and woolen sets for the cold months",
+    seoTitle: "Winter Wear: Tweed Nehru Jackets & Woolen Sets",
+    description: "Each design chosen by us. Tweed Nehru jackets, woolen suits and cord sets for winter{from}. Shop online or visit us in Ghaziabad.",
+    segments: [
+      { categoryIds: ["SHWL", "SWT-SHT"] },
+      { categoryIds: ["NHJ", "BLZ", "S3P"], fabric: "Tweed" },
+      { categoryIds: ["NHJ"], fabric: "Cotton Wool" },
+      { categoryIds: ["ST", "RMS", "CRD"], fabric: "Woolen" },
+    ],
+  },
   // Owner ask (2026-10-22): every product stocked in 3XL and up, across all
   // categories. Codes from the `sizes` table, which stops at 7XL|54 today;
   // 8XL-10XL follow its +2in bust pattern so they match once created with
