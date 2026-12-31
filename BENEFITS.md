@@ -5,6 +5,9 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Sorting a long list no longer hides products ([#373](https://github.com/ab1ndal/InventoryManagement/pull/373))
+- After changing the sort order, shoppers can scroll through the whole collection. Before, the list stopped at 24 products.
+
 ### Winter wear has its own page ([#372](https://github.com/ab1ndal/InventoryManagement/pull/372))
 - Shoppers can see tweed Nehru jackets, woolen suits and woolen cord sets together at /collections/winter, linked from the bar at the top of the site.
 - Shawls, blazers and sweatshirts join the page by themselves once they have photos.
