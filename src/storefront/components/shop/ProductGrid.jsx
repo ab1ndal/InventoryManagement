@@ -63,7 +63,8 @@ export default function ProductGrid({
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [autoLoad, hasMore, loadingMore, fetchNextPage]);
+    // `loading` swaps the grid out, so the sentinel drawn afterwards is a new element to watch.
+  }, [loading, autoLoad, hasMore, loadingMore, fetchNextPage]);
 
   if (loading) {
     // Skeletons would blank the cards the server already drew.
