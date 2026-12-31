@@ -5,6 +5,12 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Going back from a product returns to the same place in the list ([#375](https://github.com/ab1ndal/InventoryManagement/pull/375))
+- Shoppers who open a product far down a list and go back see the same products at the same spot, so they can carry on browsing.
+
+### Price sorting shows every product once ([#374](https://github.com/ab1ndal/InventoryManagement/pull/374))
+- With a price sort, long lists no longer repeat some products and leave others out.
+
 ### Sorting a long list no longer hides products ([#373](https://github.com/ab1ndal/InventoryManagement/pull/373))
 - After changing the sort order, shoppers can scroll through the whole collection. Before, the list stopped at 24 products.
 
