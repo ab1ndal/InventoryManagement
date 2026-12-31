@@ -5,6 +5,10 @@ No sales, margin or customer figures: this repository is public.
 
 ## December 2026
 
+### Winter wear has its own page ([#372](https://github.com/ab1ndal/InventoryManagement/pull/372))
+- Shoppers can see tweed Nehru jackets, woolen suits and woolen cord sets together at /collections/winter, linked from the bar at the top of the site.
+- Shawls, blazers and sweatshirts join the page by themselves once they have photos.
+
 ### Saved customers are recognised on a bill however they are written ([#371](https://github.com/ab1ndal/InventoryManagement/pull/371))
 - The customer box now understands the name and phone text it shows itself, so putting a saved customer back in the box selects them instead of saying "No match".
 - Phone numbers are found with spaces, dashes, a leading 0 or +91.
