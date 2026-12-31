@@ -5,6 +5,7 @@ import StorefrontFooter from "./StorefrontFooter";
 import { CartProvider } from "../context/CartContext";
 import { WishlistProvider } from "../context/WishlistContext";
 import { StorefrontAuthProvider } from "../context/StorefrontAuthContext";
+import { ListMemoryProvider } from "../context/ListMemoryContext";
 import CartDrawer from "./cart/CartDrawer";
 import WhatsAppFab from "./WhatsAppFab";
 import { initAnalytics, trackPageView } from "../lib/analytics";
@@ -27,7 +28,8 @@ export default function StorefrontLayout() {
 
   // BrowserRouter keeps the old scroll position across links, so a category
   // or product clicked from far down a page opened mid-page. Back/forward
-  // (POP) is left to the browser so returning to a list keeps its place.
+  // (POP) is left to the browser so returning to a list keeps its place
+  // (ListMemoryContext draws the list as long as it was).
   useEffect(() => {
     if (navigationType !== "POP") window.scrollTo(0, 0);
   }, [location.pathname, navigationType]);
@@ -42,7 +44,9 @@ export default function StorefrontLayout() {
                 showed, then jumped away as the content arrived. */}
             <main className="min-h-screen">
               <RouteErrorBoundary>
-                <Outlet />
+                <ListMemoryProvider>
+                  <Outlet />
+                </ListMemoryProvider>
               </RouteErrorBoundary>
             </main>
             <StorefrontFooter />
