@@ -8,6 +8,7 @@ import { WEDDING_FUNCTION_SLUGS, collectionDescription, getCollection, segmentsF
 import { serverDescription } from "../lib/serverPage";
 import { MAX_SCOPED_PRODUCT_IDS } from "../hooks/useShopFilters";
 import { featuredOrder } from "../hooks/sortOptions";
+import { useListMemory } from "../context/ListMemoryContext";
 import ShopPage, { ShopPageLoading } from "./ShopPage";
 
 // PostgREST's response cap: the whole segment is fetched so the Featured pick
@@ -68,10 +69,18 @@ function CollectionBody({ slug, collection }) {
 // `productid desc` is not newest first.
 function SegmentCollection({ collection }) {
   // undefined = loading, null = failed.
-  const [productIds, setProductIds] = useState(undefined);
+  // Coming back to the page, the list it had is there at once.
+  const { recall, remember } = useListMemory("segment");
+  const [recalledIds] = useState(recall);
+  const [productIds, setProductIds] = useState(recalledIds ?? undefined);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (productIds) remember(productIds);
+  }, [productIds, remember]);
+
+  useEffect(() => {
+    if (recalledIds) return undefined;
     let cancelled = false;
     setProductIds(undefined);
     supabase
@@ -98,7 +107,7 @@ function SegmentCollection({ collection }) {
     return () => {
       cancelled = true;
     };
-  }, [collection, attempt]);
+  }, [collection, attempt, recalledIds]);
 
   if (productIds === undefined) {
     return (

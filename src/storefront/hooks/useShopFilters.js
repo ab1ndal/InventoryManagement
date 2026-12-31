@@ -15,6 +15,7 @@ import {
 import { fetchFilterOptions } from "./filterOptionsCache";
 import { CARD_COLUMNS, GRID_PAGE_SIZE } from "../lib/earlyReads";
 import { primeProductImages } from "../lib/productImage";
+import { useListMemory } from "../context/ListMemoryContext";
 import { readFilters, readSort, writeFilters, writeSort } from "./shopUrlState";
 
 // A product-id scope (curated collection) is loaded whole: its filter options
@@ -23,6 +24,9 @@ import { readFilters, readSort, writeFilters, writeSort } from "./shopUrlState";
 // list stays far below PostgREST's 1000-row response cap (which would silently
 // truncate it) and short enough for the `in` filter's GET URL.
 export const MAX_SCOPED_PRODUCT_IDS = 200;
+
+// Names one filter and sort choice.
+const queryKey = (filters, sort) => JSON.stringify([filters, sort]);
 
 const SCOPE_OPTION_COLUMNS = "productid, categoryid, fabric, retailprice, productsizecolors(color, size)";
 
@@ -116,12 +120,16 @@ export default function useShopFilters({
   const sortOptions = sortOptionsFor(Boolean(scopeProductIds) || featuredSort);
   const sortBy = readSort(searchParams, sortOptions, defaultSort);
 
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // The list as the shopper left it, when they come back to it.
+  const { recall, remember } = useListMemory("list");
+  const [recalled] = useState(recall);
+
+  const [products, setProducts] = useState(recalled?.products ?? []);
+  const [loading, setLoading] = useState(!recalled);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(false);
-  const [totalCount, setTotalCount] = useState(0);
-  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(recalled?.hasMore ?? false);
+  const [totalCount, setTotalCount] = useState(recalled?.totalCount ?? 0);
+  const [offset, setOffset] = useState(recalled?.offset ?? 0);
   const [error, setError] = useState(null); // user-facing product load failure
 
   const [categoryOptions, setCategoryOptions] = useState([]);
@@ -152,6 +160,8 @@ export default function useShopFilters({
   // page requested before they changed) is discarded so it can't overwrite
   // or append to newer results.
   const queryGenerationRef = useRef(0);
+  // The choice (queryKey) the products on screen answer; null while a fresh list loads.
+  const loadedKeyRef = useRef(recalled ? queryKey(filters, sortBy) : null);
   // fabric family <-> code maps, loaded once from the `fabrics` lookup. A ref
   // (not state) so the query callbacks read the latest without re-subscribing.
   const fabricIndexRef = useRef({ familyToCodes: {}, codeToFamilies: {} });
@@ -313,6 +323,7 @@ export default function useShopFilters({
     const currentFilters = scopeFilters(requestedFilters, scopeCategoryIds, scopeSizes, scopeColors);
     const generation = append ? queryGenerationRef.current : ++queryGenerationRef.current;
     const isStale = () => generation !== queryGenerationRef.current;
+    if (!append) loadedKeyRef.current = null;
     append ? setLoadingMore(true) : setLoading(true);
 
     try {
@@ -400,6 +411,7 @@ export default function useShopFilters({
       if (featured) fetched = featuredOrder(rows);
       if (curated || featured) fetched = fetched.slice(currentOffset, currentOffset + GRID_PAGE_SIZE);
       setError(null);
+      loadedKeyRef.current = queryKey(requestedFilters, currentSort);
       setProducts((prev) => (append ? [...prev, ...fetched] : fetched));
       setTotalCount(count || 0);
       setHasMore(
@@ -420,10 +432,16 @@ export default function useShopFilters({
     optionsReady || (filters.colors.length === 0 && !scopeColors?.length && filters.fabrics.length === 0);
 
   useEffect(() => {
-    if (!queryReady) return;
+    if (!queryReady || loadedKeyRef.current === queryKey(filters, sortBy)) return;
     setOffset(0);
     runQuery(filters, 0, false, sortBy);
   }, [filters, sortBy, runQuery, queryReady]);
+
+  // Not while the products on screen still answer an older choice than the address.
+  useEffect(() => {
+    if (loading || loadingMore || error || loadedKeyRef.current !== queryKey(filters, sortBy)) return;
+    remember({ products, hasMore, totalCount, offset });
+  }, [remember, filters, sortBy, products, hasMore, totalCount, offset, loading, loadingMore, error]);
 
   // Re-runs the current query from the first page (after a load failure).
   const retry = useCallback(() => {
